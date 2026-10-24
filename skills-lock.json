@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "skills": {
+    "clean-code-guard": {
+      "source": "amElnagdy/guard-skills",
+      "sourceType": "github",
+      "skillPath": "skills/clean-code-guard/SKILL.md",
+      "computedHash": "4dc02501857f29bb42d740b1d01124a99a1621762562750ef5bc00d6229715e2"
+    },
+    "creator-critic": {
+      "source": "biyachuev/claude-debate-skills",
+      "sourceType": "github",
+      "skillPath": "skills/creator-critic/SKILL.md",
+      "computedHash": "8146e135276c1462452ecb4222b13530a82f181eec840363732f9aaffbbd80ac"
+    },
+    "docs-guard": {
+      "source": "amElnagdy/guard-skills",
+      "sourceType": "github",
+      "skillPath": "skills/docs-guard/SKILL.md",
+      "computedHash": "8e00b56420b02eaf32e2f38872f47cf26deb566243d400da04b8edd9131f6042"
+    },
+    "options-challenge": {
+      "source": "biyachuev/claude-debate-skills",
+      "sourceType": "github",
+      "skillPath": "skills/options-challenge/SKILL.md",
+      "computedHash": "c86d5ade79f846cff1626b801042f4020aafc95baf41acf37a35303a8f81c1f8"
+    },
+    "strategy-debate": {
+      "source": "biyachuev/claude-debate-skills",
+      "sourceType": "github",
+      "skillPath": "skills/strategy-debate/SKILL.md",
+      "computedHash": "cdc71432ba3c7ab338f1d78f1f37fc85185f077471f279c66c3cd119b506062f"
+    },
+    "test-guard": {
+      "source": "amElnagdy/guard-skills",
+      "sourceType": "github",
+      "skillPath": "skills/test-guard/SKILL.md",
+      "computedHash": "1822498db8c41906ee9eb12c76018a9645e1979fbb5d0335fe27c113b5593330"
+    }
+  }
+}

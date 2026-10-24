@@ -8,3 +8,8 @@ node_modules/
 .e2e/summary.md
 .e2e/logs/
 .e2e/videos/
+
+# local secrets
+.dev.vars
+.dev.vars.*
+.env

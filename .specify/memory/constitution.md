@@ -1,50 +1,175 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+- Version change: template → 1.0.0 (first ratification)
+- Principles defined: I. Shared Language & Recorded Decisions; II. Test-First Domain Logic;
+  III. End-to-End Coverage of Reader Flows; IV. Guarded Changes; V. Budget Is a Hard Limit;
+  VI. Permitted Sources Only; VII. Minimal Reader Data; VIII. Simplicity on Cloudflare
+- Added sections: Technology & Platform Constraints; Development Workflow & Quality Gates
+- Removed sections: none
+- Templates:
+  ✅ .specify/templates/tasks-template.md (tests mandatory for domain logic and reader flows)
+  ✅ .specify/templates/plan-template.md (Constitution Check gates come from this file; no change needed)
+  ✅ .specify/templates/spec-template.md (no conflicting constraints)
+- Deferred TODOs: none
+-->
+
+# Lexer Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Shared Language & Recorded Decisions
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+- `GLOSSARY.md` is the single source of domain vocabulary: Source, Item, Story, Topic, Hot score,
+  Published, Bump, Digest, Subscription, Channel, Cadence, Watchlist and the rest.
+- Specs, plans, tasks, code identifiers and UI copy MUST use these terms and MUST NOT use the
+  listed _Avoid_ words.
+- A new domain concept MUST be added to the glossary before it appears in a spec.
+- Accepted ADRs in `docs/adr/` are binding.
+- Any hard-to-reverse, surprising, real-trade-off decision MUST get a new ADR before its
+  implementation lands. Contradicting an ADR requires a superseding ADR, not a silent change.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+Rationale: stories, items and digests are easy to confuse. One vocabulary keeps specs, code and
+agents aligned.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. Test-First Domain Logic (NON-NEGOTIABLE)
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+- These MUST be built test-first (red → green → refactor) with Vitest:
+  - Hot score
+  - Item-to-Story matching
+  - Bump and Story lifetime rules
+  - Publish threshold
+  - Digest selection
+  - Cadence scheduling
+  - Budget-cap fallback
+- Each of these lives behind a small interface that can be tested without Cloudflare bindings,
+  the network or an LLM.
+- External systems are mocked only at the system boundary, never internal state.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Rationale: ranking and grouping bugs are silent. Readers just see a worse feed, so tests are the
+only early signal.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. End-to-End Coverage of Reader Flows
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- Every reader-facing flow MUST have an e2e test (tester-army `e2e`, web engine) before release:
+  - Feed load and filter
+  - Story page
+  - Email subscribe → confirm → unsubscribe
+  - Discord webhook Subscription
+  - Admin Pin, Hide and Merge
+  - Each WebMCP tool
+- Exact outcomes MUST be asserted with locators. Agent steps alone are not enough.
+- CI MUST pass without live model calls. It runs model-free tests or recorded replays only.
+- Agent steps run locally on the developer's ChatGPT subscription.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+Rationale: the public surface is small but must not break, and CI must stay free.
+
+### IV. Guarded Changes
+
+- Before a change is committed:
+  - `test-guard` MUST pass on changed test code.
+  - `clean-code-guard` MUST pass on changed production code.
+  - `docs-guard` MUST pass on changed README or API documentation.
+- Silent catch-all error handling, hard-coded success returns and speculative abstractions are
+  rejected.
+- Work delegated to another agent (Codex, Cursor, Claude, etc.) MUST have its diff reviewed and
+  guarded by the orchestrating session before it lands.
+
+Rationale: most of the code will be AI-written. The guards catch its typical failure modes.
+
+### V. Budget Is a Hard Limit
+
+- Recurring cost targets ~$16/month with a ceiling of ~$17 at launch scale.
+- Every paid dependency MUST sit behind an enforced cap:
+  - Claude Haiku through AI Gateway: $3/month
+  - X API: $5/month
+  - Amazon SES: per-send cost tracked
+- Hitting a cap MUST degrade gracefully, never fail: Haiku → Workers AI gemma → Headline and
+  links only; X skipped until the next month.
+- New paid services or plan upgrades require an ADR with a cost estimate.
+
+Rationale: the project only works long-term if it is cheap enough to run indefinitely.
+
+### VI. Permitted Sources Only
+
+- Lexer reads only Sources whose terms allow it, through official APIs or published feeds
+  (ADR-0003, ADR-0005, ADR-0006).
+- No scraping of HTML pages the owner's terms forbid. No workarounds for IP blocks.
+- Every fetch identifies Lexer with an honest User-Agent and stays within published rate limits.
+- Story pages show Lexer's own summary and links, never copied article text.
+- The LLM reads only titles, excerpts, README and model-card heads, and top comments.
+
+Rationale: a public site depends on staying in good standing with its Sources.
+
+### VII. Minimal Reader Data
+
+- A Subscription stores only the email address or webhook URL, chosen Topics and Cadence.
+- No accounts and no tracking cookies. Cloudflare Web Analytics only.
+- No open or click tracking.
+- Email requires double opt-in.
+- Unsubscribe is one click (RFC 8058) and deletes the Subscription immediately.
+- Reader data MUST NOT be sent to an LLM.
+
+Rationale: readers come here to avoid social-media tracking, so Lexer must not do it either.
+
+### VIII. Simplicity on Cloudflare
+
+- Build the simplest thing that meets the spec (YAGNI).
+- Cloudflare primitives come first (ADR-0001). Amazon SES is the only allowed exception
+  (ADR-0004).
+- Exactly two deployables: `web` and `pipeline`. Adding a third needs a justification in the
+  plan's Complexity Tracking table.
+
+Rationale: one person runs this. Every extra moving part costs time and money.
+
+## Technology & Platform Constraints
+
+- **Runtime:**
+  - Cloudflare Workers (TypeScript)
+  - Cron Triggers on a 3-hour schedule
+  - D1
+  - Queues for Channel fan-out
+  - Workers AI (bge-m3 embeddings, fallback summaries)
+  - AI Gateway
+  - Cloudflare Access (`/admin`)
+  - Turnstile and rate limiting on Subscription forms
+- **Web:** Astro on Workers, server-rendered and crawlable (`/page/N` pagination), WebMCP tools
+  exposed through `navigator.modelContext`.
+- **Summaries:** Claude Haiku 5.5 (ADR-0002), structured JSON output, English only.
+- **Delivery:**
+  - Amazon SES with SPF, DKIM, DMARC and List-Unsubscribe headers
+  - Discord webhooks
+  - Telegram channels
+  - Digests daily by default, weekly optional, sent at 07:00 UTC
+- **Repo:** one repository with `web` and `pipeline` Workers and a shared types package.
+
+## Development Workflow & Quality Gates
+
+1. **Spec Kit phases per feature:**
+   specify → clarify → plan → checklist → tasks → analyze → implement.
+   Each phase's output is reviewed by a human before the next phase starts.
+2. **Decisions under real uncertainty** use the debate skills during planning, not during
+   implementation:
+   - `options-challenge` for ranked alternatives
+   - `strategy-debate` for architecture forks
+   - `creator-critic` for copy and layout
+3. **Implementation:** one task at a time, test-first per Principle II. Delegated tasks follow
+   Principle IV.
+4. **Gates before every commit:**
+   - type check
+   - unit tests
+   - `test-guard` and `clean-code-guard`
+   - e2e when a reader flow changed
+5. **Glossary and ADRs** are updated in the same change that alters the domain model or a
+   recorded decision.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- This constitution overrides conflicting guidance in specs, plans, tasks and agent instructions.
+- Amendments are made with `/speckit-constitution` and need a version bump:
+  - MAJOR when a principle is removed or redefined
+  - MINOR when a principle or section is added
+  - PATCH when wording is clarified
+- Every plan's Constitution Check MUST list each principle as pass or justified violation.
+- Violations go in Complexity Tracking with the simpler alternative that was rejected.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-10-24 | **Last Amended**: 2026-10-24
