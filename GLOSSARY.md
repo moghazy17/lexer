@@ -1,0 +1,83 @@
+# Lexer
+
+Lexer (lexer.news) is a public site that collects trending news about AI models, software, dev tools and GitHub repos, so readers can follow what's trending without social media.
+
+## Content
+
+**Source**:
+A place Lexer pulls content from, such as Hacker News, GitHub Trending or a lab's blog.
+_Avoid_: Feed, provider, origin
+
+**Item**:
+One raw post or link fetched from a Source.
+_Avoid_: Article, post, entry, news
+
+**Story**:
+A group of Items about one real-world event or thing, such as a model release or a trending repo. It is the unit readers see. A Story that keeps trending is bumped instead of being created again.
+_Avoid_: Article, post, news, cluster
+
+**Hot score**:
+How strongly a Story is trending right now. It combines how fast it is rising compared with its Sources' normal level, how many Sources mention it, and how recent it is.
+_Avoid_: Rank, popularity, trend score
+
+**Hot**:
+Describes a Story whose Hot score is high enough to get a badge in the feed. Hot does not affect delivery; Channels only receive Digests.
+_Avoid_: Trending, viral, top
+
+**Published**:
+Describes a Story whose Hot score has crossed the minimum bar, so it is summarized and shown. Items below the bar are kept but never shown.
+_Avoid_: Live, visible, approved
+
+**Headline**:
+The neutral, non-clickbait title Lexer writes for a Story, separate from the titles of its Items.
+_Avoid_: Title (when meaning the Story's own)
+
+**Bump**:
+A Story getting new Items or new activity, which refreshes its Hot score. A Story can be Bumped until it has had 7 days with no activity. After that, the same thing trending again starts a new Story that links back to the old one.
+_Avoid_: Update, refresh, repost
+
+**Story page**:
+Lexer's own page for one Story, showing its summary, Topic, every Item's link and its Bump timeline.
+_Avoid_: Article page, detail view
+
+**Topic**:
+One of a fixed set of categories a Story belongs to: Models, Tools, Repos, Industry.
+_Avoid_: Tag, category, section
+
+**Archive**:
+Every Story ever published, browsable by date and Topic.
+_Avoid_: History, backlog
+
+## Editorial
+
+**Admin**:
+The site operator, who can pin, hide or merge Stories. There is no review step before publishing.
+_Avoid_: Moderator, editor
+
+**Pin**:
+An Admin action that keeps a Story at the top regardless of its Hot score.
+
+**Merge**:
+An Admin action that joins two Stories about the same event into one.
+
+**Watchlist**:
+The curated set of X accounts Lexer reads from.
+_Avoid_: Follow list, tracked accounts
+
+## Delivery
+
+**Channel**:
+A way Stories reach readers outside the website: email, Discord or Telegram.
+_Avoid_: Platform, integration, medium
+
+**Subscription**:
+A reader's request to receive Digests on one Channel. It needs no account.
+_Avoid_: Account, signup, membership
+
+**Cadence**:
+How often a Subscription receives a Digest: daily by default, weekly as an option.
+_Avoid_: Frequency, schedule
+
+**Digest**:
+A curated set of Stories sent to a Subscription at its Cadence.
+_Avoid_: Newsletter, roundup, summary

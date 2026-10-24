@@ -1,0 +1,3 @@
+# v1 reads only Sources whose terms allow it
+
+v1 Sources: Hacker News API, Hugging Face API, lab and vendor RSS feeds, and the official X API (ADR-0003). Reddit is out: new API access needs Reddit's approval, commercial use needs a paid agreement, and Workers' IP addresses are blocked. Product Hunt is out: its API terms forbid commercial use without written permission. Labs without a feed (Anthropic, Meta, xAI, Moonshot, DeepSeek, Qwen) are not scraped; their news reaches Lexer through other Sources. Reddit and Product Hunt access requests go out in parallel, and each joins only if granted at no cost.
