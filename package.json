@@ -3,7 +3,8 @@
   "type": "module",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "tools/*"
   ],
   "devDependencies": {
     "e2e": "^0.21.3",
@@ -19,6 +20,7 @@
     "test": "npm run test --workspaces --if-present",
     "typecheck": "tsc -b",
     "lint": "eslint .",
-    "test:e2e": "e2e run"
+    "test:e2e": "e2e run",
+    "calibrate": "tsx tools/calibrate/src/calibrate.ts"
   }
 }

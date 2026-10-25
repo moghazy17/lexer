@@ -391,13 +391,13 @@ description: "Task list for Feature 1: Pipeline core"
 
 ## Phase 10: Polish, calibration and launch
 
-- [ ] T078 [feature] Write `tools/calibrate/` (`package.json`, `src/calibrate.ts`, `npm run calibrate`). It:
+- [X] T078 [feature] Write `tools/calibrate/` (`package.json`, `src/calibrate.ts`, `npm run calibrate`). It:
   - loads a D1 SQL dump and `labels.jsonl`;
   - replays `storyEngine.advance` run by run over a grid of `match.t_match`, `match.t_anchor`, `relevance.threshold`, `hot.map_knots` and `publish.bar`;
   - prints matching accuracy and duplicate rate (SC-003), relevance precision and recall (SC-007a) and Published per day (SC-009).
 
   Pure-domain imports only.
-- [ ] T079 [P] [mechanical] Create the `tools/calibrate/labels.jsonl` format (`item_id`, `story_label`, `on_topic`, `boundary_pair`) with 20 example rows and a `tools/calibrate/README.md` explaining labelling. The Admin labels the 100+ real Items after 3–5 days of recorded runs.
+- [X] T079 [P] [mechanical] Create the `tools/calibrate/labels.jsonl` format (`item_id`, `story_label`, `on_topic`, `boundary_pair`) with 20 example rows and a `tools/calibrate/README.md` explaining labelling. The Admin labels the 100+ real Items after 3–5 days of recorded runs.
 - [ ] T080 [P] [mechanical] Write `apps/pipeline/README.md`: what each stage does, how to run, test, record fixtures, calibrate and change settings (from quickstart.md). Run `docs-guard` on it.
 - [ ] T081 [feature] Run quickstart.md end to end locally (`wrangler dev --test-scheduled`, both crons, inspect `runs`). Fix any drift between quickstart.md and the code.
 - [X] T082 [mechanical] Launch checklist in `specs/001-pipeline-core/launch.md`:

@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/shared" },
     { "path": "apps/pipeline" },
-    { "path": "apps/pipeline/scripts" }
+    { "path": "apps/pipeline/scripts" },
+    { "path": "tools/calibrate" }
   ]
 }
