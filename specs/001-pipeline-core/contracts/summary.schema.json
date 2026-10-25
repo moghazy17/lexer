@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lexer.news/schemas/summary.json",
+  "title": "Story summary",
+  "description": "Structured output required from the summarizer (Haiku or fallback). Validated by validateSummary before it is stored (FR-022, FR-025). Haiku structured outputs reject minLength/maxLength/maxItems, so the copy sent to the model has those keywords stripped; validateSummary enforces them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["headline", "summary", "topic", "key_names"],
+  "properties": {
+    "headline": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 110,
+      "description": "Neutral, non-clickbait Headline; no exclamation marks, no question-bait, not copied from an Item title verbatim."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 480,
+      "description": "Exactly 2 sentences in English, in Lexer's own words. validateSummary counts sentences."
+    },
+    "topic": { "enum": ["Models", "Tools", "Repos", "Industry"] },
+    "key_names": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 60 },
+      "description": "Models, companies, people and repos the Story is about."
+    }
+  }
+}

@@ -1,0 +1,125 @@
+# Research: Pipeline core
+
+Phase 0 decisions. Sourced platform and API facts (with citations, retrieved 2026-10-25) are in [research-sources.md](research-sources.md). The full debates are in `.claude/debate-logs/hot-score.md` and `.claude/debate-logs/clustering-store.md`.
+
+## R1. One cron invocation runs the whole pipeline
+
+- **Decision**: one `scheduled` handler on `0 */3 * * *` runs every stage in order: fetch, persist, embed, engine, persist, summarize, alerts. It uses no Queues.
+- **Rationale**: a cron on a ≥1h interval gets 15 min CPU and 15 min wall time, 10k subrequests and 128 MB. The 6-concurrent-connection limit is the bottleneck: ~500 HN item reads take ~10–20 s. Everything fits with headroom. Source isolation comes from catching errors per Source inside the fetch stage (FR-009), not from Queues.
+- **Alternatives**: a Queue per Source or per stage. It adds isolation we don't need and a consumer to run. The constitution reserves Queues for Channel fan-out (Feature 3+).
+
+## R2. Run lock, repeat safety, resume
+
+- **Decision**:
+  - Lock and id: the run id is the scheduled slot (`YYYY-MM-DDTHH`). A run takes a lease in `runs` (`lease_until = now + 20 min`) and refuses to start while another run holds an unexpired lease (FR-038).
+  - Stages: each stage commits its writes in `db.batch()` and records `runs.stage`. A repeated slot resumes after the last committed stage.
+  - Idempotent writes: inserts use `INSERT … ON CONFLICT DO NOTHING` on natural keys (`items(source_id, source_key)`, `observations(item_id, run_id)`, `bumps(story_id, run_id)`, `alerts` open row), and new Story ids derive from the anchor Item id. Together these make repeats safe (FR-037).
+- **Rationale**: D1 has no long transactions, and a Worker allows 1,000 queries per invocation. Batching keeps a run to roughly 50–150 queries (research-sources §1).
+- **Alternatives**: a Durable Object lock. Stronger, but it adds a primitive for a once-every-3h job.
+
+## R3. Hot score formula
+
+- **Decision**: the bounded additive hybrid from the hot-score options challenge.
+  - Velocity: positive activity deltas per hour. X uses engagement per hour since posting.
+  - Normalization: `log1p` against a shrunk median with a floored MAD per normalization key, using the window `[now−15d, now−24h)`.
+  - Map and decay: the result goes through a piecewise map into `[0, cap]` and decays per piece of evidence by `exp(−age/τ)`.
+  - Combine: take the best Item per Source, then sum across distinct Sources. RSS adds a one-time contribution per publisher.
+  - Starting values (calibrated later, not fixed): `T = 1.0`, `r = 0.90`, `c = 1.50`, `τ = 24h`, map knots `(0,0) (2,.35) (5,1.40) (6,1.50)`.
+- **Rationale**:
+  - Mixed scales are handled through each Source's own baseline.
+  - It's bounded, so outliers can't run away.
+  - Each added Source must earn its share, so there's no multiplier that double-rewards weak corroboration.
+  - The spec's rules become inequalities that tests can check: `r < T`, `r·e^(−6/τ) + o ≥ T`, `o < T ≤ e ≤ c`.
+  - Excluding the last 24h from the baseline stops a big news day from normalizing itself away.
+- **Alternatives**:
+  - Robust z × log(Source count): double-rewards weak corroboration.
+  - Percentile with noisy-OR: loses magnitude and saturates.
+  - HN gravity: mixes total points with velocity.
+  - Rank fusion: relative per run, so quiet days still Publish.
+
+## R4. Matching and embedding storage
+
+- **Decision** (ADR-0007): bge-m3 vectors stored in D1 and compared exactly in the Worker.
+  - Rule: exact identity (URL, then repo, then model) against active Stories. Otherwise join when `max sim to the Story's Items in the 72h window ≥ T_match` **and** `sim to the anchor Item ≥ T_anchor`. Otherwise start a new Story.
+  - Same run: the current run's Items match each other through an in-memory pool.
+  - Embedded text: `title + "\n" + excerpt[0:500]`, tagged with model and recipe versions.
+- **Rationale**:
+  - ~7,200 vectors × 4 KiB ≈ 29 MB, within 128 MB as one `Float32Array`.
+  - ~2.2 G multiply-adds take seconds.
+  - Rows read ~1.7M/month, against 25B included.
+  - The anchor rule limits chain drift.
+- **Alternatives**: Vectorize (eventually consistent, a second store); stored per-Story averages (they drift).
+- **Follow-up task**: benchmark CPU and memory on 7,200 synthetic vectors before launch.
+
+## R5. Relevance check
+
+- **Decision**: per-Item `relPos`/`relNeg` = max cosine to the positive and negative reference vectors (~40 short texts in `relevance_references`), cached. The Story score is the mean of `relPos − relNeg` over its Items, and it passes when the score ≥ `relevance.threshold`.
+- **Rationale**: free, because it reuses the embeddings. Using the mean means one tangential Item can't carry the Story. The labelled set includes boundary pairs, such as AI regulation versus unrelated politics that mentions an AI company.
+- **Alternatives**: a Haiku check for borderline cases (the upgrade path); see the off-topic options challenge.
+
+## R6. Summaries and budget enforcement
+
+- **Decision**:
+  - Haiku: `claude-haiku-5-5` through AI Gateway (`…/anthropic/v1/messages`), with structured output (`output_config.format: json_schema`) and low effort.
+  - Budget: our own D1 ledger checks `spent + estimate ≤ $3` before each call and records actual cost from `usage` tokens × the published price after it. A gateway spend-limit rule set slightly above $3 is only a backstop.
+  - Fallback: `@cf/google/gemma-4-26b-a4b-it` (Workers AI, free tier), then links-only.
+  - Limits: at most 40 summary calls per run; anything left over goes in the next run.
+- **Rationale**:
+  - The gateway's spend limit is a best-effort estimate and eventually consistent, so it can overshoot.
+  - Expected Haiku spend is about $0.42/month, far below the cap. The cap guards against bugs and loops.
+  - Gemma isn't guaranteed to follow a JSON schema, so `validateSummary` gates every output.
+  - The schema sent to Haiku has `minLength`/`maxLength`/`maxItems` stripped, because the API rejects them; validation enforces them instead.
+- **Alternatives**: relying on the gateway cap alone (it can overshoot); Batch API at 50% off (adds latency and complexity for cents).
+
+## R7. X reading within $5/month
+
+- **Decision**:
+  - Setup: resolve Watchlist handles to user ids once ($0.01 each) and store them.
+  - Polling: each run polls `GET /2/users/{id}/tweets` with `since_id`, `exclude=replies,retweets` and `max_results=5`, and records actual posts returned × $0.005 in the ledger.
+  - Cap: when `spent + 20 accounts × 5 × $0.005 > cap`, X is skipped for the rest of the month.
+  - Console: the Developer Console spending limit is set to $5 as the hard cap.
+- **Rationale**: about 1,000 post reads a month, roughly 33 a day. Charging is per post returned, so polls that find nothing are effectively free (unconfirmed; the ledger records actual cost). X Items are read once (spec Q3).
+- **Alternatives**: polling X every other run, if real spend runs above ~$0.17/day. That would be a settings change (`x.every_n_runs`), not code.
+
+## R8. Source adapters
+
+| Source | Endpoint | Activity | Notes |
+|---|---|---|---|
+| Hacker News | `/v0/topstories.json` then `/v0/item/{id}.json` (concurrency 6) | `score + 2×descendants` | Store at ≥ 20 points (FR-002a). Skip `type ≠ story` and dead or deleted Items. No rate limit. |
+| HF trending models | `/api/models?sort=trendingScore&limit=50&expand[]=likes&expand[]=createdAt` | likes | Not in HF's OpenAPI spec, so a contract test pins its shape. HF token sent. |
+| HF daily papers | `/api/daily_papers?date=YYYY-MM-DD&limit=100` (today and yesterday) | `paper.upvotes` | `githubRepo` feeds repo tracking. |
+| Lab and vendor RSS | each `sources.url` (RSS or Atom) | none (RSS contribution) | `ETag`/`If-Modified-Since`. Excerpt = description, tags stripped, ≤ 1,000 chars. |
+| X Watchlist | see R7 | `like_count + 2×repost_count` | `post.fields=created_at,public_metrics,entities`. Field names checked against a live response. |
+| GitHub | `/search/repositories?q=created:>D-7&sort=stars&per_page=100` (≤ 3 pages), then `/repos/{o}/{r}` for repos linked by other Items | stars | Search results already include `stargazers_count`, so no per-repo call is needed for them. Tracked repos capped at 300/run. PAT, `User-Agent`, API version header. |
+
+All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexer.news/about)`, applies per-host concurrency and backoff, and times out after 20 s (Constitution VI).
+
+## R9. Canonical URL
+
+- **Decision**:
+  - Normalize: lowercase scheme and host; drop `www.`, the fragment, `utm_*`, `ref`, `ref_src`, `fbclid`, `gclid`, `si` and a trailing slash; sort the query.
+  - Identity: map `github.com/{o}/{r}/…` to repo `o/r` and `huggingface.co/{org}/{model}` to model `org/model`.
+  - Excluded: `arxiv.org/abs|pdf/{id}vN` normalizes to its abs id without version, and is matched by URL only.
+- **Rationale**: gives FR-010 a deterministic rule that tests can pin as a table.
+
+## R10. Storage growth
+
+- **Decision**: keep Items, observations and Stories. Delete `item_embeddings` rows for Stories closed more than 30 days ago. Store observations only when activity changed (plus the first one).
+- **Rationale**: vectors take about 3.5 GiB/year, against D1's 10 GB limit. Everything else is small.
+
+## R11. Watchdog
+
+- **Decision**: a second cron, `17 * * * *`, on the same `pipeline` Worker runs only `watchdog` (FR-035a).
+- **Rationale**: it doesn't depend on a run completing: a crashed or stuck run still trips it. It doesn't cover a broken deploy or the Worker being removed. That's accepted for v1; Feature 2's `web` Worker can host a second watchdog later.
+- **Alternatives**: an external uptime pinger, which would be another vendor.
+
+## R12. Calibration (in place of a prototype now)
+
+- **Decision**: no `/prototype` during planning. Tasks include a `tools/calibrate` script, which replays recorded runs and a labelled set of 100+ Items with boundary pairs, to set `T_match`, `T_anchor`, `relevance.threshold`, the map knots and `T` against SC-003, SC-007a and SC-009.
+- **Rationale**: every threshold is a setting, so the design doesn't depend on the numbers. Calibrating needs real recorded data, which the first deployed runs produce anyway.
+
+## Open (unconfirmed, low impact)
+
+- bge-m3 max input tokens and batch size: inputs are ≤ ~600 chars and batches of 50 to start; tested.
+- Whether X charges for empty responses: the ledger records actual cost, so it's self-correcting.
+- Whether thinking can be fully disabled on Haiku 5.5: use low effort and record actual usage.
