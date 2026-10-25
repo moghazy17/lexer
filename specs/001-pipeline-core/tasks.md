@@ -177,14 +177,14 @@ description: "Task list for Feature 1: Pipeline core"
 **Goal**: Items join Stories by identity, otherwise by similarity within 72h with the anchor gate; Items in the same run match each other.
 **Independent test**: a labelled Item set with fixture vectors produces the expected Stories, and a closed Story produces a linked new Story.
 
-- [ ] T037 [P] [US2] [risky] Failing test `P/test/domain/canonicalUrl.test.ts`, a table test of research R9:
+- [X] T037 [P] [US2] [risky] Failing test `P/test/domain/canonicalUrl.test.ts`, a table test of research R9:
   - lowercased scheme and host, `www.` dropped;
   - fragment, `utm_*`, `ref`, `ref_src`, `fbclid`, `gclid` and `si` dropped; trailing slash dropped; query sorted;
   - `github.com/o/r/...` → repo `o/r`;
   - `huggingface.co/org/model` → model; `huggingface.co/papers/...` is not a model;
   - `arxiv.org/abs|pdf/{id}vN` → the abs URL without a version.
-- [ ] T038 [US2] [risky] Implement `P/src/domain/canonicalUrl.ts` to pass T037.
-- [ ] T039 [P] [US2] [risky] Failing test `P/test/domain/matching.test.ts` for `decideMatch`:
+- [X] T038 [US2] [risky] Implement `P/src/domain/canonicalUrl.ts` to pass T037.
+- [X] T039 [P] [US2] [risky] Failing test `P/test/domain/matching.test.ts` for `decideMatch`:
   - identity order url → repo → model, against active Stories only;
   - a similarity join needs `max sim ≥ t_match` **and** `anchor sim ≥ t_anchor`;
   - only Items in `[now−72h, now]` count;
@@ -192,15 +192,15 @@ description: "Task list for Feature 1: Pipeline core"
   - a chain-drift case (a high max via one tangential Item, low anchor) is rejected;
   - a closed Story's identity or similarity gives `new` with `previousStoryId`;
   - a merged Story's keys route to `merged_into`.
-- [ ] T040 [US2] [risky] Implement `P/src/domain/matching.ts`, plus `CandidatePool` with exact cosine over `Float32Array`, to pass T039.
-- [ ] T041 [US2] [risky] Failing test `P/test/domain/storyEngine.grouping.test.ts` for the grouping slice of `advance`:
+- [X] T040 [US2] [risky] Implement `P/src/domain/matching.ts`, plus `CandidatePool` with exact cosine over `Float32Array`, to pass T039.
+- [X] T041 [US2] [risky] Failing test `P/test/domain/storyEngine.grouping.test.ts` for the grouping slice of `advance`:
   - arrivals are processed in `(firstSeenAt, id)` order;
   - an arrival assigned earlier is a candidate for later arrivals in the same call;
   - new Story ids derive from the anchor Item id, so they're deterministic;
   - Stories are never merged automatically;
   - FR-011a: an arrival without a vector gets an identity match, or else waits, and after `embed_attempts ≥ 3` starts its own Story;
   - wrong vector dimension or model version throws.
-- [ ] T042 [US2] [risky] Implement the grouping part of `P/src/domain/storyEngine.ts` (`advance` returning `assignments` and `newStories`) to pass T041.
+- [X] T042 [US2] [risky] Implement the grouping part of `P/src/domain/storyEngine.ts` (`advance` returning `assignments` and `newStories`) to pass T041.
 - [ ] T043 [P] [US2] [feature] Implement the `Embedder` port in `P/src/ports/embedder.ts`:
   - Workers AI `@cf/baai/bge-m3`, batches of 50;
   - text = `title + "\n" + excerpt[0:500]`;
