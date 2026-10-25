@@ -1,6 +1,8 @@
 import { runPipeline } from './run/runPipeline.js';
+import { watchdog } from './run/watchdog.js';
 
 export { runPipeline } from './run/runPipeline.js';
+export { watchdog } from './run/watchdog.js';
 
 export interface Env {
   DB: D1Database;
@@ -17,10 +19,6 @@ export interface Env {
 
 export const RUN_CRON = '0 */3 * * *';
 export const WATCHDOG_CRON = '17 * * * *';
-
-export async function watchdog(_env: Env): Promise<void> {
-  throw new Error('not implemented');
-}
 
 export default {
   async scheduled(event, env, ctx) {

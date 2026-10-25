@@ -372,18 +372,18 @@ description: "Task list for Feature 1: Pipeline core"
   - `nextSourceHealth`: an alert on exactly the 3rd consecutive failure; none for the same streak afterwards; a recovery notice on the first success after an alert; a single failure then success gives nothing; `skipped` leaves the streak unchanged (FR-034, FR-035).
   - `watchdog`: one alert at ≥ 9h since the last completed run, none while open, a recovery notice when a run completes (FR-035a).
 - [X] T074 [US7] [risky] Implement `P/src/domain/health.ts` to pass T073.
-- [ ] T075 [P] [US7] [feature] Implement the Discord `Alerter` in `P/src/ports/alerter.ts`:
+- [X] T075 [P] [US7] [feature] Implement the Discord `Alerter` in `P/src/ports/alerter.ts`:
   - formats `Alert[]` into one message per `contracts/alerts.md`, one line each;
   - splits into the fewest messages under 2,000 characters;
   - a non-2xx response throws.
 
   Test in `P/test/run/alerter.test.ts`.
-- [ ] T076 [US7] [feature] Implement the alert outbox in `P/src/store/alerts.ts`:
+- [X] T076 [US7] [feature] Implement the alert outbox in `P/src/store/alerts.ts`:
   - open, resolve and pending queries;
   - `sent_at` is set only after 2xx (FR-036a).
 
   Then implement the `alerted` stage in `P/src/run/stages/alert.ts`. It updates Source health from `run_sources`, resolves an open `pipeline_stalled` alert by queueing `pipeline_recovered` (FR-035a), and sends all pending alerts in one `send` (FR-035b). A send failure never fails the run.
-- [ ] T077 [US7] [feature] Implement `watchdog(env)` in `P/src/run/watchdog.ts`, wired to the `17 * * * *` branch in `P/src/index.ts`. It reads the last completed run, applies `health.watchdog` and flushes pending alerts. Integration test `P/test/run/alerts.test.ts`, covering US7 scenarios 1–5, many Sources failing in one run giving one message, and secrets redacted in the message.
+- [X] T077 [US7] [feature] Implement `watchdog(env)` in `P/src/run/watchdog.ts`, wired to the `17 * * * *` branch in `P/src/index.ts`. It reads the last completed run, applies `health.watchdog` and flushes pending alerts. Integration test `P/test/run/alerts.test.ts`, covering US7 scenarios 1–5, many Sources failing in one run giving one message, and secrets redacted in the message.
 
 **Checkpoint**: the Admin is told about every failure mode in the spec.
 

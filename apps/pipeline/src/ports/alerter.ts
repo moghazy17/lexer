@@ -1,0 +1,55 @@
+import type { HealthAlert } from '../domain/health.js';
+
+export type AlertMessage =
+  | Exclude<HealthAlert, { kind: 'pipeline_recovered' }>
+  | (Extract<HealthAlert, { kind: 'pipeline_recovered' }> & { readonly runId: string })
+  | { readonly kind: 'cap_reached'; readonly subject: string; readonly openedAt: number; readonly service: 'haiku' | 'x'; readonly cap: number; readonly period: string };
+
+export interface Alerter { send(alerts: readonly AlertMessage[]): Promise<void> }
+
+function format(alert: AlertMessage): string {
+  switch (alert.kind) {
+    case 'source_failing': return `⚠️ Source failing: ${alert.sourceName} has failed 3 runs in a row. Last error: ${alert.lastError.slice(0, 300)}. Last success: ${alert.lastSuccessAt === undefined ? 'never' : new Date(alert.lastSuccessAt).toISOString()}.`;
+    case 'source_recovered': return `✅ Source recovered: ${alert.sourceName} succeeded after ${alert.failedRuns} failed runs.`;
+    case 'pipeline_stalled': return `⚠️ Pipeline stalled: no run has completed since ${alert.stalledSince === undefined ? 'never' : `${new Date(alert.stalledSince).toISOString()} (${Math.floor(alert.hours ?? (alert.openedAt - alert.stalledSince) / 3_600_000)}h)`}.`;
+    case 'pipeline_recovered': return `✅ Pipeline recovered: run ${alert.runId} completed.`;
+    case 'cap_reached': return `💸 Budget cap reached: ${alert.service === 'haiku' ? 'Haiku summaries' : 'X reads'} hit $${alert.cap} for ${alert.period}. ${alert.service === 'haiku' ? 'Falling back to the fallback model' : 'X skipped until next month'}.`;
+  }
+}
+
+function messages(alerts: readonly AlertMessage[]): string[] {
+  const chunks: string[] = [];
+  let content = '';
+  for (const alert of alerts) {
+    let line = format(alert).replace(/[\r\n]+/g, ' ');
+    if (content && content.length + 1 + line.length > 2000 && line.length <= 2000) {
+      chunks.push(content);
+      content = '';
+    }
+    line = (content ? '\n' : '') + line;
+    while (content.length + line.length > 2000) {
+      const room = 2000 - content.length;
+      chunks.push(content + line.slice(0, room));
+      line = line.slice(room);
+      content = '';
+    }
+    content += line;
+  }
+  if (content) chunks.push(content);
+  return chunks;
+}
+
+export class DiscordAlerter implements Alerter {
+  constructor(private readonly webhook: string | undefined, private readonly fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = fetch) {}
+
+  async send(alerts: readonly AlertMessage[]): Promise<void> {
+    if (alerts.length === 0) return;
+    if (!this.webhook) throw new Error('ADMIN_ALERT_WEBHOOK is missing');
+    for (const content of messages(alerts)) {
+      const response = await this.fetchImpl(this.webhook, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }),
+      });
+      if (!response.ok) throw new Error(`Discord HTTP ${response.status}`);
+    }
+  }
+}

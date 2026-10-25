@@ -1,0 +1,23 @@
+import { watchdog as checkHealth } from '../domain/health.js';
+import type { Env } from '../index.js';
+import { DiscordAlerter, type Alerter } from '../ports/alerter.js';
+import { closeExpiredCaps, hasOpenAlert, openAlert } from '../store/alerts.js';
+import { loadConfig } from '../store/settings.js';
+import { flushAlerts } from './stages/alert.js';
+
+export async function watchdog(env: Env, options: { clock?: () => number; alerter?: Alerter } = {}): Promise<void> {
+  const now = (options.clock ?? Date.now)();
+  const cfg = await loadConfig(env.DB);
+  const last = await env.DB.prepare("SELECT id, finished_at FROM runs WHERE status = 'completed' ORDER BY finished_at DESC LIMIT 1")
+    .first<{ id: string; finished_at: number }>();
+  await closeExpiredCaps(env.DB, new Date(now).toISOString().slice(0, 7), now);
+  const earliest = last ? null : await env.DB.prepare('SELECT started_at FROM runs ORDER BY started_at LIMIT 1')
+    .first<{ started_at: number }>();
+  const lastActivityAt = last?.finished_at ?? earliest?.started_at;
+  if (lastActivityAt !== undefined) {
+    const { alert } = checkHealth(lastActivityAt, await hasOpenAlert(env.DB, 'pipeline_stalled', 'pipeline'), now, cfg);
+    if (alert?.kind === 'pipeline_recovered' && last) await openAlert(env.DB, { ...alert, runId: last.id });
+    else if (alert?.kind === 'pipeline_stalled') await openAlert(env.DB, alert);
+  }
+  await flushAlerts(env, now, options.alerter ?? new DiscordAlerter(env.ADMIN_ALERT_WEBHOOK));
+}
