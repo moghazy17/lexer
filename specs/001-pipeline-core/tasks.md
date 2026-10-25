@@ -342,14 +342,14 @@ description: "Task list for Feature 1: Pipeline core"
 **Goal**: Bumps record activity at most once per run per Story. Stories close after 7 days of inactivity, but not while a contributing Source is failing. Closed Stories link to their successor.
 **Independent test**: with a controlled clock and activity sequences, the Bump timeline and closure behave as specified.
 
-- [ ] T069 [P] [US6] [risky] Failing test `P/test/domain/lifetime.test.ts` for `advanceLifetime`:
+- [X] T069 [P] [US6] [risky] Failing test `P/test/domain/lifetime.test.ts` for `advanceLifetime`:
   - a new Item gives `new_item`; rising activity gives `activity`; at most one Bump per run;
   - unchanged activity gives no Bump;
   - `now − lastActivityAt ≥ 7d` closes the Story, except when `contributingSourceFailed` (FR-028);
   - Pinned Stories close too;
   - a closed Story never Bumps;
   - Bumps never refresh old Hot score evidence (integration with hotScore fixtures).
-- [ ] T070 [US6] [risky] Implement `P/src/domain/lifetime.ts` to pass T069.
+- [X] T070 [US6] [risky] Implement `P/src/domain/lifetime.ts` to pass T069.
 - [ ] T071 [US6] [risky] Integrate lifetime into `advance` (`bumps`, `closures`), with `contributingSourceFailed` taken from this run's `run_sources`. Test first in `P/test/domain/storyEngine.lifetime.test.ts`, covering US6 scenarios 1–4 and the "long Source outage" edge case.
 - [ ] T072 [US6] [feature] Persist `bumps`, `last_activity_at`, `state`, `closed_at` in `P/src/store/stories.ts`. Add `P/src/run/stages/maintain.ts`, run after `scored`, which:
   - clears the text of X Items 30 days after their Story closes (FR-007b);
@@ -368,10 +368,10 @@ description: "Task list for Feature 1: Pipeline core"
 **Goal**: one alert on a Source's 3rd consecutive failure and one recovery notice; a watchdog alert after 9h with no completed run; all alerts in a run sent as one message; failed sends retried.
 **Independent test**: simulate 1–4 failures, recovery, skipped runs and a stalled pipeline, then count the messages sent.
 
-- [ ] T073 [P] [US7] [risky] Failing test `P/test/domain/health.test.ts`:
+- [X] T073 [P] [US7] [risky] Failing test `P/test/domain/health.test.ts`:
   - `nextSourceHealth`: an alert on exactly the 3rd consecutive failure; none for the same streak afterwards; a recovery notice on the first success after an alert; a single failure then success gives nothing; `skipped` leaves the streak unchanged (FR-034, FR-035).
   - `watchdog`: one alert at ≥ 9h since the last completed run, none while open, a recovery notice when a run completes (FR-035a).
-- [ ] T074 [US7] [risky] Implement `P/src/domain/health.ts` to pass T073.
+- [X] T074 [US7] [risky] Implement `P/src/domain/health.ts` to pass T073.
 - [ ] T075 [P] [US7] [feature] Implement the Discord `Alerter` in `P/src/ports/alerter.ts`:
   - formats `Alert[]` into one message per `contracts/alerts.md`, one line each;
   - splits into the fewest messages under 2,000 characters;
