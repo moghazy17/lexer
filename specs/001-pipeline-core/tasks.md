@@ -80,13 +80,13 @@ description: "Task list for Feature 1: Pipeline core"
   - `runBatch(statements)` wraps `db.batch`.
 
   Test in `P/test/run/db.test.ts` against local D1 with 250 rows × 10 columns.
-- [ ] T017 [risky] Failing test `P/test/run/runs.test.ts`:
+- [X] T017 [risky] Failing test `P/test/run/runs.test.ts`:
   - the run id comes from the scheduled 3h slot (`2026-10-25T09`);
   - a run refuses to start while another `running` row has an unexpired lease;
   - a repeat of the same slot resumes after `runs.stage`;
   - a completed slot is a no-op;
   - the lease is released on completion and on a thrown error (FR-037, FR-038).
-- [ ] T018 [risky] Implement `P/src/store/runs.ts` and the `P/src/run/runPipeline.ts` skeleton to pass T017. The skeleton holds the lease and runs ordered stages (`fetched` → `embedded` → `matched` → `scored` → `summarized` → `alerted`). Each stage is a function `(ctx) => Promise<void>` that commits through `runBatch` and then records `runs.stage`. For now each stage is an empty function.
+- [X] T018 [risky] Implement `P/src/store/runs.ts` and the `P/src/run/runPipeline.ts` skeleton to pass T017. The skeleton holds the lease and runs ordered stages (`fetched` → `embedded` → `matched` → `scored` → `summarized` → `alerted`). Each stage is a function `(ctx) => Promise<void>` that commits through `runBatch` and then records `runs.stage`. For now each stage is an empty function.
 - [X] T019 [P] [feature] Write `P/scripts/record.ts` (`npm run record -- <source ids>`). It calls the real Sources through `Http` and writes `P/test/fixtures/<source>/<yyyy-mm-dd>.json`. It refuses `x` unless `--allow-x-spend` is passed (quickstart.md).
 
 **Checkpoint**: schema migrates, config loads, the run lock works, and an empty run completes.

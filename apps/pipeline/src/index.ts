@@ -1,3 +1,7 @@
+import { runPipeline } from './run/runPipeline.js';
+
+export { runPipeline } from './run/runPipeline.js';
+
 export interface Env {
   DB: D1Database;
   AI: Ai;
@@ -13,10 +17,6 @@ export interface Env {
 
 export const RUN_CRON = '0 */3 * * *';
 export const WATCHDOG_CRON = '17 * * * *';
-
-export async function runPipeline(_event: ScheduledController, _env: Env): Promise<void> {
-  throw new Error('not implemented');
-}
 
 export async function watchdog(_env: Env): Promise<void> {
   throw new Error('not implemented');
