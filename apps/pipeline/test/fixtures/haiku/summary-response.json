@@ -1,0 +1,14 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"headline\":\"Acme publishes a compact model for code review\",\"summary\":\"Acme released a compact model intended to assist with code review workflows. The project documentation describes local deployment options for development teams.\",\"topic\":\"Models\",\"key_names\":[\"Acme\"]}"
+    }
+  ],
+  "usage": {
+    "input_tokens": 1000,
+    "cache_read_input_tokens": 200,
+    "cache_creation_input_tokens": 100,
+    "output_tokens": 300
+  }
+}

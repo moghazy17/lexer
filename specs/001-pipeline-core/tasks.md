@@ -201,7 +201,7 @@ description: "Task list for Feature 1: Pipeline core"
   - FR-011a: an arrival without a vector gets an identity match, or else waits, and after `embed_attempts ≥ 3` starts its own Story;
   - wrong vector dimension or model version throws.
 - [X] T042 [US2] [risky] Implement the grouping part of `P/src/domain/storyEngine.ts` (`advance` returning `assignments` and `newStories`) to pass T041.
-- [ ] T043 [P] [US2] [feature] Implement the `Embedder` port in `P/src/ports/embedder.ts`:
+- [X] T043 [P] [US2] [feature] Implement the `Embedder` port in `P/src/ports/embedder.ts`:
   - Workers AI `@cf/baai/bge-m3`, batches of 50;
   - text = `title + "\n" + excerpt[0:500]`;
   - L2-normalizes the output and exposes `version` (`bge-m3@1`, recipe `t+e500@1`);
@@ -270,7 +270,7 @@ description: "Task list for Feature 1: Pipeline core"
   - `validateSummary` enforces `contracts/summary.schema.json` (all fields; Topic enum; headline 8–110 characters; summary 40–480 characters and exactly 2 sentences, so abbreviations like "e.g." and "v1.5" don't count as a break; key names ≤ 8, unique, ≤ 60 characters).
   - `linksOnly` picks the clearest Item title and strips clickbait markers (`!`, ALL-CAPS words, "you won't believe", leading "Show HN:"/"Ask HN:").
 - [X] T057 [US4] [risky] Implement `P/src/domain/summary.ts` to pass T056.
-- [ ] T058 [P] [US4] [feature] Implement `P/src/run/summaryInput.ts`, with tests in `P/test/run/summaryInput.test.ts`. It builds `SummaryInput` from:
+- [X] T058 [P] [US4] [feature] Implement `P/src/run/summaryInput.ts`, with tests in `P/test/run/summaryInput.test.ts`. It builds `SummaryInput` from:
   - Item titles and excerpts, each ≤ 1,000 characters;
   - the README head from `GET /repos/{o}/{r}/readme`, ≤ 1,500 characters;
   - the model-card head from HF `https://huggingface.co/{model}/resolve/main/README.md`, ≤ 1,500 characters;
@@ -282,7 +282,7 @@ description: "Task list for Feature 1: Pipeline core"
   - Rules: English only; Lexer's own words, never copying sentences from the input; a neutral, non-clickbait Headline that is not an Item title; exactly 2 sentences; key names only from the input.
   - The system prompt is ≥ 512 tokens so Haiku can cache it. Input text is fenced as data, not instructions.
   - Test: a snapshot of the prompt, the fencing of the input, and no commenter usernames passing through (FR-022, FR-024, FR-026).
-- [ ] T060 [US4] [feature] Implement the Haiku `Summarizer` adapter in `P/src/ports/summarizer.ts`:
+- [X] T060 [US4] [feature] Implement the Haiku `Summarizer` adapter in `P/src/ports/summarizer.ts`:
   - `POST https://gateway.ai.cloudflare.com/v1/{acct}/{gw}/anthropic/v1/messages` with model `claude-haiku-5-5`, low effort, and the prompt from `summaryPrompt.ts`;
   - `output_config.format` = `json_schema` from `summary.schema.json`, with `minLength`/`maxLength`/`maxItems` stripped;
   - returns `{ raw, costUsd }` from `usage` × $0.10 per MTok input and $0.50 per MTok output.
@@ -314,7 +314,7 @@ description: "Task list for Feature 1: Pipeline core"
   - Workers AI daily Neuron periods (`2026-10-25`): fallback summaries stop at 80% and embeddings at 95% (FR-031a).
   - Month rollover resets caps (FR-033a).
 - [X] T065 [US5] [risky] Complete `P/src/domain/budget.ts` to pass T064.
-- [ ] T066 [P] [US5] [feature] Add the Gemma `Summarizer` adapter to `P/src/ports/summarizer.ts`: Workers AI `@cf/google/gemma-4-26b-a4b-it` with the prompt from `summaryPrompt.ts` and `response_format` `json_schema`, recording the Neurons reported. Test with a fake `AI` binding: output that fails validation once makes the fallback "unavailable" for that Story in this run (FR-029).
+- [X] T066 [P] [US5] [feature] Add the Gemma `Summarizer` adapter to `P/src/ports/summarizer.ts`: Workers AI `@cf/google/gemma-4-26b-a4b-it` with the prompt from `summaryPrompt.ts` and `response_format` `json_schema`, recording the Neurons reported. Test with a fake `AI` binding: output that fails validation once makes the fallback "unavailable" for that Story in this run (FR-029).
 - [ ] T067 [US5] [feature] Wire the guards into the stages:
   - **Fetch:** an X account read is refused when over budget. The rest of X is then `skipped_cap` in `run_sources`, with the streak unchanged.
   - **Embed:** above the 95% Workers AI guard, Items wait (FR-011a).
