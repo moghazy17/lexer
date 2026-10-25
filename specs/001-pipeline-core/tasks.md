@@ -63,10 +63,10 @@ description: "Task list for Feature 1: Pipeline core"
   - The 6 Source kinds, with RSS rows that each have `publisher`.
 - [ ] T009 [P] [feature] Failing test `P/test/domain/config.test.ts`: a list of `settings` rows becomes a frozen `Config`. Missing keys throw. `version` is a stable hash of the sorted keys and values.
 - [ ] T010 [feature] Implement `P/src/run/config.ts` and `P/src/store/settings.ts` to pass T009.
-- [ ] T011 [P] [risky] Failing test `P/test/domain/redact.test.ts`. `redactSecrets(text, knownSecrets)`:
+- [X] T011 [P] [risky] Failing test `P/test/domain/redact.test.ts`. `redactSecrets(text, knownSecrets)`:
   - removes bearer tokens, `sk-…`/`ghp_…`/`hf_…` keys, Discord webhook URLs, `?key=`/`token=` query values and any exact known secret;
   - then truncates to 300 characters (FR-035, FR-039).
-- [ ] T012 [risky] Implement `P/src/domain/redact.ts` to pass T011.
+- [X] T012 [risky] Implement `P/src/domain/redact.ts` to pass T011.
 - [ ] T013 [P] [mechanical] Create `P/src/domain/types.ts` with the shared types from `contracts/modules.md`: `Ms`, `SourceId`, `NormKey`, `Vector`, `Topic`, `Config`, `ItemFacts` (including `removed` and `contributingSourceFailed`), `StoryState`, `Baseline`, `VelocitySample`, `ReferenceSet`, `Alert`.
 - [ ] T014 [P] [feature] Failing test `P/test/sources/http.test.ts`. The `Http` wrapper:
   - sends `User-Agent: LexerBot/1.0 (+https://lexer.news/about)`;
