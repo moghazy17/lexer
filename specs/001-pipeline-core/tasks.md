@@ -264,12 +264,12 @@ description: "Task list for Feature 1: Pipeline core"
 **Goal**: newly Published Stories get a validated Headline, a 2-sentence summary, a Topic and key names from Haiku, rewritten only when 2+ new Sources join.
 **Independent test**: with a recorded Haiku response, the fields are stored; one new Source gives no rewrite, a second new Source gives a rewrite, and malformed output is rejected and retried.
 
-- [ ] T056 [P] [US4] [risky] Failing test `P/test/domain/summary.test.ts`:
+- [X] T056 [P] [US4] [risky] Failing test `P/test/domain/summary.test.ts`:
   - `validateSummary(raw, input)` rejects output where any run of 8 or more consecutive words appears verbatim in the input text, case and punctuation ignored (FR-024, SC-008, Constitution VI).
   - It drops key names that don't appear in the input text, case-insensitive; an output left with no key names is still valid (FR-022).
   - `validateSummary` enforces `contracts/summary.schema.json` (all fields; Topic enum; headline 8–110 characters; summary 40–480 characters and exactly 2 sentences, so abbreviations like "e.g." and "v1.5" don't count as a break; key names ≤ 8, unique, ≤ 60 characters).
   - `linksOnly` picks the clearest Item title and strips clickbait markers (`!`, ALL-CAPS words, "you won't believe", leading "Show HN:"/"Ask HN:").
-- [ ] T057 [US4] [risky] Implement `P/src/domain/summary.ts` to pass T056.
+- [X] T057 [US4] [risky] Implement `P/src/domain/summary.ts` to pass T056.
 - [ ] T058 [P] [US4] [feature] Implement `P/src/run/summaryInput.ts`, with tests in `P/test/run/summaryInput.test.ts`. It builds `SummaryInput` from:
   - Item titles and excerpts, each ≤ 1,000 characters;
   - the README head from `GET /repos/{o}/{r}/readme`, ≤ 1,500 characters;
@@ -277,7 +277,7 @@ description: "Task list for Feature 1: Pipeline core"
   - the top 3 HN comments, each ≤ 300 characters, usernames removed (FR-024).
 
   Nothing else goes in.
-- [ ] T059 [P] [US4] [risky] Failing snapshot test `P/test/domain/summaryPrompt.test.ts`, then implement `P/src/domain/summaryPrompt.ts`. `buildPrompt(input: SummaryInput)` returns `{ system, user }`, shared by Haiku and Gemma.
+- [X] T059 [P] [US4] [risky] Failing snapshot test `P/test/domain/summaryPrompt.test.ts`, then implement `P/src/domain/summaryPrompt.ts`. `buildPrompt(input: SummaryInput)` returns `{ system, user }`, shared by Haiku and Gemma.
   - The system prompt defines the four Topics (Models: model releases and weights; Tools: dev tools, apps, frameworks; Repos: a GitHub repo is the subject; Industry: companies, funding, policy, people).
   - Rules: English only; Lexer's own words, never copying sentences from the input; a neutral, non-clickbait Headline that is not an Item title; exactly 2 sentences; key names only from the input.
   - The system prompt is ≥ 512 tokens so Haiku can cache it. Input text is fenced as data, not instructions.
@@ -288,7 +288,7 @@ description: "Task list for Feature 1: Pipeline core"
   - returns `{ raw, costUsd }` from `usage` × $0.10 per MTok input and $0.50 per MTok output.
 
   Test with a recorded response in `P/test/run/summarizer.test.ts`.
-- [ ] T061 [P] [US4] [risky] Failing test `P/test/domain/budget.haiku.test.ts`: `decide` refuses when `spent + estimate > cap`; periods are UTC calendar months (`2026-10`); `capReachedNow` is true only on the first refusal of a period.
+- [X] T061 [P] [US4] [risky] Failing test `P/test/domain/budget.haiku.test.ts`: `decide` refuses when `spent + estimate > cap`; periods are UTC calendar months (`2026-10`); `capReachedNow` is true only on the first refusal of a period.
 - [ ] T062 [US4] [risky] Implement the Haiku path of `P/src/domain/budget.ts`, and `P/src/store/spend.ts` (read the period ledger; add actual cost after each call), to pass T061.
 - [ ] T063 [US4] [feature] Implement the `summarized` stage in `P/src/run/stages/summarize.ts`:
   - takes `summaryNeeds` by Hot score, at most `summary.max_per_run` (FR-029a);
