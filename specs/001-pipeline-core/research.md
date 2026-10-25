@@ -118,6 +118,14 @@ All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexe
 - **Decision**: no `/prototype` during planning. Tasks include a `tools/calibrate` script, which replays recorded runs and a labelled set of 100+ Items with boundary pairs, to set `T_match`, `T_anchor`, `relevance.threshold`, the map knots and `T` against SC-003, SC-007a and SC-009.
 - **Rationale**: every threshold is a setting, so the design doesn't depend on the numbers. Calibrating needs real recorded data, which the first deployed runs produce anyway.
 
+## R13. Deletions and Source terms
+
+- **Decision**:
+  - HN: Items in active Stories are re-read every run, so `deleted`/`dead` is seen within one run and the text is cleared (FR-007b).
+  - X: posts are read once, so Lexer doesn't detect deletions by polling. Their text is cleared 30 days after the Story closes, and an Admin report clears it at once.
+  - Other Sources: removal is detected when a re-check returns 404 or 410.
+- **Rationale**: honours deletions without paying to re-read X posts. Whether X's developer terms need more than this (e.g. compliance streams) is **unconfirmed**. Check against the current X Developer Agreement before launch; this is a launch task.
+
 ## Open (unconfirmed, low impact)
 
 - bge-m3 max input tokens and batch size: inputs are ≤ ~600 chars and batches of 50 to start; tested.

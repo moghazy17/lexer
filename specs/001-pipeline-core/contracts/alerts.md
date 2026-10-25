@@ -2,11 +2,11 @@
 
 Destination: the private `#lexer-alerts` Discord webhook (`ADMIN_ALERT_WEBHOOK` secret). It is not a Channel. Readers never receive these [FR-036].
 
-Each alert is a single Discord message with plain `content` (no embeds) so it reads well in notifications. Every alert has a recovery or close message, except `cap_reached`, which closes silently at month rollover.
+All alerts and notices raised in one run, or one watchdog check, are sent as **one** Discord message with plain `content` (no embeds), one line per alert [FR-035b]. If the message would go over Discord's 2,000-character limit, it is split into the fewest messages that fit. Every alert has a recovery or close message, except `cap_reached`, which closes silently at month rollover.
 
 | kind | When | Message |
 |---|---|---|
-| `source_failing` | 3rd consecutive failed run of a Source [FR-035] | `⚠️ Source failing: {source name} has failed 3 runs in a row. Last error: {error, max 300 chars}. Last success: {ISO time or "never"}.` |
+| `source_failing` | 3rd consecutive failed run of a Source [FR-035] | `⚠️ Source failing: {source name} has failed 3 runs in a row. Last error: {error, max 300 chars, secrets redacted}. Last success: {ISO time or "never"}.` |
 | `source_recovered` | first success after an open `source_failing` | `✅ Source recovered: {source name} succeeded after {n} failed runs.` |
 | `pipeline_stalled` | watchdog: no completed run for ≥ 9h [FR-035a] | `⚠️ Pipeline stalled: no run has completed since {ISO time or "never"} ({hours}h).` |
 | `pipeline_recovered` | first completed run after an open `pipeline_stalled` | `✅ Pipeline recovered: run {run id} completed.` |

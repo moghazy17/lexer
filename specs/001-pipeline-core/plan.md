@@ -32,7 +32,7 @@ Design decisions come from [research.md](research.md), two debates (`.claude/deb
 **Constraints**:
 - 128 MB memory. 6 concurrent outbound connections.
 - Haiku ≤ $3/month and X ≤ $5/month, each enforced by our own ledger.
-- Workers AI within the free 10k Neurons/day (~1.2k expected).
+- Workers AI within the free 10k Neurons/day (~1.2k expected), enforced by a daily ledger guard (FR-031a).
 - Honest User-Agent and published rate limits (research-sources §2).
 **Scale/Scope**:
 - ~300 new Items/run, about 2,400/day.
@@ -50,7 +50,7 @@ Design decisions come from [research.md](research.md), two debates (`.claude/deb
 | II | Test-First Domain Logic | ✅ Pass | Pure modules with no bindings, network or LLM, each test-first: Hot score (`hotScore`), Item-to-Story matching (`matching`), Bump and lifetime (`lifetime`), Publish threshold (`publication`), budget-cap fallback (`budget`), plus `relevance`, `health` and `storyEngine` (see [contracts/modules.md](contracts/modules.md)). Mocks only at ports. Digest selection and Cadence scheduling are Features 3–4. |
 | III | End-to-End Coverage of Reader Flows | ✅ N/A | No reader-facing flow in this feature. CI stays model-free through recorded fixtures and fake ports. |
 | IV | Guarded Changes | ✅ Pass | Every task goes through `test-guard`, `clean-code-guard` and the type check. Delegated tasks are reviewed. The `[risky]` lane covers Hot score, matching and budget. |
-| V | Budget Is a Hard Limit | ✅ Pass | Own D1 ledger for Haiku ($3) and X ($5), checked before each call. Gateway and X console limits are backstops. Degrades Haiku → Gemma → links-only, and skips X for the month. No new paid service: Workers AI stays inside the free tier and Vectorize isn't used. |
+| V | Budget Is a Hard Limit | ✅ Pass | Own D1 ledger for Haiku ($3) and X ($5), checked before each call. Gateway and X console limits are backstops. Degrades Haiku → Gemma → links-only, and skips X for the month. No new paid service: Workers AI stays inside the free tier through the daily guard (fallback summaries stop at 80%, embeddings at 95%) and Vectorize isn't used. |
 | VI | Permitted Sources Only | ✅ Pass | HN, HF, RSS, the official X API and the GitHub Search/REST API only (ADR-0003/5/6). No HTML scraping. `User-Agent: LexerBot/1.0 (+https://lexer.news/about)`. Per-host rate limits. Summarizer input limited to titles, excerpts (≤ 1,000 chars), README and model-card heads, and top comments. HF's trending sort isn't in HF's OpenAPI spec but is its public Hub API; a contract test pins it. |
 | VII | Minimal Reader Data | ✅ N/A | No reader data in this feature. Nothing about readers goes to an LLM. |
 | VIII | Simplicity on Cloudflare | ✅ Pass | One deployable (`pipeline`); `web` comes in Feature 2. No Queues, Vectorize or Durable Objects. D1 lease lock. Plain `fetch` instead of SDKs. Shared types package as the constitution specifies. |

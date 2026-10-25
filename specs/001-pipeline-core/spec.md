@@ -19,6 +19,10 @@ Decided through an options challenge (Codex as challenger, Claude as finalizer).
 - Q: Should the Admin be alerted when the pipeline itself stops running? → A: Yes. A check that does not depend on a run completing sends one alert when no run has completed in 9 hours, and one recovery notice when the next run completes.
 - Q: How many Stories should be Published per day? → A: 10–25 per day. The minimum bar is calibrated to this target.
 
+### Session 2026-10-25 (requirements checklist)
+
+Resolutions for `checklists/budget-sources-privacy.md` (CHK001–CHK045), applied below. The Headline definition in `GLOSSARY.md` was updated for links-only mode.
+
 Vocabulary follows `GLOSSARY.md`. Binding decisions: ADR-0001 (Cloudflare), ADR-0002 (Haiku summaries), ADR-0003 (official X API, $5/month), ADR-0005 (permitted Sources only), ADR-0006 (GitHub Search API + Star snapshots).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -163,7 +167,7 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - **Overlapping or missed runs**: a run still going when the next is due must not run twice in parallel; a missed run is simply skipped, and the next run covers the gap.
 - **Repeated run**: re-running the same run (e.g. after a crash) must not duplicate Items, Bumps, summaries or alerts.
 - **Source returns nothing new**: counts as success, not failure.
-- **Source returns partial or malformed data**: valid Items are kept; the Source counts as failed for the run only if no valid data came back.
+- **Source returns partial or malformed data**: valid Items are kept; the Source counts as failed for the run only if no valid data came back (FR-034). If more than half the records are malformed, it is recorded in the run record but not alerted.
 - **X Item seen once**: its engagement at fetch time is its only activity reading; X never Bumps a Story through later engagement, only through new X Items.
 - **Rate limits**: Lexer stays within each Source's published limits and identifies itself honestly; a rate-limit refusal counts as a failure for that run.
 - **Off-topic Items**: Items unrelated to AI models, software, dev tools or repos (common on Hacker News) are kept but never Published, because they fail the Relevance check (FR-018a).
@@ -172,7 +176,9 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - **Relevance check as a Story grows**: a Story that failed may pass later as more relevant Items join; once Published, it stays Published.
 - **One Item matches two Stories**: it joins the closest one only; Stories are never auto-merged (Merge is an Admin action).
 - **Admin Merge**: after the Admin merges two Stories, later matching Items join the surviving Story.
-- **Deleted or edited Items at the Source**: the stored Item is kept; activity simply stops changing.
+- **Deleted or edited Items at the Source**: a deleted or removed Item has its text cleared and stops counting (FR-007b). An edited Item keeps its first-seen text, and its activity simply stops changing.
+- **Cap reached partway through a run**: Stories not yet summarized use the fallback, or links-only, in the same run. X accounts not yet read are skipped. The run completes (FR-029, FR-031, FR-032).
+- **Long Source outage**: Stories fed by a failing Source don't close during the outage (FR-028). Their Hot score decays, so they fall in the ranking without being lost.
 - **Repo renamed or moved**: treated as the same repo when the Source reports the move.
 - **Story Published and summarized in the same run in which its cap is hit**: the fallback applies immediately, without failing the run.
 
@@ -185,19 +191,29 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - **FR-001**: The pipeline MUST run every 3 hours.
 - **FR-002**: Each run MUST fetch Items from every enabled v1 Source: Hacker News, Hugging Face trending models, Hugging Face daily papers, each configured lab and vendor RSS feed, the X Watchlist, and the GitHub Search API (repos created in the last 7 days, sorted by stars).
 - **FR-002a**: From Hacker News, the pipeline MUST read the top stories list (up to 500) and store an Item only once it has at least 20 points. The floor MUST be configurable without a code change. An Item below the floor is not stored and is checked again in later runs while it stays on the list.
-- **FR-003**: The pipeline MUST read Sources only through official APIs or published feeds, MUST NOT scrape HTML pages (including github.com/trending), MUST identify itself with an honest User-Agent, and MUST stay within each Source's published rate limits.
+- **FR-003**: The pipeline MUST read Sources only through official APIs or published feeds, MUST NOT scrape HTML pages (including github.com/trending), MUST identify itself with an honest User-Agent, and MUST stay within each Source's published rate limits (listed per Source in `research-sources.md` §2).
+  - An "official API" is an endpoint the Source operator serves for programmatic use on its own API host, used within its published limits and terms. That includes public endpoints the operator does not list in its reference docs, such as the HF trending sort. It never includes HTML pages.
+  - The User-Agent names the product, its version and a contact URL (e.g. `LexerBot/1.0 (+https://lexer.news/about)`).
+  - RSS feeds are read at most once per run, using conditional requests (ETag / Last-Modified).
 - **FR-004**: The X Watchlist MUST be a curated list of about 20 accounts that the Admin can change without a code change.
-- **FR-005**: The set of lab and vendor RSS feeds MUST be configurable without a code change; labs without a feed are not covered directly.
+- **FR-005**: The set of lab and vendor RSS feeds MUST be configurable without a code change; labs without a feed are not covered directly. Any Source MUST be possible to disable without a code change, for example if its terms or API access change. A disabled Source is not fetched.
 - **FR-006**: Each run MUST save a Star snapshot for every GitHub repo found by the Search API and for every GitHub repo linked from an Item of another Source.
 - **FR-007**: The pipeline MUST store each Item once, keyed by its Source and Source-specific identity, and record its activity each time it is seen.
+- **FR-007a**: Stored Source data MUST be minimal:
+  - Item text is limited to the title and an excerpt of at most 1,000 characters.
+  - An author handle is stored only for X Items, where it is needed for normalization. HN usernames and commenter names are not stored.
+  - Raw activity records hold only numeric activity fields, never text or user fields.
+- **FR-007b**: When a later read reports that an Item was deleted or removed at its Source (e.g. HN `deleted`/`dead`, or an X post reported missing), or the Admin reports a deletion, the Item's title and excerpt MUST be cleared within one run. The Item MUST stop counting toward any Hot score, and its Story keeps its other Items. X Items, which are read once, MUST have their text cleared 30 days after their Story closes; the link, id and activity numbers remain.
 - **FR-008**: The pipeline MUST re-check the activity of Items belonging to active Stories so that rising activity can be measured between runs. X Watchlist Items are the exception: they MUST be read once only, and their velocity is their engagement per hour since posting, compared with that account's normal level.
 - **FR-008a**: An Item first published more than 72 hours before Lexer first sees it MUST be stored and grouped, but its activity at first sight and any first-sight RSS contribution MUST NOT count toward a Hot score. Activity that rises between later runs MUST still count.
 - **FR-009**: A failure in one Source MUST NOT prevent other Sources from being fetched and processed in the same run.
+- **FR-009a**: Each Source request MUST time out after 20 seconds. A transient error (network error, 5xx, or 429 with a `Retry-After` of 60 seconds or less) MUST be retried once within the run. A Source whose fetch has not finished within 3 minutes MUST be treated as failed for that run.
 
 **Grouping**
 
 - **FR-010**: Items that share a canonical link (tracking parameters and trivial differences removed), the same GitHub repo, or the same Hugging Face model MUST be placed in the same active Story.
 - **FR-011**: Otherwise, an Item MUST join the most similar active Story whose Items from the last 72 hours are similar in meaning above a set threshold, or else start a new Story.
+- **FR-011a**: If an Item cannot be embedded in a run (the model fails, or the daily free allowance in FR-031a is used up), it MUST still be matched by identity (FR-010). Otherwise it MUST wait unassigned and be retried in later runs. After 3 runs without an embedding it starts its own Story, and the Relevance check treats that Story as not relevant until an embedding exists.
 - **FR-012**: The pipeline MUST NOT merge two existing Stories automatically.
 - **FR-013**: Items matching a closed Story MUST start a new Story that links back to the closed Story.
 
@@ -218,37 +234,51 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 
 **Summaries**
 
-- **FR-022**: When a Story is first Published, it MUST get a Headline (neutral, not clickbait, separate from Item titles), a 2-sentence summary, exactly one Topic from {Models, Tools, Repos, Industry} and a list of key names, written by Claude Haiku (ADR-0002).
+- **FR-022**: When a Story is first Published, it MUST get a Headline (neutral, not clickbait, separate from Item titles), a 2-sentence summary, exactly one Topic from {Models, Tools, Repos, Industry} and a list of key names, written by Claude Haiku (ADR-0002). Key names MUST be limited to models, companies, repos and public figures that are named in the Story's Items.
 - **FR-023**: A Story's summary MUST be rewritten only when 2 or more Sources that were not part of the Story at its last summary have joined it.
 - **FR-024**: The summarizer MUST receive only Item titles, excerpts, README or model-card heads and top comments, and the output MUST NOT copy article text.
+  - Size limits: excerpts at most 1,000 characters; README and model-card heads at most 1,500 characters; at most 3 top comments of at most 300 characters each.
+  - Commenter usernames MUST be removed.
+  - README heads come from the GitHub REST API, model-card heads from the Hugging Face API, and top comments from the Hacker News API. Pages are never scraped.
 - **FR-025**: Summarizer output MUST be validated (all fields present, Topic in the fixed set, summary of 2 sentences); invalid output MUST be rejected and retried in a later run.
 - **FR-026**: Summaries MUST be in English.
 
 **Bump and lifetime**
 
 - **FR-027**: A Story MUST be Bumped when it gains a new Item or its Items' activity rises, refreshing its Hot score and adding the Bump to its Bump timeline.
-- **FR-028**: A Story with 7 days without activity MUST be closed and MUST NOT be Bumped again.
+- **FR-028**: A Story with 7 days without activity MUST be closed and MUST NOT be Bumped again. A Story MUST NOT be closed in a run in which any Source that contributed Items to it failed. Its Hot score still decays normally: no new evidence means no new heat.
 
 **Budget caps**
 
-- **FR-029**: Haiku spend MUST be capped at $3/month. Once reached, summaries MUST fall back to the free fallback model; if that is unavailable, the Story MUST be Published with a Headline and Item links only and marked as awaiting a summary.
-- **FR-030**: Stories summarized in fallback or links-only mode MUST be re-summarized by Haiku once budget is available again, if they are still active.
-- **FR-031**: X spend MUST be capped at $5/month. Once reached, X MUST be skipped until the next calendar month.
+- **FR-029**: Haiku spend MUST be capped at $3 per calendar month (UTC). A call MUST be refused when its estimated cost would take the month's spend above the cap. Refused calls fall back to the free fallback model. If that model is unavailable, the Story MUST be Published with a Headline and Item links only and marked as awaiting a summary. "Unavailable" means the call errors or times out, its output fails validation once in this run, or the Workers AI daily allowance is used up (FR-031a).
+- **FR-029a**: A run MUST request at most 40 summaries (configurable). Stories past the limit wait for the next run, highest Hot score first.
+- **FR-030**: Stories summarized in fallback or links-only mode MUST be re-summarized by Haiku once budget is available again, if they are still active, highest Hot score first and within the FR-029a limit. A Story that closes while waiting keeps its fallback or links-only summary.
+- **FR-031**: X spend MUST be capped at $5 per calendar month (UTC), including one-time account lookups. An account read MUST be refused when its estimated cost would take the month's spend above the cap. From then on, X is skipped until the next month. Accounts not read in the run where the cap is hit are simply skipped.
+- **FR-031a**: Workers AI use (embeddings and fallback summaries) MUST stay within its free daily allowance, counted per UTC day. Fallback summaries MUST stop when 80% of the daily allowance is used. Embeddings MUST stop when 95% is used; the affected Items are handled by FR-011a. Lexer never pays Workers AI overage.
 - **FR-032**: Reaching a cap MUST NOT fail the run.
-- **FR-033**: The Admin MUST be alerted once per month per cap when that cap is reached.
+- **FR-033**: The Admin MUST be alerted once per month per cap when that cap is reached. Early warnings (e.g. at 80% of a cap) are out of scope for v1.
+- **FR-033a**: At the first run of each UTC month, every cap MUST reset, X resumes, open cap alerts close without a message, and waiting summary upgrades start (FR-030).
+- **FR-033b**: Each run MUST record month-to-date spend for Haiku and X, and the day's Workers AI use. Lexer's own spend ledger is the source of truth for the caps.
 
 **Failure alerts**
 
-- **FR-034**: The pipeline MUST track consecutive failed runs per Source.
-- **FR-035**: On a Source's 3rd consecutive failure, the Admin MUST receive exactly one alert naming the Source and its last error; on the first success after an alerted streak, one recovery notice.
+- **FR-034**: The pipeline MUST track consecutive failed runs per Source. Definitions:
+  - A Source **fails** in a run when it returns no valid data: an error, a timeout per FR-009a, a rate-limit refusal, or only malformed records.
+  - A run that returns any valid record, or nothing new, is a **success**.
+  - A Source **skipped** because of a budget cap or because it is disabled is neither: its streak is unchanged.
+  - Each lab RSS feed is its own Source for failures and alerts. The same-publisher rule (FR-015b) applies only to scoring.
+- **FR-035**: On a Source's 3rd consecutive failure, the Admin MUST receive exactly one alert naming the Source and its last error; on the first success after an alerted streak, one recovery notice. The error text MUST be at most 300 characters, with secrets removed (tokens, keys, webhook URLs).
+- **FR-035b**: All alerts and notices raised in one run MUST be sent as a single message. If many Sources fail at once, the Admin gets one message listing them, not one per Source.
 - **FR-035a**: A check that does not depend on a run completing MUST send the Admin exactly one alert when no run has completed for 9 hours, and one recovery notice when the next run completes.
 - **FR-036**: Alerts MUST go only to the private Admin alert destination, never to readers.
+- **FR-036a**: If the alert destination cannot be reached, the alert MUST stay pending and be retried at the next run or watchdog check. A failed alert MUST NOT fail the run, and MUST NOT be counted as sent.
 
 **Operations**
 
-- **FR-037**: Runs MUST be safe to repeat: re-running MUST NOT duplicate Items, Stories, Bumps, summaries or alerts.
+- **FR-037**: Runs MUST be safe to repeat: re-running MUST NOT duplicate Items, Stories, Bumps, summaries or alerts. A run that stops partway MUST leave every stage either fully applied or not applied. The next run for that slot, or the next scheduled run, MUST complete the remaining work, and Items fetched but not yet stored are fetched again.
 - **FR-038**: Two runs MUST NOT process at the same time.
-- **FR-039**: Each run MUST record what it did per Source (Items fetched, new Items, errors) and how many Stories were created, Bumped, Published and summarized.
+- **FR-039**: Each run MUST record what it did per Source (Items fetched, new Items, errors) and how many Stories were created, Bumped, Published and summarized. Run records, stored errors and alerts MUST NOT contain secrets.
+- **FR-040**: This feature MUST NOT collect, store or process any reader data. It reads only public Source content. Constitution VII's reader-data rules therefore don't apply here; they apply from Feature 3 onward.
 
 ### Key Entities
 
@@ -266,11 +296,11 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 ### Measurable Outcomes
 
 - **SC-001**: A Story becomes Published within 3 hours (one run) of its Hot score crossing the bar.
-- **SC-002**: At least 95% of scheduled runs complete each week, even when one or more Sources fail.
+- **SC-002**: At least 95% of scheduled runs complete each week, even when one or more Sources fail and including periods when a cap is reached.
 - **SC-003**: On a hand-labelled set of at least 100 real Items, at least 90% are placed in the right Story, and fewer than 5% of Published Stories are duplicates of another active Story.
-- **SC-004**: Monthly spend never exceeds $3 for summaries or $5 for X; on the day a cap is hit, Stories are still Published.
-- **SC-005**: Every Published Story has a Headline and Item links; at least 95% have a full summary within one run of being Published, outside cap periods.
-- **SC-006**: The Admin hears about a broken Source within 9 hours (3 runs) of it starting to fail, with no repeated alerts for the same streak; a stopped pipeline is reported within 9 hours of the last completed run.
+- **SC-004**: Monthly spend never exceeds $3 for summaries or $5 for X, as recorded in Lexer's spend ledger. Provider invoices agree with the ledger within 10% each month. Workers AI overage is $0; on the day a cap is hit, Stories are still Published.
+- **SC-005**: Every Published Story has a Headline and Item links; at least 95% have a full summary (Headline, 2-sentence summary, Topic and key names, from Haiku or the fallback model) within one run of being Published, outside cap periods.
+- **SC-006**: The Admin hears about a broken Source within 3 completed runs of it starting to fail (9 hours when no run is missed; missed runs are covered by the watchdog), with no repeated alerts for the same streak; a stopped pipeline is reported within 9 hours of the last completed run.
 - **SC-007**: No Published Story has the same link, repo or model as another active Story.
 - **SC-007a**: On a held-out labelled set that includes boundary pairs, the Relevance check rejects at least 90% of off-topic Stories and wrongly rejects no more than 5% of on-topic ones. During the first launch month, fewer than 1 in 20 spot-checked Published Stories are off-topic.
 - **SC-008**: Lexer's Published Stories contain no copied article text (spot check of 20 Stories per release).
@@ -282,7 +312,9 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - The private Admin alert destination is the existing private `#lexer-alerts` Discord channel; it is not a Channel in the glossary sense.
 - "Activity" means each Source's engagement measure: HN points and comments, HF likes (and paper upvotes), X likes and reposts, GitHub stars.
 - A Source's normal level is taken from roughly its last 14 days of history; a per-Source default is used until that history exists.
-- The fallback summarizer is the free fallback model named in the constitution; in links-only mode the Headline is the clearest Item title, cleaned of clickbait markers.
+- The fallback summarizer is the free fallback model named in the constitution. In links-only mode the Headline is the clearest Item title, cleaned of clickbait markers, until a summary replaces it (see the Headline definition in `GLOSSARY.md`).
+- The watchdog (FR-035a) runs in the same Worker as the pipeline. It catches crashed, stuck or skipped runs, but not a broken deploy or a removed Worker. That gap is accepted for v1 (research R11).
+- X developer terms are assumed to require honouring deletions of posts Lexer stores. FR-007b's clearing rule is the v1 answer. Confirm against the current X Developer Agreement before launch.
 - Pinned Stories still follow the 7-day lifetime rule for Bumps; Pin only affects ordering and Published state.
 - Similarity matching compares an Item against Stories with Items from the last 72 hours; exact link/repo/model matching applies to any active (not closed) Story.
 - Items, Stories and Star snapshots are kept indefinitely at v1 volumes (a few hundred new Items per run); pruning can be added later.

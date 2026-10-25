@@ -53,13 +53,16 @@ One row per Item [FR-007].
 | hf_model | TEXT NULL | `org/model` if the Item is or links an HF model |
 | title | TEXT | |
 | excerpt | TEXT NULL | max ~1,000 chars; never full article text [FR-024] |
-| author | TEXT NULL | X account handle for X Items |
+| author | TEXT NULL | X account handle, X Items only; never stored for other Sources [FR-007a] |
 | published_at | INTEGER NULL | as reported by the Source |
 | first_seen_at | INTEGER | |
 | backfill | INTEGER | 1 if `first_seen_at − published_at > 72h` [FR-008a] |
-| story_id | TEXT FK stories NULL | null only between ingest and matching in the same run |
+| story_id | TEXT FK stories NULL | null between ingest and matching, or while waiting for an embedding [FR-011a] |
+| embed_attempts | INTEGER | runs that failed to embed this Item; at 3 it starts its own Story [FR-011a] |
+| removed_at | INTEGER NULL | set when the Source reports it deleted or removed; title/excerpt cleared, no Hot score [FR-007b] |
+| text_cleared_at | INTEGER NULL | X Items: text cleared 30 days after their Story closes [FR-007b] |
 
-UNIQUE(`source_id`, `source_key`). Index on `canonical_url`, `repo`, `hf_model`, `story_id`.
+UNIQUE(`source_id`, `source_key`). Index on `canonical_url`, `repo`, `hf_model`, `story_id`. `title` and `excerpt` are capped (title 300, excerpt 1,000 characters) [FR-007a].
 
 ### `observations`
 Activity readings [FR-007, FR-008]. PK(`item_id`, `run_id`).
@@ -70,7 +73,7 @@ Activity readings [FR-007, FR-008]. PK(`item_id`, `run_id`).
 | run_id | TEXT FK runs | |
 | observed_at | INTEGER | |
 | activity | REAL | the Source's single activity number (HN: points + 2×comments; HF: likes or upvotes; X: likes + 2×reposts; GitHub: stars; RSS: 0) |
-| raw | TEXT | JSON of the raw metrics, for audit and recalibration |
+| raw | TEXT | JSON of numeric activity fields only (no text, no user fields) [FR-007a] |
 
 X Items get exactly one row (read once) [FR-008].
 
@@ -168,10 +171,10 @@ Normal level per normalization key [FR-015]. PK(`norm_key`, `run_id`): `norm_key
 PK(`run_id`, `source_id`): `status` (`ok`\|`failed`\|`skipped_cap`), `fetched`, `new_items`, `error`.
 
 ### `spend`
-Budget ledger [FR-029–FR-033]. PK(`month`, `service`): `month` (`2026-10`), `service` (`haiku`\|`x`), `spent_usd REAL`, `cap_usd REAL`, `cap_alerted INTEGER`. Spend is recorded per call from actual usage (tokens × price for Haiku, posts read × price for X) before the next call is allowed.
+Budget ledger [FR-029–FR-033b]. PK(`period`, `service`): `period` (`2026-10` for monthly caps, `2026-10-25` for the daily Workers AI allowance), `service` (`haiku`\|`x`\|`workers_ai`), `spent` (USD for `haiku`/`x`, Neurons for `workers_ai`), `cap`, `cap_alerted INTEGER`. Spend is recorded per call from actual usage (tokens × price for Haiku, posts and lookups × price for X, Neurons reported for Workers AI) before the next call is allowed. The ledger is the source of truth for the caps [FR-033b].
 
 ### `alerts`
-Dedupe for Admin alerts [FR-033, FR-035, FR-035a]. PK `id`: `kind` (`source_failing`\|`pipeline_stalled`\|`cap_reached`), `subject`, `opened_at`, `resolved_at NULL`. An alert is sent only when inserting a new open row for (`kind`, `subject`); recovery sets `resolved_at` and sends one notice.
+Dedupe and outbox for Admin alerts [FR-033, FR-035, FR-035a, FR-035b, FR-036a]. PK `id`: `kind` (`source_failing`\|`source_recovered`\|`pipeline_stalled`\|`pipeline_recovered`\|`cap_reached`), `subject`, `opened_at`, `resolved_at NULL`, `sent_at NULL`. An alert is created only when inserting a new open row for (`kind`, `subject`); recovery sets `resolved_at` and queues one notice. All unsent rows are sent together as one message per run or watchdog check, and `sent_at` is set only after a 2xx response.
 
 ## Volume (v1)
 

@@ -37,7 +37,7 @@ Describes a Story whose Hot score has crossed the minimum bar, so it is summariz
 _Avoid_: Live, visible, approved
 
 **Headline**:
-The neutral, non-clickbait title Lexer writes for a Story, separate from the titles of its Items.
+The neutral, non-clickbait title Lexer writes for a Story, separate from the titles of its Items. When no summarizer is available (links-only mode), the Headline is the clearest Item title, cleaned of clickbait markers, until a written Headline replaces it.
 _Avoid_: Title (when meaning the Story's own)
 
 **Bump**:

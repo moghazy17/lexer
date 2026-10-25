@@ -39,6 +39,8 @@ interface ItemFacts {
   publishedAt?: Ms; firstSeenAt: Ms; backfill: boolean;
   vector: Vector;
   observations: readonly { at: Ms; activity: number }[]; // oldest first
+  removed: boolean;                 // deleted at the Source: never contributes [FR-007b]
+  contributingSourceFailed?: boolean; // set per Story by the engine input: blocks closure this run [FR-028]
 }
 ```
 
@@ -147,23 +149,24 @@ interface PublicationInput {
 ## budget
 
 ```ts
-function decide(ledger: MonthLedger, request: { service: 'haiku' | 'x'; estimateUsd: number }, cfg: Config, now: Ms):
+function decide(ledger: Ledger, request: { service: 'haiku' | 'x' | 'workers_ai'; estimate: number; purpose?: 'embed' | 'summary' }, cfg: Config, now: Ms):
   { allow: boolean; capReachedNow: boolean };
-function chooseSummarizer(ledger: MonthLedger, estimateUsd: number, fallbackHealthy: boolean, cfg: Config, now: Ms):
+function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackHealthy: boolean, cfg: Config, now: Ms):
   'haiku' | 'fallback' | 'links_only';
 ```
 
-The ledger is per calendar month (UTC). A call is allowed only if `spent + estimate ≤ cap`. Actual cost is written back after each call, so the estimate never drifts from real spend. `capReachedNow` is true the first time a call is refused in a month; it drives the one alert [FR-033].
+Haiku and X are capped per calendar month (UTC); Workers AI per UTC day, in Neurons. Workers AI fallback summaries stop at 80% of the daily allowance and embeddings at 95% [FR-031a]. A call is allowed only if `spent + estimate ≤ cap` [FR-029, FR-031]. Actual cost is written back after each call, so the estimate never drifts from real spend. `capReachedNow` is true the first time a call is refused in a month; it drives the one alert [FR-033].
 
 ## health
 
 ```ts
-function nextSourceHealth(h: SourceHealth, outcome: { ok: true } | { ok: false; error: string }, cfg: Config):
+function nextSourceHealth(h: SourceHealth, outcome: { ok: true } | { ok: false; error: string } | { skipped: 'cap' | 'disabled' }, cfg: Config):
   { health: SourceHealth; alert?: Alert };
 function watchdog(lastCompletedAt: Ms | undefined, stalledOpen: boolean, now: Ms, cfg: Config): { alert?: Alert };
 ```
 
-- Alert on exactly the 3rd consecutive failure; recovery notice on the first success after an alert.
+- Alert on exactly the 3rd consecutive failure; recovery notice on the first success after an alert. `skipped` leaves the streak unchanged [FR-034].
+- The error is cut to 300 characters and passed through `redactSecrets` before it is stored or alerted [FR-035, FR-039].
 - `watchdog` alerts once when `now − lastCompletedAt ≥ 9h`. It runs on its own hourly cron schedule, which does not depend on a run completing.
 
 ## Ports
@@ -203,7 +206,7 @@ function linksOnly(input: SummaryInput): Summary;                               
 ```ts
 interface Alerter { send(alert: Alert): Promise<void> }
 ```
-Adapters: Discord webhook (`#lexer-alerts`) and an in-memory capture for tests. Message formats are in `alerts.md`.
+Adapters: Discord webhook (`#lexer-alerts`) and an in-memory capture for tests. The orchestrator sends all unsent alerts of a run in one `send` call [FR-035b]. Message formats are in `alerts.md`.
 
 ## Deletion test
 
