@@ -110,8 +110,67 @@ only when 2+ new Sources join, apply Bump and 7-day Story lifetime rules, degrad
 alert the Admin after 3 consecutive Source failures. Out of scope: website, Digests, Channels.
 ```
 
-Feature prompts 2–5 follow the same shape: name the feature, point at the glossary and ADRs, list
-what's in scope from the grilling decisions, and say what's out of scope.
+**Feature 2: Web feed**
+
+```
+/speckit-specify Feature 2 "Web feed" for Lexer. Use GLOSSARY.md terms exactly and respect
+docs/adr/*. Build on the Published Stories from Feature 1. Home page shows the Hot feed (sorted
+by Hot score, Hot Stories get a badge) with a Latest tab and Topic chips (Models, Tools, Repos,
+Industry). Pagination is a "Load more" button backed by crawlable /page/N URLs. Each Story has a
+Story page with its Headline, summary, Topic, every Item's link and its Bump timeline, plus a
+"previously" link when a Story replaced an older one. The Archive lets readers browse every
+Story by date and Topic. Admin page at /admin, behind Cloudflare Access, lets the Admin Pin,
+Hide and Merge Stories. Server-rendered Astro on Workers, English only, no tracking cookies
+(Cloudflare Web Analytics only), never show copied article text. Out of scope: search, email,
+Channels, WebMCP.
+```
+
+**Feature 3: Email Digest**
+
+```
+/speckit-specify Feature 3 "Email Digest" for Lexer. Use GLOSSARY.md terms exactly and respect
+docs/adr/* (SES per ADR-0004). Readers create an email Subscription with no account: email
+address, chosen Topics, Cadence daily (default) or weekly. The sign-up form is protected by
+Turnstile and rate limits. Double opt-in: nothing is sent until the confirmation link is
+clicked. The Digest holds the top 10 Stories from the last 24h (last 7 days for weekly),
+grouped by Topic, skipping empty Topics, each with Headline, 1–2 line summary and a link to the
+Story page. Daily sends at 07:00 UTC, weekly on Mondays at 07:00 UTC, fanned out through Queues.
+Every email carries RFC 8058 one-click unsubscribe headers plus a visible link; unsubscribing
+deletes the Subscription immediately. As promised to AWS: an SES configuration set sends bounce
+and complaint events through SNS to a Worker that deletes the Subscription on a hard bounce or
+complaint, and sending pauses automatically if bounce or complaint rates rise. Store only the
+email address, Topics and Cadence; no open or click tracking; reader data never goes to an LLM.
+Out of scope: Discord, Telegram, per-timezone sending, accounts.
+```
+
+**Feature 4: Discord & Telegram Channels**
+
+```
+/speckit-specify Feature 4 "Discord & Telegram Channels" for Lexer. Use GLOSSARY.md terms
+exactly and respect docs/adr/*. Reuse Feature 3's Digest selection and Cadence. Discord: a
+reader pastes a webhook URL for their own server's channel, chooses Topics and Cadence, and
+Lexer checks it with a test message before saving the Subscription. The form is protected by
+Turnstile and rate limits. A webhook that returns "unknown webhook" or keeps failing deletes
+its Subscription. Lexer also posts every daily Digest to its own server's #daily-digest
+webhook. Telegram: the bot posts the daily Digest to @lexer_daily and the weekly Digest to
+@lexer_weekly; Telegram channels always get every Topic. Same send times as email (07:00 UTC,
+weekly on Mondays), fanned out through Queues so one failing Channel never blocks another.
+Store only the webhook URL, Topics and Cadence. Out of scope: instant alerts, per-user Telegram
+bot chats, Discord bot hosting.
+```
+
+**Feature 5: WebMCP tools**
+
+```
+/speckit-specify Feature 5 "WebMCP tools" for Lexer. Use GLOSSARY.md terms exactly and respect
+docs/adr/*. Expose tools on lexer.news through navigator.modelContext so browser agents can use
+Lexer without scraping: get_hot_stories (optional Topic filter), list_stories (by date range and
+Topic, paginated), get_story (by id: Headline, summary, Topic, Item links, Bump timeline) and
+subscribe_email (email, Topics, Cadence; still goes through double opt-in and the same rate
+limits as the form). Tools return structured JSON matching what the Story pages show, only for
+Published Stories, never hidden ones. Out of scope: search, write tools other than
+subscribe_email, authentication.
+```
 
 ### Step 2: Clarify
 
