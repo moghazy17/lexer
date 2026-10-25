@@ -1,5 +1,5 @@
 import type { Config } from '../domain/types.js';
-import type { Env } from '../index.js';
+import type { Env } from '../env.js';
 import { acquireRun, checkpointRun, finishRun, RUN_STAGES, type RunStage, type RunStats } from '../store/runs.js';
 import { loadConfig } from '../store/settings.js';
 import { Http, type FetchImplementation } from '../sources/http.js';

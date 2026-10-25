@@ -40,6 +40,8 @@ describe('summarizers', () => {
     expect(body.output_config.format.schema.properties.headline).not.toHaveProperty('minLength');
     expect(body.output_config.format.schema.properties.summary).not.toHaveProperty('maxLength');
     expect(body.output_config.format.schema.properties.key_names).not.toHaveProperty('maxItems');
+    // Workers AI's grammar rejects uniqueItems (error 8007); validateSummary enforces uniqueness instead.
+    expect(body.output_config.format.schema.properties.key_names).not.toHaveProperty('uniqueItems');
     expect(body.output_config.format.schema.properties.key_names.items).not.toHaveProperty('maxLength');
     expect(body.output_config.format.schema.properties.topic.enum).toEqual(['Models', 'Tools', 'Repos', 'Industry']);
     expect(body.output_config.format.schema.required).toEqual(['headline', 'summary', 'topic', 'key_names']);
@@ -86,5 +88,7 @@ describe('summarizers', () => {
     await summarizer.summarize(input);
 
     expect(request).toMatchObject({ response_format: { type: 'json_schema' }, messages: [{ role: 'system' }, { role: 'user' }] });
+    const sent = request?.response_format as { json_schema: { properties: { key_names: Record<string, unknown> } } };
+    expect(sent.json_schema.properties.key_names).not.toHaveProperty('uniqueItems');
   });
 });

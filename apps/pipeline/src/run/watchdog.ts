@@ -1,5 +1,5 @@
 import { watchdog as checkHealth } from '../domain/health.js';
-import type { Env } from '../index.js';
+import type { Env } from '../env.js';
 import { DiscordAlerter, type Alerter } from '../ports/alerter.js';
 import { closeExpiredCaps, hasOpenAlert, openAlert } from '../store/alerts.js';
 import { loadConfig } from '../store/settings.js';

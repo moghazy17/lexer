@@ -85,3 +85,24 @@ describe('Http responses that are not retried', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('Http fetch invocation', () => {
+  it('calls the fetch implementation as a plain function, not as a method of Http', async () => {
+    let calledWithoutReceiver = false;
+    const http = new Http(function (this: unknown) {
+      calledWithoutReceiver = this === undefined;
+      return Promise.resolve(new Response('ok'));
+    });
+
+    await http.fetch('https://example.com/');
+
+    expect(calledWithoutReceiver).toBe(true);
+  });
+
+  it('names the network failure in the error, with secrets redacted', async () => {
+    const http = new Http(async () => { throw new TypeError('connection refused'); }, { sleep: async () => undefined });
+
+    await expect(http.fetch('https://example.com/items?token=secret')).rejects.toThrow(/connection refused/);
+    await expect(http.fetch('https://example.com/items?token=secret')).rejects.not.toThrow(/secret/);
+  });
+});

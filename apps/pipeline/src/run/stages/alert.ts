@@ -1,6 +1,6 @@
 import { nextSourceHealth, type SourceHealth } from '../../domain/health.js';
 import { redactSecrets } from '../../domain/redact.js';
-import type { Env } from '../../index.js';
+import type { Env } from '../../env.js';
 import { DiscordAlerter, type Alerter } from '../../ports/alerter.js';
 import { alertStatements, closeExpiredCaps, hasOpenAlert, listPending, markSent } from '../../store/alerts.js';
 import type { RunContext } from '../runPipeline.js';

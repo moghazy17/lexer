@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it, vi, afterEach } from 'vitest';
 import { summarizeStage } from '../../src/run/stages/summarize.js';
-import { SUMMARY_TIMEOUT_MS } from '../../src/run/stages/summarize.js';
+import { FALLBACK_SUMMARY_TIMEOUT_MS, SUMMARY_STAGE_BUDGET_MS, SUMMARY_TIMEOUT_MS } from '../../src/run/stages/summarize.js';
 import { matchStage } from '../../src/run/stages/match.js';
 import { Http } from '../../src/sources/http.js';
 import { context, now, reset, story, item } from '../fixtures/vectors/setup.js';
@@ -101,6 +101,20 @@ it('treats a timed-out Haiku as unavailable and completes with fallback', async 
   expect(await env.DB.prepare('SELECT summary_mode FROM stories').first()).toEqual({ summary_mode: 'fallback' });
 });
 
+it('gives the slower Workers AI fallback its own longer deadline', async () => {
+  await story('a'); await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  let started!: () => void; const ready = new Promise<void>(resolve => { started = resolve; });
+  vi.useFakeTimers();
+  const pending = summarizeStage(ctx, { fallback: { mode: 'fallback', summarize() {
+    started();
+    return new Promise(resolve => setTimeout(() => resolve({ raw, costUsd: 0, neurons: 100 }), SUMMARY_TIMEOUT_MS + 10_000));
+  } } });
+  await ready; await vi.advanceTimersByTimeAsync(SUMMARY_TIMEOUT_MS + 10_000); vi.useRealTimers(); await pending;
+  expect(SUMMARY_TIMEOUT_MS + 10_000).toBeLessThan(FALLBACK_SUMMARY_TIMEOUT_MS);
+  expect(await env.DB.prepare('SELECT summary_mode FROM stories').first()).toEqual({ summary_mode: 'fallback' });
+});
+
 it.each([undefined, '0', '1'])('uses the production Haiku gateway only when explicitly enabled (%s)', async flag => {
   await story('a'); await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
   const ctx = { ...context(), env: { ...env, ANTHROPIC_API_KEY: 'fake-key', ANTHROPIC_VIA_GATEWAY: flag,
@@ -115,4 +129,14 @@ it.each([undefined, '0', '1'])('uses the production Haiku gateway only when expl
   await summarizeStage(ctx, { fallback: { mode: 'fallback', async summarize() { return { raw, costUsd: 0, neurons: 100 }; } } });
   expect(await env.DB.prepare('SELECT summary_mode FROM stories').first()).toEqual({ summary_mode: flag === '1' ? 'haiku' : 'fallback' });
   expect(ctx.stats.spend).toMatchObject({ haiku: expect.closeTo(flag === '1' ? 0.0002 : 0, 10), workers_ai: flag === '1' ? 0 : 100 });
+});
+
+it('stops requesting summaries once the stage budget is spent and defers the rest to the next run', async () => {
+  await story('a'); await story('b');
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }, { storyId: 'b', need: 'first' }];
+  let time = 0;
+  const slowHaiku = { mode: 'haiku' as const, async summarize() { time += SUMMARY_STAGE_BUDGET_MS; return { raw, costUsd: 0.001 }; } };
+  await summarizeStage(ctx, { haiku: slowHaiku, clock: () => time });
+  expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM stories WHERE summary_mode = 'haiku'").first())).toEqual({ n: 1 });
+  expect(ctx.stats).toMatchObject({ summaries: { written: { haiku: 1 }, deferred: { haiku: 1 } } });
 });

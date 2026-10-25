@@ -1,7 +1,7 @@
 import { HttpError } from './http.js';
 import { toRawItem, type FetchContext, type FetchResult, type RawItem, type Source } from './source.js';
 
-interface Repo { readonly full_name: string; readonly html_url: string; readonly description?: string; readonly created_at: string; readonly stargazers_count: number }
+interface Repo { readonly full_name: string; readonly html_url: string; readonly description?: string | null; readonly created_at: string; readonly stargazers_count: number }
 interface SearchResponse { readonly items: readonly Repo[] }
 
 function headers(token: string): HeadersInit {
@@ -38,7 +38,7 @@ export class GithubSource implements Source {
     for (const repo of repos) {
       const sourceKey = repo.full_name.toLowerCase();
       const publishedAt = Date.parse(repo.created_at);
-      const item = toRawItem({ sourceId: this.id, sourceKey, title: repo.full_name, excerpt: repo.description, url: repo.html_url, repo: sourceKey, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
+      const item = toRawItem({ sourceId: this.id, sourceKey, title: repo.full_name, excerpt: repo.description ?? undefined, url: repo.html_url, repo: sourceKey, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
       if (item) items.push(item);
     }
     return { items, observations: repos.map((repo) => ({ sourceKey: repo.full_name.toLowerCase(), activity: repo.stargazers_count, raw: { stargazers_count: repo.stargazers_count } })), removals, starSnapshots: repos.map((repo) => ({ repo: repo.full_name.toLowerCase(), stars: repo.stargazers_count })) };

@@ -1,5 +1,5 @@
 import type { D1Migration } from 'cloudflare:test';
-import type { Env as PipelineEnv } from '../src/index';
+import type { Env as PipelineEnv } from '../src/env';
 
 declare global {
   namespace Cloudflare {

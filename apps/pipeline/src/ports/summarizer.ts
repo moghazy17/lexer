@@ -39,7 +39,7 @@ function schemaForModel(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(schemaForModel);
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value as JsonRecord)
-    .filter(([key]) => !['$schema', '$id', 'title', 'description', 'minLength', 'maxLength', 'maxItems'].includes(key))
+    .filter(([key]) => !['$schema', '$id', 'title', 'description', 'minLength', 'maxLength', 'maxItems', 'uniqueItems'].includes(key))
     .map(([key, child]) => [key, schemaForModel(child)]));
 }
 

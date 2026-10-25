@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import worker, { RUN_CRON } from '../../src/index.js';
+import { RUN_CRON } from '../../src/env.js';
+import worker from '../../src/index.js';
 import { runPipeline, type RunContext, type RunStage } from '../../src/run/runPipeline.js';
 import { loadConfig } from '../../src/store/settings.js';
 
@@ -142,5 +143,11 @@ describe('scheduled runs with local D1', () => {
     await worker.scheduled({ cron: RUN_CRON, scheduledTime, noRetry() {} }, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(await row()).toMatchObject({ status: 'completed', stage: 'alerted' });
+  });
+});
+
+describe('main module', () => {
+  it('exports only the default handler, because workerd loads every named export as an entrypoint', async () => {
+    expect(Object.keys(await import('../../src/index.js'))).toEqual(['default']);
   });
 });

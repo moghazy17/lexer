@@ -41,7 +41,8 @@ export class Http {
   readonly #sleep: (milliseconds: number) => Promise<void>;
 
   constructor(fetchImpl: FetchImplementation, options: HttpOptions = {}) {
-    this.#fetchImpl = fetchImpl;
+    // Call through a closure: workerd rejects a method-style call of the global fetch (Illegal invocation).
+    this.#fetchImpl = (input, init) => fetchImpl(input, init);
     this.#concurrency = options.concurrency ?? 6;
     this.#knownSecrets = options.knownSecrets ?? [];
     this.#sleep = options.sleep ?? pause;
@@ -67,7 +68,8 @@ export class Http {
           await this.#sleep(1_000);
           continue;
         }
-        throw new Error(`request failed: ${redactSecrets(url, this.#knownSecrets)}`, { cause: error });
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(redactSecrets(`request failed: ${url}: ${reason}`, this.#knownSecrets), { cause: error });
       }
       if (response.ok || response.status === 304) return response;
       const delay = retryDelay(response);

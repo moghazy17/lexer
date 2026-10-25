@@ -6,7 +6,8 @@ import { DiscordAlerter } from '../../src/ports/alerter.js';
 import { listPending } from '../../src/store/alerts.js';
 import { seededConfig } from '../domain/helpers/config.js';
 import settings from '../../seed/settings.json';
-import worker, { WATCHDOG_CRON } from '../../src/index.js';
+import { WATCHDOG_CRON } from '../../src/env.js';
+import worker from '../../src/index.js';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { Http } from '../../src/sources/http.js';
 

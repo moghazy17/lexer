@@ -21,6 +21,13 @@ describe('GithubSource', () => {
     expect(requests).toHaveLength(1);
   });
 
+  it('accepts repos whose description is null, as the live API returns', async () => {
+    const withoutDescription = { items: [{ ...search.items[0], description: null }] };
+    const result = await new GithubSource('token').fetch(context(fakeHttp({ [searchUrl]: JSON.stringify(withoutDescription) })));
+    expect(result.items[0]).toMatchObject({ sourceKey: 'acme/repo' });
+    expect(result.items[0]?.excerpt).toBeUndefined();
+  });
+
   it('reads only tracked repositories absent from case-insensitive search results', async () => {
     const result = await new GithubSource('token').fetch(context(fakeHttp({ [searchUrl]: JSON.stringify(search), 'https://api.github.com/repos/Other/Repo': JSON.stringify(repo) }), { trackedRepos: ['ACME/REPO', 'Other/Repo'] }));
     expect(result.starSnapshots).toContainEqual({ repo: 'other/repo', stars: 7 });
