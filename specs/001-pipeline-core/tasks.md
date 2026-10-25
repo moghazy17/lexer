@@ -289,7 +289,7 @@ description: "Task list for Feature 1: Pipeline core"
 
   Test with a recorded response in `P/test/run/summarizer.test.ts`.
 - [X] T061 [P] [US4] [risky] Failing test `P/test/domain/budget.haiku.test.ts`: `decide` refuses when `spent + estimate > cap`; periods are UTC calendar months (`2026-10`); `capReachedNow` is true only on the first refusal of a period.
-- [ ] T062 [US4] [risky] Implement the Haiku path of `P/src/domain/budget.ts`, and `P/src/store/spend.ts` (read the period ledger; add actual cost after each call), to pass T061.
+- [X] T062 [US4] [risky] Implement the Haiku path of `P/src/domain/budget.ts`, and `P/src/store/spend.ts` (read the period ledger; add actual cost after each call), to pass T061.
 - [ ] T063 [US4] [feature] Implement the `summarized` stage in `P/src/run/stages/summarize.ts`:
   - takes `summaryNeeds` by Hot score, at most `summary.max_per_run` (FR-029a);
   - checks the budget, calls Haiku and validates the output;
@@ -308,12 +308,12 @@ description: "Task list for Feature 1: Pipeline core"
 **Goal**: caps never fail a run. The chain is Haiku → Gemma → links-only; X is skipped until next month; Workers AI never goes into overage; one alert per cap.
 **Independent test**: simulate each cap (Haiku, X, Workers AI daily) and a month rollover; the run completes with the expected fallback.
 
-- [ ] T064 [US5] [risky] Failing test `P/test/domain/budget.test.ts`, extending T061:
+- [X] T064 [US5] [risky] Failing test `P/test/domain/budget.test.ts`, extending T061:
   - `chooseSummarizer` gives Haiku when allowed, else `fallback` if healthy and Workers AI use is under 80% of the day, else `links_only`.
   - X `decide` per account read, including lookups (FR-031).
   - Workers AI daily Neuron periods (`2026-10-25`): fallback summaries stop at 80% and embeddings at 95% (FR-031a).
   - Month rollover resets caps (FR-033a).
-- [ ] T065 [US5] [risky] Complete `P/src/domain/budget.ts` to pass T064.
+- [X] T065 [US5] [risky] Complete `P/src/domain/budget.ts` to pass T064.
 - [ ] T066 [P] [US5] [feature] Add the Gemma `Summarizer` adapter to `P/src/ports/summarizer.ts`: Workers AI `@cf/google/gemma-4-26b-a4b-it` with the prompt from `summaryPrompt.ts` and `response_format` `json_schema`, recording the Neurons reported. Test with a fake `AI` binding: output that fails validation once makes the fallback "unavailable" for that Story in this run (FR-029).
 - [ ] T067 [US5] [feature] Wire the guards into the stages:
   - **Fetch:** an X account read is refused when over budget. The rest of X is then `skipped_cap` in `run_sources`, with the streak unchanged.
