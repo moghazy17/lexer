@@ -3,15 +3,15 @@ import { advance, type Arrival, type EngineInput, type EngineStory } from '../..
 import { cfg, item, now, vector, version } from './helpers/grouping.js';
 
 function input(arrivals: readonly Arrival[], stories: readonly EngineStory[] = []): EngineInput {
-  return { arrivals, stories, baselineSamples: [], references: { positives: [], negatives: [] }, vectorVersion: version };
+  return { arrivals, stories, baselineSamples: [], priorBaselines: [], failedSourceIds: new Set(), references: { positives: [], negatives: [] }, vectorVersion: version };
 }
 function arrival(id: string, overrides: Partial<Arrival> = {}): Arrival {
-  return { ...item(id), embedAttempts: 0, ...overrides };
+  return { ...item(id), embedAttempts: 0, relPos: 0.8, relNeg: 0.1, ...overrides };
 }
 function story(id: string, overrides: Partial<EngineStory> = {}): EngineStory {
   return { id, state: 'active', anchorItemId: `${id}_anchor`, lastActivityAt: now,
     hotScore: 0, relevant: false, relevanceScore: 0, pinned: false, hidden: false,
-    summaryMode: 'none', summarySources: [], keys: [],
+    summaryMode: 'none', summarySources: [], keys: [], itemFacts: [], published: false,
     anchor: { vector: vector(), vectorVersion: version }, items: [], ...overrides };
 }
 
@@ -57,10 +57,11 @@ it('matches vectorless Items by identity, waits below three attempts, then creat
   ]);
 });
 
-it('preserves the closed predecessor and leaves later engine decisions empty', () => {
+it('preserves the closed predecessor without scoring or publishing it', () => {
   const result = advance(input([arrival('new', { repo: 'o/r' })], [story('old', { state: 'closed', keys: [{ kind: 'repo', key: 'o/r' }] })]), cfg, now);
   expect(result.newStories).toEqual([{ id: 's_new', anchorItemId: 'new', previousStoryId: 'old' }]);
-  for (const key of ['bumps', 'closures', 'baselines', 'scores', 'publish', 'summaryNeeds'] as const) expect(result[key]).toEqual([]);
+  expect(result.scores.map(score => score.storyId)).toEqual(['s_new']);
+  expect(result.publish).not.toContain('old');
 });
 
 it.each(['arrival-dimension', 'arrival-version', 'anchor-dimension', 'anchor-version', 'item-dimension', 'item-version'])('rejects invalid %s even on identity matches', invalid => {
@@ -75,4 +76,10 @@ it.each(['arrival-dimension', 'arrival-version', 'anchor-dimension', 'anchor-ver
 
 it('rejects observations out of order', () => {
   expect(() => advance(input([arrival('a', { observations: [{ at: now, activity: 1 }, { at: now - 1, activity: 2 }] })]), cfg, now)).toThrow(/observations/i);
+});
+
+it('rejects out-of-order observations already attached to a Story', () => {
+  expect(() => advance(input([], [story('s', { itemFacts: [arrival('a', {
+    observations: [{ at: now, activity: 1 }, { at: now - 1, activity: 2 }],
+  })] })]), cfg, now)).toThrow(/observations/i);
 });

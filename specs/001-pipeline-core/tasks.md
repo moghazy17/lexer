@@ -246,7 +246,7 @@ description: "Task list for Feature 1: Pipeline core"
   - Pinned Stories are Published even when they fail the Relevance check;
   - `summaryNeed` is `first` on first Publish, `rewrite` when ≥ 2 publisher-deduped Sources are new since `sourcesAtSummary`, `upgrade` for `fallback`/`links_only` while active, and none when one new Source or only existing Sources add Items.
 - [X] T052 [US3] [risky] Implement `P/src/domain/publication.ts` to pass T051.
-- [ ] T053 [US3] [risky] Extend `advance` in `P/src/domain/storyEngine.ts` with baselines, scores, Relevance check, `publish` and `summaryNeeds`. Test first in `P/test/domain/storyEngine.scoring.test.ts`, covering US3 scenarios 1–11, the off-topic and boundary edge cases, and FR-011a's rule that a Story without an embedding is not relevant.
+- [X] T053 [US3] [risky] Extend `advance` in `P/src/domain/storyEngine.ts` with baselines, scores, Relevance check, `publish` and `summaryNeeds`. Test first in `P/test/domain/storyEngine.scoring.test.ts`, covering US3 scenarios 1–11, the off-topic and boundary edge cases, and FR-011a's rule that a Story without an embedding is not relevant.
 - [ ] T054 [US3] [feature] Relevance cache:
   - On embed, compute `rel_pos`/`rel_neg` for new Items.
   - Embed `relevance_references` rows that have no vector.
@@ -350,7 +350,7 @@ description: "Task list for Feature 1: Pipeline core"
   - a closed Story never Bumps;
   - Bumps never refresh old Hot score evidence (integration with hotScore fixtures).
 - [X] T070 [US6] [risky] Implement `P/src/domain/lifetime.ts` to pass T069.
-- [ ] T071 [US6] [risky] Integrate lifetime into `advance` (`bumps`, `closures`), with `contributingSourceFailed` taken from this run's `run_sources`. Test first in `P/test/domain/storyEngine.lifetime.test.ts`, covering US6 scenarios 1–4 and the "long Source outage" edge case.
+- [X] T071 [US6] [risky] Integrate lifetime into `advance` (`bumps`, `closures`), with `contributingSourceFailed` taken from this run's `run_sources`. Test first in `P/test/domain/storyEngine.lifetime.test.ts`, covering US6 scenarios 1–4 and the "long Source outage" edge case.
 - [ ] T072 [US6] [feature] Persist `bumps`, `last_activity_at`, `state`, `closed_at` in `P/src/store/stories.ts`. Add `P/src/run/stages/maintain.ts`, run after `scored`, which:
   - clears the text of X Items 30 days after their Story closes (FR-007b);
   - deletes `item_embeddings` of Stories closed more than 30 days ago (research R10).
