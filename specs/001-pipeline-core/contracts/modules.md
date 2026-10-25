@@ -196,12 +196,14 @@ Adapters: Workers AI bge-m3 (batched), and a deterministic test fake that hashes
 
 ```ts
 interface Summarizer { readonly mode: 'haiku' | 'fallback'; summarize(input: SummaryInput): Promise<{ raw: unknown; costUsd: number }> }
-function validateSummary(raw: unknown): { ok: true; summary: Summary } | { ok: false; reason: string };  // pure
+function validateSummary(raw: unknown, input: SummaryInput): { ok: true; summary: Summary } | { ok: false; reason: string };  // pure
+function buildPrompt(input: SummaryInput): { system: string; user: string };                                     // pure, src/domain/summaryPrompt.ts
 function linksOnly(input: SummaryInput): Summary;                                                       // pure
 ```
 - Adapters: Haiku via AI Gateway, and Workers AI gemma. `links_only` is a pure function, not an adapter.
 - `SummaryInput` holds only titles, excerpts, README or model-card heads and top comments [FR-024].
 - The output must match `summary.schema.json`.
+- `validateSummary` also rejects any run of 8 or more consecutive words copied verbatim from the input (FR-024, SC-008), and drops key names that aren't in the input (FR-022).
 
 ```ts
 interface Alerter { send(alert: Alert): Promise<void> }

@@ -25,6 +25,8 @@ One row per Source. Each lab RSS feed is a row; the X Watchlist is one row [Key 
 | name | TEXT | display name |
 | publisher | TEXT NULL | RSS only; RSS Sources sharing a publisher count once [FR-015b] |
 | url | TEXT NULL | RSS feed URL |
+| etag | TEXT NULL | RSS: last `ETag`, for conditional requests [FR-003] |
+| last_modified | TEXT NULL | RSS: last `Last-Modified` [FR-003] |
 | enabled | INTEGER | 0/1 |
 | consecutive_failures | INTEGER | [FR-034] |
 | alert_open | INTEGER | 1 after the 3rd-failure alert, until recovery [FR-035] |
@@ -32,7 +34,7 @@ One row per Source. Each lab RSS feed is a row; the X Watchlist is one row [Key 
 | last_success_at | INTEGER NULL | |
 
 ### `watchlist`
-The X Watchlist [FR-004]. `handle TEXT PK`, `x_user_id TEXT`, `added_at INTEGER`. Each account is also a normalization key for the X baseline.
+The X Watchlist [FR-004]. `handle TEXT PK`, `x_user_id TEXT NULL` (resolved once), `since_id TEXT NULL` (newest post read), `added_at INTEGER`. Each account is also a normalization key for the X baseline.
 
 ### `relevance_references`
 Reference examples for the Relevance check [FR-018a]. `id`, `polarity` (`positive`\|`negative`), `group` (e.g. `models`, `politics`), `text`, `vector BLOB`, `model_version`. A change to the set bumps `relevance.version` in settings.
@@ -163,7 +165,7 @@ Normal level per normalization key [FR-015]. PK(`norm_key`, `run_id`): `norm_key
 | started_at / finished_at | INTEGER | |
 | status | TEXT | `running` \| `completed` \| `failed` |
 | lease_until | INTEGER | run lock; a new run may start only if no `running` row has an unexpired lease |
-| stage | TEXT | last completed stage (`fetched`, `matched`, `scored`, `summarized`) for resuming |
+| stage | TEXT | last completed stage, in order: `fetched`, `embedded`, `matched`, `scored`, `maintained`, `summarized`, `alerted`; used for resuming |
 | config_version | TEXT | |
 | stats | TEXT | JSON: per-Source counts, Stories created/Bumped/Published/summarized |
 

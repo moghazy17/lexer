@@ -76,7 +76,7 @@ Phase 0 decisions. Sourced platform and API facts (with citations, retrieved 202
 - **Decision**:
   - Setup: resolve Watchlist handles to user ids once ($0.01 each) and store them.
   - Polling: each run polls `GET /2/users/{id}/tweets` with `since_id`, `exclude=replies,retweets` and `max_results=5`, and records actual posts returned × $0.005 in the ledger.
-  - Cap: when `spent + 20 accounts × 5 × $0.005 > cap`, X is skipped for the rest of the month.
+  - Cap: before each account read, the read is refused if `spent + 5 × $0.005` (the most one read can return) would exceed the cap. From then on X is skipped for the rest of the month (FR-031).
   - Console: the Developer Console spending limit is set to $5 as the hard cap.
 - **Rationale**: about 1,000 post reads a month, roughly 33 a day. Charging is per post returned, so polls that find nothing are effectively free (unconfirmed; the ledger records actual cost). X Items are read once (spec Q3).
 - **Alternatives**: polling X every other run, if real spend runs above ~$0.17/day. That would be a settings change (`x.every_n_runs`), not code.
@@ -86,6 +86,7 @@ Phase 0 decisions. Sourced platform and API facts (with citations, retrieved 202
 | Source | Endpoint | Activity | Notes |
 |---|---|---|---|
 | Hacker News | `/v0/topstories.json` then `/v0/item/{id}.json` (concurrency 6) | `score + 2×descendants` | Store at ≥ 20 points (FR-002a). Skip `type ≠ story` and dead or deleted Items. No rate limit. |
+| HF model cards | `https://huggingface.co/{model}/resolve/main/README.md` (head ≤ 1,500 chars) | n/a | The Hub's documented file download endpoint, not an HTML page, so it falls under FR-003's "official API". Used only for summary input. |
 | HF trending models | `/api/models?sort=trendingScore&limit=50&expand[]=likes&expand[]=createdAt` | likes | Not in HF's OpenAPI spec, so a contract test pins its shape. HF token sent. |
 | HF daily papers | `/api/daily_papers?date=YYYY-MM-DD&limit=100` (today and yesterday) | `paper.upvotes` | `githubRepo` feeds repo tracking. |
 | Lab and vendor RSS | each `sources.url` (RSS or Atom) | none (RSS contribution) | `ETag`/`If-Modified-Since`. Excerpt = description, tags stripped, ≤ 1,000 chars. |

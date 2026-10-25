@@ -91,7 +91,10 @@ apps/
     │   ├── index.ts              # scheduled(): run or watchdog by cron string
     │   ├── run/
     │   │   ├── runPipeline.ts    # orchestrator: lease, stages, resume
-    │   │   └── config.ts         # settings → frozen Config + version hash
+    │   │   ├── config.ts         # settings → frozen Config + version hash
+    │   │   ├── stages/           # fetch, embed, match, score, maintain, summarize, alert
+    │   │   ├── summaryInput.ts   # builds SummaryInput (FR-024)
+    │   │   └── watchdog.ts       # hourly stalled-pipeline check
     │   ├── domain/               # pure, no imports from run/ store/ sources/ ports/
     │   │   ├── storyEngine.ts
     │   │   ├── matching.ts
@@ -102,7 +105,10 @@ apps/
     │   │   ├── budget.ts
     │   │   ├── health.ts
     │   │   ├── canonicalUrl.ts
-    │   │   └── summary.ts        # validateSummary, linksOnly
+    │   │   ├── summary.ts        # validateSummary, linksOnly
+    │   │   ├── summaryPrompt.ts  # buildPrompt, shared by Haiku and Gemma
+    │   │   ├── redact.ts         # redactSecrets
+    │   │   └── types.ts
     │   ├── sources/
     │   │   ├── http.ts           # User-Agent, per-host limits, timeouts
     │   │   ├── hn.ts  hfModels.ts  hfPapers.ts  rss.ts  x.ts  github.ts
@@ -111,9 +117,12 @@ apps/
     │   │   ├── summarizer.ts     # Haiku via AI Gateway, Gemma via Workers AI
     │   │   └── alerter.ts        # Discord webhook
     │   └── store/                # D1 queries, batched
-    │       ├── items.ts  stories.ts  runs.ts  spend.ts  alerts.ts  settings.ts
+    │       ├── db.ts  items.ts  stories.ts  runs.ts  spend.ts  alerts.ts  settings.ts  sourcesState.ts
+    ├── scripts/                  # seed.ts, record.ts, clear-item.ts
+    ├── seed/                     # sources, watchlist, settings, relevance_references (JSON)
     └── test/
         ├── domain/               # Node Vitest, pure
+        ├── bench/                # vitest bench, not in CI
         ├── sources/              # recorded fixtures per Source (+ contract tests)
         ├── run/                  # vitest-pool-workers, local D1, fake ports
         └── fixtures/
