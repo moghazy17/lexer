@@ -5,6 +5,10 @@ import { loadConfig } from '../store/settings.js';
 import { Http, type FetchImplementation } from '../sources/http.js';
 import { fetchStage } from './stages/fetch.js';
 import { alertStage } from './stages/alert.js';
+import { embedStage, type Embedder } from './stages/embed.js';
+import { matchStage } from './stages/match.js';
+import { scoreStage } from './stages/score.js';
+import { maintainStage } from './stages/maintain.js';
 
 export type { RunStage } from '../store/runs.js';
 
@@ -20,13 +24,17 @@ export interface RunContext {
 
 type Stage = (ctx: RunContext) => Promise<void>;
 interface RunOptions {
+  embedder?: Embedder;
   fetchImpl?: FetchImplementation;
   clock?: () => number;
   stages?: Partial<Record<RunStage, Stage>>;
 }
 
 const emptyStage: Stage = async () => {};
-const defaultStages: Partial<Record<RunStage, Stage>> = { fetched: fetchStage, alerted: alertStage };
+const defaultStages: Partial<Record<RunStage, Stage>> = {
+  fetched: fetchStage, embedded: embedStage, matched: matchStage, scored: scoreStage,
+  maintained: maintainStage, alerted: alertStage,
+};
 
 export async function runPipeline(event: Pick<ScheduledController, 'scheduledTime'>, env: Env, options: RunOptions = {}): Promise<void> {
   const clock = options.clock ?? Date.now;
@@ -41,7 +49,9 @@ export async function runPipeline(event: Pick<ScheduledController, 'scheduledTim
   try {
     const remaining = RUN_STAGES.slice(lease.stage === null ? 0 : RUN_STAGES.indexOf(lease.stage) + 1);
     for (const stage of remaining) {
-      await (options.stages?.[stage] ?? defaultStages[stage] ?? emptyStage)(ctx);
+      const execute = options.stages?.[stage] ?? (stage === 'embedded' && options.embedder
+        ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : defaultStages[stage]) ?? emptyStage;
+      await execute(ctx);
       await checkpointRun(env.DB, lease, stage, clock());
     }
     await finishRun(env.DB, lease, 'completed', clock());

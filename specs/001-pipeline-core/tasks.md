@@ -208,12 +208,12 @@ description: "Task list for Feature 1: Pipeline core"
   - returns per-Item failures instead of throwing for the whole batch.
 
   Test with a fake `AI` binding in `P/test/run/embedder.test.ts`.
-- [ ] T044 [US2] [feature] Implement the D1 side in `P/src/store/stories.ts`:
+- [X] T044 [US2] [feature] Implement the D1 side in `P/src/store/stories.ts`:
   - `loadEngineInput(now, cfg)` loads active Stories, `story_keys`, the 72h vectors as `Float32Array`s from BLOBs, closed Stories that can still be linked, and the Items waiting for an embedding;
   - `persistGrouping(result)` writes `items.story_id`, new `stories` (with `anchor_item_id` and `previous_story_id`), `story_keys`, `item_embeddings` and `embed_attempts`.
 
   Test in `P/test/run/stories.test.ts`.
-- [ ] T045 [US2] [feature] Implement the `embedded` and `matched` stages in `P/src/run/stages/embed.ts` and `P/src/run/stages/match.ts`. Both stages merge their counts (Items embedded, Items waiting for an embedding, Stories created) into `runs.stats` (FR-039). Then write the integration test `P/test/run/grouping.test.ts` with fixture vectors, covering US2 scenarios 1–5 and the "one Item matches two Stories" edge case.
+- [X] T045 [US2] [feature] Implement the `embedded` and `matched` stages in `P/src/run/stages/embed.ts` and `P/src/run/stages/match.ts`. Both stages merge their counts (Items embedded, Items waiting for an embedding, Stories created) into `runs.stats` (FR-039). Then write the integration test `P/test/run/grouping.test.ts` with fixture vectors, covering US2 scenarios 1–5 and the "one Item matches two Stories" edge case.
 - [X] T046 [US2] [risky] Benchmark `P/test/bench/engine.bench.ts`: `advance` with 300 arrivals against 7,200 random normalized vectors. Record CPU time and peak memory in `research.md` R4. If CPU exceeds 10 s, open a follow-up to use an int8-quantized cosine (ADR-0007).
 
 **Checkpoint**: Items group into Stories every run.
@@ -247,13 +247,13 @@ description: "Task list for Feature 1: Pipeline core"
   - `summaryNeed` is `first` on first Publish, `rewrite` when ≥ 2 publisher-deduped Sources are new since `sourcesAtSummary`, `upgrade` for `fallback`/`links_only` while active, and none when one new Source or only existing Sources add Items.
 - [X] T052 [US3] [risky] Implement `P/src/domain/publication.ts` to pass T051.
 - [X] T053 [US3] [risky] Extend `advance` in `P/src/domain/storyEngine.ts` with baselines, scores, Relevance check, `publish` and `summaryNeeds`. Test first in `P/test/domain/storyEngine.scoring.test.ts`, covering US3 scenarios 1–11, the off-topic and boundary edge cases, and FR-011a's rule that a Story without an embedding is not relevant.
-- [ ] T054 [US3] [feature] Relevance cache:
+- [X] T054 [US3] [feature] Relevance cache:
   - On embed, compute `rel_pos`/`rel_neg` for new Items.
   - Embed `relevance_references` rows that have no vector.
   - When `relevance.version` changes, recompute every cached value in the 72h window.
 
   Files: `P/src/run/stages/embed.ts`, `P/src/store/stories.ts`.
-- [ ] T055 [US3] [feature] Implement the `scored` stage in `P/src/run/stages/score.ts`. It persists `hot_score`, `hot_breakdown`, `relevant`, `relevance_score`, `published_at` (set once only) and `baselines`, and merges the count of newly Published Stories into `runs.stats` (FR-039). Integration test `P/test/run/publish.test.ts`: Published is set once and never cleared, and a hidden Story is never Published but still gets Items.
+- [X] T055 [US3] [feature] Implement the `scored` stage in `P/src/run/stages/score.ts`. It persists `hot_score`, `hot_breakdown`, `relevant`, `relevance_score`, `published_at` (set once only) and `baselines`, and merges the count of newly Published Stories into `runs.stats` (FR-039). Integration test `P/test/run/publish.test.ts`: Published is set once and never cleared, and a hidden Story is never Published but still gets Items.
 
 **Checkpoint**: Published Stories exist (still without summaries).
 
@@ -351,7 +351,7 @@ description: "Task list for Feature 1: Pipeline core"
   - Bumps never refresh old Hot score evidence (integration with hotScore fixtures).
 - [X] T070 [US6] [risky] Implement `P/src/domain/lifetime.ts` to pass T069.
 - [X] T071 [US6] [risky] Integrate lifetime into `advance` (`bumps`, `closures`), with `contributingSourceFailed` taken from this run's `run_sources`. Test first in `P/test/domain/storyEngine.lifetime.test.ts`, covering US6 scenarios 1–4 and the "long Source outage" edge case.
-- [ ] T072 [US6] [feature] Persist `bumps`, `last_activity_at`, `state`, `closed_at` in `P/src/store/stories.ts`. Add `P/src/run/stages/maintain.ts`, run after `scored`, which:
+- [X] T072 [US6] [feature] Persist `bumps`, `last_activity_at`, `state`, `closed_at` in `P/src/store/stories.ts`. Add `P/src/run/stages/maintain.ts`, run after `scored`, which:
   - clears the text of X Items 30 days after their Story closes (FR-007b);
   - deletes `item_embeddings` of Stories closed more than 30 days ago (research R10).
 

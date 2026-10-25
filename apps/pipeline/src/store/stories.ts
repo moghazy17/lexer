@@ -1,0 +1,188 @@
+import { identityKeys, type IdentityKey } from '../domain/matching.js';
+import { velocityEvidence } from '../domain/hotScore.js';
+import { checkRelevance } from '../domain/relevance.js';
+import type { Arrival, EngineInput, EngineItem, EngineResult, EngineStory } from '../domain/storyEngine.js';
+import type { Baseline, Config, ItemFacts, VelocitySample } from '../domain/types.js';
+import type { RunStats } from './runs.js';
+import { decodeVector, loadReferences, MODEL_VERSION, RECIPE_VERSION, VECTOR_VERSION, type VectorBlob } from './embeddings.js';
+
+export const CLOSED_RETENTION_MS = 30 * 86400000;
+interface LoadOptions { now: number; cfg: Config; runId: string }
+interface ItemRow {
+  id: string; source_id: string; kind: string; publisher: string | null; author: string | null;
+  canonical_url: string | null; repo: string | null; hf_model: string | null; published_at: number | null;
+  first_seen_at: number; backfill: number; removed_at: number | null; story_id: string | null;
+  embed_attempts: number; vector: VectorBlob | null; rel_pos: number | null; rel_neg: number | null;
+}
+interface StoryRow {
+  id: string; state: 'active' | 'closed'; anchor_item_id: string; previous_story_id: string | null;
+  last_activity_at: number; closed_at: number | null; hot_score: number; relevant: number;
+  relevance_score: number; published_at: number | null; pinned: number; hidden: number;
+  merged_into: string | null; summary_mode: EngineStory['summaryMode']; summary_sources: string;
+}
+type Observation = { at: number; activity: number };
+const eligibleStories = "SELECT id FROM stories WHERE state = 'active' OR closed_at >= ?";
+
+function normKey(row: ItemRow): string {
+  if (row.kind === 'x') return `x:${row.author ?? ''}`;
+  if (row.kind === 'hf_models') return 'hf-models';
+  if (row.kind === 'hf_papers') return 'hf-papers';
+  return row.source_id;
+}
+
+function itemFacts(row: ItemRow, observations: readonly Observation[]): EngineItem {
+  return { id: row.id, sourceId: row.source_id, publisher: row.publisher ?? undefined, normKey: normKey(row),
+    canonicalUrl: row.canonical_url ?? undefined, repo: row.repo ?? undefined, hfModel: row.hf_model ?? undefined,
+    publishedAt: row.published_at ?? undefined, firstSeenAt: row.first_seen_at, backfill: row.backfill === 1,
+    removed: row.removed_at !== null, observations: observations.map(({ at, activity }) => ({ at, activity })),
+    relPos: row.rel_pos ?? undefined, relNeg: row.rel_neg ?? undefined };
+}
+
+interface StoryFacts { observations: Map<string, Observation[]>; keys: IdentityKey[]; now: number }
+function engineStory(row: StoryRow, items: ItemRow[], facts: StoryFacts): EngineStory {
+  const anchor = items.find(item => item.id === row.anchor_item_id);
+  return { id: row.id, state: row.state, anchorItemId: row.anchor_item_id, previousStoryId: row.previous_story_id ?? undefined,
+    lastActivityAt: row.last_activity_at, closedAt: row.closed_at ?? undefined, hotScore: row.hot_score,
+    relevant: row.relevant === 1, relevanceScore: row.relevance_score, published: row.published_at !== null,
+    publishedAt: row.published_at ?? undefined, pinned: row.pinned === 1, hidden: row.hidden === 1,
+    mergedInto: row.merged_into ?? undefined, summaryMode: row.summary_mode, summarySources: JSON.parse(row.summary_sources) as string[],
+    keys: facts.keys, itemFacts: items.map(item => itemFacts(item, facts.observations.get(item.id) ?? [])),
+    anchor: anchor?.vector ? { vector: decodeVector(anchor.vector), vectorVersion: VECTOR_VERSION } : undefined,
+    items: items.flatMap(item => item.vector && (row.state === 'closed' || item.first_seen_at >= facts.now - 72 * 3600000)
+      ? [{ itemId: item.id, at: item.first_seen_at, vector: decodeVector(item.vector), vectorVersion: VECTOR_VERSION }] : []) };
+}
+
+async function loadRows(db: D1Database, now: number) {
+  const cutoff = now - CLOSED_RETENTION_MS;
+  return Promise.all([
+    db.prepare(`SELECT * FROM stories WHERE id IN (${eligibleStories}) ORDER BY id`).bind(cutoff).all<StoryRow>(),
+    db.prepare(`SELECT i.*, s.kind, s.publisher, CASE WHEN i.story_id IS NULL OR i.first_seen_at >= ?
+      OR i.id IN (SELECT anchor_item_id FROM stories WHERE state = 'active')
+      OR i.story_id IN (SELECT id FROM stories WHERE state = 'closed' AND closed_at >= ?) THEN e.vector END AS vector,
+      e.rel_pos, e.rel_neg FROM items i JOIN sources s ON s.id = i.source_id
+      LEFT JOIN item_embeddings e ON e.item_id = i.id AND e.model_version = ? AND e.recipe_version = ?
+      WHERE i.first_seen_at <= ? AND (i.story_id IN (${eligibleStories}) OR (i.story_id IS NULL AND i.removed_at IS NULL)
+        OR i.id IN (SELECT item_id FROM observations WHERE observed_at >= ? AND observed_at < ?)) ORDER BY i.first_seen_at, i.id`)
+      .bind(now - 72 * 3600000, cutoff, MODEL_VERSION, RECIPE_VERSION, now, cutoff, now - 15 * 86400000, now - 86400000).all<ItemRow>(),
+    db.prepare(`SELECT o.item_id, o.observed_at AS at, o.activity FROM observations o JOIN items i ON i.id = o.item_id
+      WHERE o.observed_at <= ? AND (i.story_id IN (${eligibleStories}) OR i.story_id IS NULL
+        OR (i.id IN (SELECT item_id FROM observations WHERE observed_at >= ? AND observed_at < ?)
+          AND ((o.observed_at >= ? AND o.observed_at < ?) OR o.observed_at = (
+            SELECT MAX(p.observed_at) FROM observations p WHERE p.item_id = o.item_id AND p.observed_at < ?))))
+      ORDER BY o.observed_at, o.run_id`).bind(now, cutoff, now - 15 * 86400000, now - 86400000,
+        now - 15 * 86400000, now - 86400000, now - 15 * 86400000)
+      .all<Observation & { item_id: string }>(),
+    db.prepare(`SELECT k.* FROM story_keys k WHERE story_id IN (${eligibleStories}) ORDER BY kind, key`).bind(cutoff)
+      .all<IdentityKey & { story_id: string }>(),
+    db.prepare(`SELECT norm_key AS normKey, median, mad, n, fitted_at AS fittedAt FROM (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY norm_key ORDER BY fitted_at DESC, run_id DESC) AS position FROM baselines)
+      WHERE position = 1`).all<Baseline>(),
+  ]);
+}
+
+function grouped<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) { const id = key(row); const group = groups.get(id) ?? []; group.push(row); groups.set(id, group); }
+  return groups;
+}
+
+export async function loadEngineInput(db: D1Database, options: LoadOptions): Promise<EngineInput> {
+  const [storyRows, itemRows, observationRows, keyRows, priors] = await loadRows(db, options.now);
+  const observations = grouped(observationRows.results, row => row.item_id);
+  const byStory = grouped(itemRows.results.filter(row => row.story_id !== null), row => row.story_id!);
+  const keys = grouped(keyRows.results, row => row.story_id);
+  const failed = await db.prepare("SELECT source_id FROM run_sources WHERE run_id = ? AND status = 'failed'")
+    .bind(options.runId).all<{ source_id: string }>();
+  const arrivals: Arrival[] = itemRows.results.filter(row => row.story_id === null && row.removed_at === null).map(row => ({
+    ...itemFacts(row, observations.get(row.id) ?? []), embedAttempts: row.embed_attempts,
+    vector: row.vector ? decodeVector(row.vector) : undefined, vectorVersion: VECTOR_VERSION,
+    relPos: row.rel_pos ?? 0, relNeg: row.rel_neg ?? 0,
+  }));
+  const baselineSamples: VelocitySample[] = itemRows.results.filter(row => row.removed_at === null && row.kind !== 'rss').flatMap(row => {
+    const facts: ItemFacts = { ...itemFacts(row, observations.get(row.id) ?? []), vector: new Float32Array(0) };
+    return velocityEvidence(facts, options.now).filter(sample => sample.at >= options.now - 15 * 86400000 && sample.at < options.now - 86400000)
+      .map(sample => ({ ...sample, normKey: facts.normKey }));
+  });
+  return { arrivals, stories: storyRows.results.map(row => engineStory(row, byStory.get(row.id) ?? [], { observations, keys: keys.get(row.id) ?? [], now: options.now })),
+    baselineSamples, priorBaselines: priors.results, failedSourceIds: new Set(failed.results.map(row => row.source_id)),
+    references: await loadReferences(db), vectorVersion: VECTOR_VERSION };
+}
+
+interface JsonInsert { table: string; columns: string[]; rows: readonly (readonly unknown[])[]; conflict: string }
+function insertJson(db: D1Database, { table, columns, rows, conflict }: JsonInsert): D1PreparedStatement {
+  return db.prepare(`INSERT INTO ${table} (${columns.join(', ')}) SELECT ${columns.map((_, index) => `json_extract(value, '$[${index}]')`).join(', ')}
+    FROM json_each(?) WHERE 1 ON CONFLICT ${conflict}`).bind(JSON.stringify(rows));
+}
+
+interface PersistOptions extends LoadOptions { input: EngineInput; stats: RunStats }
+
+function groupingStatements(db: D1Database, result: EngineResult, options: PersistOptions): D1PreparedStatement[] {
+  const arrivals = new Map(options.input.arrivals.map(item => [item.id, item]));
+  return [
+    insertJson(db, { table: 'stories', columns: ['id', 'anchor_item_id', 'previous_story_id', 'created_at', 'last_activity_at'],
+      rows: result.newStories.map(story => [story.id, story.anchorItemId, story.previousStoryId ?? null, options.now, options.now]), conflict: '(id) DO NOTHING' }),
+    db.prepare(`UPDATE items SET story_id = json_extract(j.value, '$.storyId') FROM json_each(?) j
+      WHERE items.id = json_extract(j.value, '$.itemId') AND items.story_id IS NULL`).bind(JSON.stringify(result.assignments)),
+    insertJson(db, { table: 'story_keys', columns: ['kind', 'key', 'story_id'], rows: result.assignments.flatMap(assignment =>
+      identityKeys(arrivals.get(assignment.itemId)!).map(key => [key.kind, key.key, assignment.storyId])), conflict: '(kind, key, story_id) DO NOTHING' }),
+  ];
+}
+
+function scoreStatements(db: D1Database, result: EngineResult, options: PersistOptions): D1PreparedStatement[] {
+  const byStory = grouped([...options.input.stories.flatMap(story => story.itemFacts.map(item => ({ storyId: story.id, item }))),
+    ...result.assignments.map(assignment => ({ storyId: assignment.storyId, item: options.input.arrivals.find(item => item.id === assignment.itemId)! }))], row => row.storyId);
+  const scores = result.scores.map(score => ({ ...score, relevanceScore: checkRelevance((byStory.get(score.storyId) ?? [])
+    .flatMap(({ item }) => !item.removed && item.relPos !== undefined && item.relNeg !== undefined && ('vector' in item ? !!item.vector : true)
+      ? [{ relPos: item.relPos, relNeg: item.relNeg }] : []), options.cfg).score }));
+  return [db.prepare(`UPDATE stories SET hot_score = json_extract(j.value, '$.hot'), hot_breakdown = json_extract(j.value, '$.breakdown'),
+    relevant = json_extract(j.value, '$.relevant'), relevance_score = json_extract(j.value, '$.relevanceScore')
+    FROM json_each(?) j WHERE stories.id = json_extract(j.value, '$.storyId')`).bind(JSON.stringify(scores)),
+  db.prepare(`UPDATE stories SET published_at = ? WHERE published_at IS NULL AND id IN (SELECT value FROM json_each(?))`)
+    .bind(options.now, JSON.stringify(result.publish)),
+  insertJson(db, { table: 'baselines', columns: ['norm_key', 'run_id', 'median', 'mad', 'n', 'fitted_at'],
+    rows: result.baselines.map(baseline => [baseline.normKey, options.runId, baseline.median, baseline.mad, baseline.n, baseline.fittedAt]),
+    conflict: '(norm_key, run_id) DO NOTHING' })];
+}
+
+function lifetimeStatements(db: D1Database, result: EngineResult, options: PersistOptions): D1PreparedStatement[] {
+  const previous = new Map(options.input.stories.map(story => [story.id, story]));
+  const activity = result.bumps.map(bump => {
+    const story = previous.get(bump.storyId);
+    const at = bump.reason === 'new_item' ? options.now : Math.max(story?.lastActivityAt ?? options.now,
+      ...story?.itemFacts.filter(item => !item.removed && item.sourceId !== 'x').flatMap(item => item.observations
+        .filter((observation, index) => index > 0 && observation.activity > item.observations[index - 1]!.activity)
+        .map(observation => observation.at)) ?? []);
+    const sources = new Set(story?.itemFacts.filter(item => !item.removed).map(item => item.sourceId));
+    for (const assignment of result.assignments.filter(assignment => assignment.storyId === bump.storyId)) {
+      sources.add(options.input.arrivals.find(item => item.id === assignment.itemId)!.sourceId);
+    }
+    return { ...bump, at, sources: [...sources].sort() };
+  });
+  return [insertJson(db, { table: 'bumps', columns: ['story_id', 'run_id', 'at', 'reason', 'sources'],
+    rows: activity.map(bump => [bump.storyId, options.runId, bump.at, bump.reason, JSON.stringify(bump.sources)]), conflict: '(story_id, run_id) DO NOTHING' }),
+  db.prepare(`UPDATE stories SET last_activity_at = MAX(last_activity_at, json_extract(j.value, '$.at'))
+    FROM json_each(?) j WHERE stories.id = json_extract(j.value, '$.storyId')`).bind(JSON.stringify(activity)),
+  db.prepare(`UPDATE stories SET state = 'closed', closed_at = COALESCE(closed_at, ?) WHERE id IN (SELECT value FROM json_each(?))`)
+    .bind(options.now, JSON.stringify(result.closures))];
+}
+
+export async function persistGrouping(db: D1Database, result: EngineResult, options: PersistOptions): Promise<void> {
+  Object.assign(options.stats, { storiesCreated: result.newStories.length, storiesBumped: result.bumps.length,
+    storiesClosed: result.closures.length, storiesPublished: result.publish.length,
+    itemsWaiting: options.stats.itemsWaiting ?? options.input.arrivals.filter(item => !item.vector).length,
+    summaryNeeds: result.summaryNeeds.map(need => ({ ...need })), engineNow: options.now });
+  await db.batch([...groupingStatements(db, result, options), ...scoreStatements(db, result, options), ...lifetimeStatements(db, result, options),
+    db.prepare("UPDATE runs SET stage = 'matched', stats = ? WHERE id = ?")
+      .bind(JSON.stringify(options.stats), options.runId)]);
+}
+
+export async function pruneClosedStories(db: D1Database, now: number): Promise<void> {
+  await db.batch([
+    db.prepare(`UPDATE items SET title = '', excerpt = NULL, text_cleared_at = COALESCE(text_cleared_at, ?)
+      WHERE source_id IN (SELECT id FROM sources WHERE kind = 'x') AND story_id IN (
+        SELECT id FROM stories WHERE state = 'closed' AND closed_at <= ?)`)
+      .bind(now, now - CLOSED_RETENTION_MS),
+    db.prepare(`DELETE FROM item_embeddings WHERE item_id IN (SELECT i.id FROM items i JOIN stories s ON s.id = i.story_id
+      WHERE s.state = 'closed' AND s.closed_at < ?)`).bind(now - CLOSED_RETENTION_MS),
+  ]);
+}
