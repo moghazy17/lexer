@@ -98,53 +98,53 @@ description: "Task list for Feature 1: Pipeline core"
 **Goal**: every 3 hours, store new Items, activity observations and Star snapshots from all v1 Sources, isolating failures per Source.
 **Independent test**: replaying recorded fixtures through one run stores Items from every Source. A second run stores no duplicates. Every tracked repo has a Star snapshot. A throwing Source doesn't stop the others.
 
-- [ ] T020 [US1] [feature] Define the `Source`, `FetchContext` (`now`, `known`, `recheck`, `trackedRepos`, `http`) and `FetchResult` types in `P/src/sources/source.ts`, per contracts/modules.md. Add `toRawItem()`, which:
+- [X] T020 [US1] [feature] Define the `Source`, `FetchContext` (`now`, `known`, `recheck`, `trackedRepos`, `http`) and `FetchResult` types in `P/src/sources/source.ts`, per contracts/modules.md. Add `toRawItem()`, which:
   - strips HTML;
   - caps the title at 300 and the excerpt at 1,000 characters;
   - keeps `author` only when `sourceId === 'x'` (FR-007a);
   - rejects records with no identity or no title.
 
   Test in `P/test/sources/rawItem.test.ts`.
-- [ ] T021 [P] [US1] [feature] Failing test `P/test/sources/hn.test.ts` with fixtures (topstories plus items including a job, a dead story, a deleted story, a 19-point and a 20-point story). Assert:
+- [X] T021 [P] [US1] [feature] Failing test `P/test/sources/hn.test.ts` with fixtures (topstories plus items including a job, a dead story, a deleted story, a 19-point and a 20-point story). Assert:
   - only stories with ≥ `hn.min_points` are returned;
   - activity = `score + 2×descendants`;
   - `ctx.recheck` ids get observations;
   - re-checked deleted or dead ids are reported as removals;
   - no usernames are in the output.
-- [ ] T022 [US1] [feature] Implement `P/src/sources/hn.ts` to pass T021. Read `/v0/topstories.json`, then `/v0/item/{id}.json`, with concurrency ≤ 6.
-- [ ] T023 [P] [US1] [feature] Failing test plus contract test `P/test/sources/hfModels.test.ts`:
+- [X] T022 [US1] [feature] Implement `P/src/sources/hn.ts` to pass T021. Read `/v0/topstories.json`, then `/v0/item/{id}.json`, with concurrency ≤ 6.
+- [X] T023 [P] [US1] [feature] Failing test plus contract test `P/test/sources/hfModels.test.ts`:
   - The fixture of `/api/models?sort=trendingScore&limit=50&expand[]=likes&expand[]=createdAt` must contain `id`, `likes` and `createdAt`. This pins the endpoint's shape, because it isn't in HF's OpenAPI spec.
   - Items carry `hfModel`; activity is likes; the HF token header is sent.
-- [ ] T024 [US1] [feature] Implement `P/src/sources/hfModels.ts` to pass T023.
-- [ ] T025 [P] [US1] [feature] Failing test `P/test/sources/hfPapers.test.ts`:
+- [X] T024 [US1] [feature] Implement `P/src/sources/hfModels.ts` to pass T023.
+- [X] T025 [P] [US1] [feature] Failing test `P/test/sources/hfPapers.test.ts`:
   - `/api/daily_papers?date=` is read for today and yesterday (UTC), with `limit=100`;
   - activity = `paper.upvotes`;
   - `githubRepo` is returned as a tracked-repo hint;
   - the same paper on both dates gives one Item.
-- [ ] T026 [US1] [feature] Implement `P/src/sources/hfPapers.ts` to pass T025.
-- [ ] T027 [P] [US1] [feature] Failing test `P/test/sources/rss.test.ts` with RSS 2.0 and Atom fixtures:
+- [X] T026 [US1] [feature] Implement `P/src/sources/hfPapers.ts` to pass T025.
+- [X] T027 [P] [US1] [feature] Failing test `P/test/sources/rss.test.ts` with RSS 2.0 and Atom fixtures:
   - `source_key` = guid, or else the link;
   - excerpt from description or summary, tags stripped;
   - `If-None-Match`/`If-Modified-Since` sent from the stored ETag and Last-Modified;
   - 304 means success with nothing new;
   - activity 0;
   - `publisher` from the Source row.
-- [ ] T028 [US1] [feature] Implement `P/src/sources/rss.ts` (one instance per enabled `rss:*` row, using `fast-xml-parser`) to pass T027. Store the ETag and Last-Modified in `sources` through `P/src/store/sourcesState.ts`.
-- [ ] T029 [P] [US1] [feature] Failing test `P/test/sources/x.test.ts`:
+- [X] T028 [US1] [feature] Implement `P/src/sources/rss.ts` (one instance per enabled `rss:*` row, using `fast-xml-parser`) to pass T027. Store the ETag and Last-Modified in `sources` through `P/src/store/sourcesState.ts`.
+- [X] T029 [P] [US1] [feature] Failing test `P/test/sources/x.test.ts`:
   - `GET /2/users/{id}/tweets` with `since_id`, `exclude=replies,retweets`, `max_results=5` and `tweet.fields=created_at,public_metrics,entities`;
   - activity = `like_count + 2×repost_count`;
   - `author` = handle;
   - `costUsd` = posts returned × 0.005 + 0.01 per handle resolved through `/2/users/by/username`;
   - each post is read once: no re-check of known ids;
   - a field-name mismatch against the fixture fails loudly.
-- [ ] T030 [US1] [feature] Implement `P/src/sources/x.ts` to pass T029. Store the resolved `x_user_id` and the per-account `since_id` in `watchlist`.
-- [ ] T031 [P] [US1] [feature] Failing test `P/test/sources/github.test.ts`:
+- [X] T030 [US1] [feature] Implement `P/src/sources/x.ts` to pass T029. Store the resolved `x_user_id` and the per-account `since_id` in `watchlist`.
+- [X] T031 [P] [US1] [feature] Failing test `P/test/sources/github.test.ts`:
   - `/search/repositories?q=created:>{now−7d}&sort=stars&order=desc&per_page=100`, up to 3 pages;
   - Star snapshots come from search results with no extra calls;
   - `GET /repos/{o}/{r}` only for `ctx.trackedRepos` that aren't in the results, capped at 300;
   - 404 or 410 is a removal;
   - sends `User-Agent`, `Authorization` and `X-GitHub-Api-Version: 2026-03-10`.
-- [ ] T032 [US1] [feature] Implement `P/src/sources/github.ts` to pass T031.
+- [X] T032 [US1] [feature] Implement `P/src/sources/github.ts` to pass T031.
 - [ ] T033 [US1] [feature] Failing test then implementation of `P/src/store/items.ts`, test in `P/test/run/items.test.ts`. Behaviour:
   - Items upsert on `(source_id, source_key)`.
   - An observation is inserted only when activity changed (always the first one), with `raw` holding numeric fields only (FR-007a).
