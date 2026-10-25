@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { configFromSettings } from '../../src/run/config.js';
+
+const rows: { key: string; value: string }[] = [
+  ['publish.bar', '1'], ['hot.tau_hours', '24'], ['hot.rss_contribution', '0.9'], ['hot.cap', '1.5'],
+  ['hot.map_knots', '[[0,0],[2,0.35],[5,1.4],[6,1.5]]'], ['match.t_match', '0.8'], ['match.t_anchor', '0.7'],
+  ['relevance.threshold', '0'], ['relevance.version', '"1"'], ['hn.min_points', '20'], ['summary.max_per_run', '40'],
+  ['budget.haiku_usd', '3'], ['budget.x_usd', '5'], ['budget.workers_ai_neurons_day', '10000'],
+].map(([key, value]) => ({ key: key!, value: value! }));
+
+describe('configFromSettings', () => {
+  it('creates an immutable snapshot with a stable version regardless of row order', () => {
+    const config = configFromSettings(rows);
+
+    expect(config.publish.bar).toBe(1);
+    expect(Object.isFrozen(config)).toBe(true);
+    expect(config.version).toBe(configFromSettings([...rows].reverse()).version);
+  });
+
+  it('rejects incomplete settings', () => {
+    expect(() => configFromSettings(rows.slice(1))).toThrow('publish.bar');
+  });
+});

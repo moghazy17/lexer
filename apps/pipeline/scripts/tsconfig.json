@@ -1,0 +1,11 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "outDir": "../../../node_modules/.tsbuild/pipeline-scripts",
+    "rootDir": ".."
+  },
+  "include": ["*.ts"],
+  "references": [{ "path": ".." }]
+}

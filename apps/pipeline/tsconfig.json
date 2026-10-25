@@ -5,6 +5,6 @@
     "outDir": "../../node_modules/.tsbuild/pipeline",
     "rootDir": "."
   },
-  "include": ["src", "test", "scripts", "*.ts", "seed/*.json"],
+  "include": ["src", "test", "*.ts"],
   "references": [{ "path": "../../packages/shared" }]
 }

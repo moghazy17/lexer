@@ -51,8 +51,8 @@ description: "Task list for Feature 1: Pipeline core"
 
 **Purpose**: schema, config, HTTP, the run lock and stage framework, shared domain types, secret redaction.
 
-- [ ] T007 [feature] Write `P/migrations/0001_init.sql` creating every table, PK, UNIQUE and index in `data-model.md`: `settings`, `sources`, `watchlist`, `relevance_references`, `items`, `observations`, `star_snapshots`, `item_embeddings`, `stories`, `story_keys`, `bumps`, `baselines`, `runs`, `run_sources`, `spend`, `alerts`. Add `CHECK` constraints for enums (`stories.state`, `stories.topic`, `summary_mode`, `alerts.kind`).
-- [ ] T008 [P] [mechanical] Write `P/scripts/seed.ts`, run with `npm run seed:local`, plus `P/seed/{sources,watchlist,settings,relevance_references}.json`.
+- [X] T007 [feature] Write `P/migrations/0001_init.sql` creating every table, PK, UNIQUE and index in `data-model.md`: `settings`, `sources`, `watchlist`, `relevance_references`, `items`, `observations`, `star_snapshots`, `item_embeddings`, `stories`, `story_keys`, `bumps`, `baselines`, `runs`, `run_sources`, `spend`, `alerts`. Add `CHECK` constraints for enums (`stories.state`, `stories.topic`, `summary_mode`, `alerts.kind`).
+- [X] T008 [P] [mechanical] Write `P/scripts/seed.ts`, run with `npm run seed:local`, plus `P/seed/{sources,watchlist,settings,relevance_references}.json`.
   - Settings defaults (research R3/R6/R7):
     - publishing and score: `publish.bar` 1.0, `hot.tau_hours` 24, `hot.rss_contribution` 0.9, `hot.cap` 1.5, `hot.map_knots` `[[0,0],[2,0.35],[5,1.4],[6,1.5]]`
     - matching and relevance: `match.t_match` 0.80, `match.t_anchor` 0.70, `relevance.threshold` 0.0, `relevance.version` "1"
@@ -61,21 +61,21 @@ description: "Task list for Feature 1: Pipeline core"
     - budget: `budget.haiku_usd` 3, `budget.x_usd` 5, `budget.workers_ai_neurons_day` 10000
   - About 40 relevance reference texts across positive groups (`models`, `tools`, `repos`, `industry`) and negative groups (`politics`, `business`, `science`).
   - The 6 Source kinds, with RSS rows that each have `publisher`.
-- [ ] T009 [P] [feature] Failing test `P/test/domain/config.test.ts`: a list of `settings` rows becomes a frozen `Config`. Missing keys throw. `version` is a stable hash of the sorted keys and values.
-- [ ] T010 [feature] Implement `P/src/run/config.ts` and `P/src/store/settings.ts` to pass T009.
+- [X] T009 [P] [feature] Failing test `P/test/domain/config.test.ts`: a list of `settings` rows becomes a frozen `Config`. Missing keys throw. `version` is a stable hash of the sorted keys and values.
+- [X] T010 [feature] Implement `P/src/run/config.ts` and `P/src/store/settings.ts` to pass T009.
 - [X] T011 [P] [risky] Failing test `P/test/domain/redact.test.ts`. `redactSecrets(text, knownSecrets)`:
   - removes bearer tokens, `sk-…`/`ghp_…`/`hf_…` keys, Discord webhook URLs, `?key=`/`token=` query values and any exact known secret;
   - then truncates to 300 characters (FR-035, FR-039).
 - [X] T012 [risky] Implement `P/src/domain/redact.ts` to pass T011.
-- [ ] T013 [P] [mechanical] Create `P/src/domain/types.ts` with the shared types from `contracts/modules.md`: `Ms`, `SourceId`, `NormKey`, `Vector`, `Topic`, `Config`, `ItemFacts` (including `removed` and `contributingSourceFailed`), `StoryState`, `Baseline`, `VelocitySample`, `ReferenceSet`, `Alert`.
-- [ ] T014 [P] [feature] Failing test `P/test/sources/http.test.ts`. The `Http` wrapper:
+- [X] T013 [P] [mechanical] Create `P/src/domain/types.ts` with the shared types from `contracts/modules.md`: `Ms`, `SourceId`, `NormKey`, `Vector`, `Topic`, `Config`, `ItemFacts` (including `removed` and `contributingSourceFailed`), `StoryState`, `Baseline`, `VelocitySample`, `ReferenceSet`, `Alert`.
+- [X] T014 [P] [feature] Failing test `P/test/sources/http.test.ts`. The `Http` wrapper:
   - sends `User-Agent: LexerBot/1.0 (+https://lexer.news/about)`;
   - caps concurrency per host (default 6);
   - times out after 20 s;
   - retries once on network error, 5xx, or 429 with `Retry-After` ≤ 60 s, and never otherwise;
   - surfaces the final error with the URL's secrets redacted (FR-003, FR-009a).
-- [ ] T015 [feature] Implement `P/src/sources/http.ts` to pass T014.
-- [ ] T016 [P] [feature] Implement `P/src/store/db.ts`:
+- [X] T015 [feature] Implement `P/src/sources/http.ts` to pass T014.
+- [X] T016 [P] [feature] Implement `P/src/store/db.ts`:
   - `insertMany(table, columns, rows, onConflict)` splits rows so each statement has ≤ 100 bound parameters and ≤ 100 KB;
   - `runBatch(statements)` wraps `db.batch`.
 
@@ -87,7 +87,7 @@ description: "Task list for Feature 1: Pipeline core"
   - a completed slot is a no-op;
   - the lease is released on completion and on a thrown error (FR-037, FR-038).
 - [ ] T018 [risky] Implement `P/src/store/runs.ts` and the `P/src/run/runPipeline.ts` skeleton to pass T017. The skeleton holds the lease and runs ordered stages (`fetched` → `embedded` → `matched` → `scored` → `summarized` → `alerted`). Each stage is a function `(ctx) => Promise<void>` that commits through `runBatch` and then records `runs.stage`. For now each stage is an empty function.
-- [ ] T019 [P] [feature] Write `P/scripts/record.ts` (`npm run record -- <source ids>`). It calls the real Sources through `Http` and writes `P/test/fixtures/<source>/<yyyy-mm-dd>.json`. It refuses `x` unless `--allow-x-spend` is passed (quickstart.md).
+- [X] T019 [P] [feature] Write `P/scripts/record.ts` (`npm run record -- <source ids>`). It calls the real Sources through `Http` and writes `P/test/fixtures/<source>/<yyyy-mm-dd>.json`. It refuses `x` unless `--allow-x-spend` is passed (quickstart.md).
 
 **Checkpoint**: schema migrates, config loads, the run lock works, and an empty run completes.
 

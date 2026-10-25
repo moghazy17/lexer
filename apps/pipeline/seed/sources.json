@@ -1,0 +1,14 @@
+[
+  {"id":"hn","kind":"hn","name":"Hacker News","enabled":1},
+  {"id":"hf-models","kind":"hf_models","name":"Hugging Face Models","enabled":1},
+  {"id":"hf-papers","kind":"hf_papers","name":"Hugging Face Daily Papers","enabled":1},
+  {"id":"x","kind":"x","name":"X Watchlist","enabled":1},
+  {"id":"github","kind":"github","name":"GitHub","enabled":1},
+  {"id":"rss:openai","kind":"rss","name":"OpenAI News","publisher":"OpenAI","url":"https://openai.com/news/rss.xml","enabled":1},
+  {"id":"rss:deepmind","kind":"rss","name":"Google DeepMind","publisher":"Google","url":"https://deepmind.google/blog/rss.xml","enabled":1},
+  {"id":"rss:huggingface","kind":"rss","name":"Hugging Face Blog","publisher":"Hugging Face","url":"https://huggingface.co/blog/feed.xml","enabled":1},
+  {"id":"rss:github","kind":"rss","name":"GitHub Blog","publisher":"GitHub","url":"https://github.blog/feed/","enabled":1},
+  {"id":"rss:cloudflare","kind":"rss","name":"Cloudflare Blog","publisher":"Cloudflare","url":"https://blog.cloudflare.com/rss/","enabled":1},
+  {"id":"rss:meta-ai","kind":"rss","name":"Meta AI","publisher":"Meta","url":"https://ai.meta.com/blog/rss/","enabled":0},
+  {"id":"rss:mistral","kind":"rss","name":"Mistral AI","publisher":"Mistral","url":"https://mistral.ai/news/rss.xml","enabled":0}
+]

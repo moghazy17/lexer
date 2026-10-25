@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/shared" },
-    { "path": "apps/pipeline" }
+    { "path": "apps/pipeline" },
+    { "path": "apps/pipeline/scripts" }
   ]
 }
