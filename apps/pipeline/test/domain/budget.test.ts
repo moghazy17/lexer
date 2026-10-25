@@ -1,11 +1,8 @@
 import { expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { URL } from 'node:url';
 import { chooseSummarizer, decide, periodFor, type Ledger } from '../../src/domain/budget.js';
-import { configFromSettings } from '../../src/run/config.js';
+import { seededConfig } from './helpers/config.js';
 
-const settings = JSON.parse(readFileSync(new URL('../../seed/settings.json', import.meta.url), 'utf8')) as Record<string, unknown>;
-const cfg = configFromSettings(Object.entries(settings).map(([key, value]) => ({ key, value: JSON.stringify(value) })));
+const cfg = seededConfig;
 const now = Date.parse('2026-10-25T22:00:00Z');
 
 it.each([

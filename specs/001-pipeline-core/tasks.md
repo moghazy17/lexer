@@ -225,13 +225,13 @@ description: "Task list for Feature 1: Pipeline core"
 **Goal**: every active Story has a Hot score, a Relevance check result and a Published decision, with Hide > Pin > Relevance check > bar.
 **Independent test**: fixed activity histories give the expected ordering, Publish decisions, decay and RSS behaviour, without bindings.
 
-- [ ] T047 [P] [US3] [risky] Failing test `P/test/domain/relevance.test.ts`:
+- [X] T047 [P] [US3] [risky] Failing test `P/test/domain/relevance.test.ts`:
   - `referenceSimilarity` = max cosine to the positive and negative references;
   - `checkRelevance` score = mean of `relPos − relNeg`, relevant when ≥ threshold;
   - one tangential Item can't carry an off-topic Story;
   - boundary pairs (AI regulation is relevant; unrelated politics that names an AI company is not) using fixture vectors.
-- [ ] T048 [US3] [risky] Implement `P/src/domain/relevance.ts` to pass T047.
-- [ ] T049 [P] [US3] [risky] Failing test `P/test/domain/hotScore.test.ts` (research R3, contracts/modules.md):
+- [X] T048 [US3] [risky] Implement `P/src/domain/relevance.ts` to pass T047.
+- [X] T049 [P] [US3] [risky] Failing test `P/test/domain/hotScore.test.ts` (research R3, contracts/modules.md):
   - Starting-value inequalities: `r < T`; `r·e^(−6/τ) + o ≥ T`; `o < T ≤ e ≤ c`.
   - US3 scenarios 1–3: a low-baseline Source beats a high-baseline one, three Sources beat one, and scores decay with no activity.
   - Observations: repeated ones add nothing; only positive deltas count.
@@ -239,13 +239,13 @@ description: "Task list for Feature 1: Pipeline core"
   - X: per-account velocity per hour since posting, with a minimum age.
   - `fitBaselines`: window `[now−15d, now−24h)`, shrinkage toward the prior when `n` is small, MAD floor.
   - Explainability: the breakdown sums to `hot`.
-- [ ] T050 [US3] [risky] Implement `P/src/domain/hotScore.ts` (`fitBaselines`, `hotScore`) to pass T049.
-- [ ] T051 [P] [US3] [risky] Failing test `P/test/domain/publication.test.ts` for `decidePublication`:
+- [X] T050 [US3] [risky] Implement `P/src/domain/hotScore.ts` (`fitBaselines`, `hotScore`) to pass T049.
+- [X] T051 [P] [US3] [risky] Failing test `P/test/domain/publication.test.ts` for `decidePublication`:
   - precedence Hide > Pin > Relevance check > bar (FR-018b);
   - Published is sticky (FR-017);
   - Pinned Stories are Published even when they fail the Relevance check;
   - `summaryNeed` is `first` on first Publish, `rewrite` when ≥ 2 publisher-deduped Sources are new since `sourcesAtSummary`, `upgrade` for `fallback`/`links_only` while active, and none when one new Source or only existing Sources add Items.
-- [ ] T052 [US3] [risky] Implement `P/src/domain/publication.ts` to pass T051.
+- [X] T052 [US3] [risky] Implement `P/src/domain/publication.ts` to pass T051.
 - [ ] T053 [US3] [risky] Extend `advance` in `P/src/domain/storyEngine.ts` with baselines, scores, Relevance check, `publish` and `summaryNeeds`. Test first in `P/test/domain/storyEngine.scoring.test.ts`, covering US3 scenarios 1–11, the off-topic and boundary edge cases, and FR-011a's rule that a Story without an embedding is not relevant.
 - [ ] T054 [US3] [feature] Relevance cache:
   - On embed, compute `rel_pos`/`rel_neg` for new Items.
