@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --test-scheduled",
+    "clear-item": "tsx scripts/clear-item.ts",
     "deploy": "wrangler deploy",
     "test": "vitest run",
     "test:domain": "vitest run --project domain",
-    "bench": "vitest bench --run --project domain",
+    "bench": "vitest bench --run --project 'domain*'",
     "seed:local": "tsx scripts/seed.ts && wrangler d1 execute lexer --local --file=seed/.local.sql",
     "record": "tsx --env-file-if-exists=.dev.vars scripts/record.ts"
   },

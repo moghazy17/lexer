@@ -145,22 +145,22 @@ description: "Task list for Feature 1: Pipeline core"
   - 404 or 410 is a removal;
   - sends `User-Agent`, `Authorization` and `X-GitHub-Api-Version: 2026-03-10`.
 - [X] T032 [US1] [feature] Implement `P/src/sources/github.ts` to pass T031.
-- [ ] T033 [US1] [feature] Failing test then implementation of `P/src/store/items.ts`, test in `P/test/run/items.test.ts`. Behaviour:
+- [X] T033 [US1] [feature] Failing test then implementation of `P/src/store/items.ts`, test in `P/test/run/items.test.ts`. Behaviour:
   - Items upsert on `(source_id, source_key)`.
   - An observation is inserted only when activity changed (always the first one), with `raw` holding numeric fields only (FR-007a).
   - Star snapshots are written per run.
   - `backfill` is set when `first_seen_at − published_at > 72h` (FR-008a).
   - Removals set `removed_at` and clear the title and excerpt (FR-007b).
   - `listRecheck()` returns HN ids and repos of Items in active Stories.
-- [ ] T034 [P] [US1] [mechanical] Write `P/scripts/clear-item.ts` (`npm run clear-item -- <item id | source:key>`). It applies the same removal as `items.ts`: set `removed_at` and clear the title and excerpt. This is how the Admin reports a deletion until Feature 2's admin page exists (FR-007b). Document it in `P/README.md` (T080).
-- [ ] T035 [US1] [feature] Implement the `fetched` stage in `P/src/run/stages/fetch.ts`:
+- [X] T034 [P] [US1] [mechanical] Write `P/scripts/clear-item.ts` (`npm run clear-item -- <item id | source:key>`). It applies the same removal as `items.ts`: set `removed_at` and clear the title and excerpt. This is how the Admin reports a deletion until Feature 2's admin page exists (FR-007b). Document it in `P/README.md` (T080).
+- [X] T035 [US1] [feature] Implement the `fetched` stage in `P/src/run/stages/fetch.ts`:
   - builds every enabled Source;
   - runs them concurrently, each with a 3-minute deadline;
   - catches errors per Source, stored through `redactSecrets`;
   - writes `run_sources` and the per-Source stats in `runs.stats`, then persists through `items.ts`.
 
   Disabled Sources are not fetched (FR-005, FR-009, FR-009a, FR-039).
-- [ ] T036 [US1] [feature] Integration test `P/test/run/ingest.test.ts`, which replays all fixtures through `runPipeline` with a fake `Http`. It covers US1 scenarios 1–4:
+- [X] T036 [US1] [feature] Integration test `P/test/run/ingest.test.ts`, which replays all fixtures through `runPipeline` with a fake `Http`. It covers US1 scenarios 1–4:
   - Items from every Source;
   - a second run adds no duplicates and adds observations only on change;
   - Star snapshots for search and tracked repos;
