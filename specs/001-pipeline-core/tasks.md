@@ -30,20 +30,20 @@ description: "Task list for Feature 1: Pipeline core"
 
 **Purpose**: monorepo, the `pipeline` Worker skeleton, and test tooling.
 
-- [ ] T001 [mechanical] Convert the root to npm workspaces in `package.json` (`"workspaces": ["apps/*", "packages/*"]`, keeping the existing e2e devDependencies). Add scripts `test`, `typecheck` (`tsc -b`) and `lint`. Add `tsconfig.base.json` (strict, ES2022, `moduleResolution: bundler`, `noUncheckedIndexedAccess`).
-- [ ] T002 [mechanical] Create the `P` Worker skeleton:
+- [X] T001 [mechanical] Convert the root to npm workspaces in `package.json` (`"workspaces": ["apps/*", "packages/*"]`, keeping the existing e2e devDependencies). Add scripts `test`, `typecheck` (`tsc -b`) and `lint`. Add `tsconfig.base.json` (strict, ES2022, `moduleResolution: bundler`, `noUncheckedIndexedAccess`).
+- [X] T002 [mechanical] Create the `P` Worker skeleton:
   - `P/package.json`: deps `fast-xml-parser`, `ulid`; devDeps `wrangler@4`, `@cloudflare/workers-types`, `vitest`, `@cloudflare/vitest-pool-workers`.
   - `P/tsconfig.json`.
   - `P/wrangler.jsonc`: name `lexer-pipeline`; `triggers.crons` `["0 */3 * * *", "17 * * * *"]`; `d1_databases` binding `DB` (database `lexer`); `ai` binding `AI`; `limits.cpu_ms` 300000; vars `AI_GATEWAY_ACCOUNT`, `AI_GATEWAY_ID`.
   - `P/src/index.ts`: a `scheduled(event, env, ctx)` handler that dispatches `event.cron` to `runPipeline` or `watchdog`. Both are stubs that throw `not implemented`.
-- [ ] T003 [P] [mechanical] Create `packages/shared/package.json` and `packages/shared/src/types.ts` exporting `Topic = 'Models'|'Tools'|'Repos'|'Industry'`, `SummaryMode = 'none'|'haiku'|'fallback'|'links_only'`, and a read-only `StoryRecord` type matching the `stories` columns in data-model.md.
-- [ ] T004 [P] [mechanical] Create `P/vitest.config.ts` with two projects:
+- [X] T003 [P] [mechanical] Create `packages/shared/package.json` and `packages/shared/src/types.ts` exporting `Topic = 'Models'|'Tools'|'Repos'|'Industry'`, `SummaryMode = 'none'|'haiku'|'fallback'|'links_only'`, and a read-only `StoryRecord` type matching the `stories` columns in data-model.md.
+- [X] T004 [P] [mechanical] Create `P/vitest.config.ts` with two projects:
   - `domain`: Node environment, `test/domain/**`.
   - `workers`: `@cloudflare/vitest-pool-workers`, `test/{sources,run}/**`, local D1 with `migrations/` applied before each file.
   - Benchmarks in `test/bench/**` run with `vitest bench`, not in CI.
   - Scripts `test` and `test:domain` in `P/package.json`.
-- [ ] T005 [P] [mechanical] Add `eslint.config.js` at the root, with `no-restricted-imports` blocking `P/src/domain/**` from importing `../run`, `../store`, `../sources` or `../ports` (pure-domain rule, plan.md Structure Decision).
-- [ ] T006 [P] [mechanical] Add `P/.dev.vars.example` listing `ANTHROPIC_API_KEY`, `AI_GATEWAY_TOKEN`, `X_BEARER`, `GITHUB_TOKEN`, `HF_TOKEN` and `ADMIN_ALERT_WEBHOOK`, with no values. Add `tools/calibrate/data/` to `.gitignore`.
+- [X] T005 [P] [mechanical] Add `eslint.config.js` at the root, with `no-restricted-imports` blocking `P/src/domain/**` from importing `../run`, `../store`, `../sources` or `../ports` (pure-domain rule, plan.md Structure Decision).
+- [X] T006 [P] [mechanical] Add `P/.dev.vars.example` listing `ANTHROPIC_API_KEY`, `AI_GATEWAY_TOKEN`, `X_BEARER`, `GITHUB_TOKEN`, `HF_TOKEN` and `ADMIN_ALERT_WEBHOOK`, with no values. Add `tools/calibrate/data/` to `.gitignore`.
 
 ---
 

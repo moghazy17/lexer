@@ -13,3 +13,12 @@ node_modules/
 .dev.vars
 .dev.vars.*
 .env
+
+# calibration dumps
+tools/calibrate/data/
+
+# build output
+dist/
+.wrangler/
+*.tsbuildinfo
+*.log
