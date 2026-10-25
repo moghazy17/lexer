@@ -1,0 +1,52 @@
+# Launch checklist: Pipeline core
+
+Do these in order. Tick each box when it is done.
+
+## Before the first deploy
+
+- [ ] **X spending limit.** In the X Developer Console, set the spending limit to $5. This is the
+      backstop behind Lexer's own ledger (FR-031).
+- [ ] **AI Gateway spend limit.** Add a spend-limit rule for provider `anthropic`, a little above $3
+      (for example $3.25). This is the backstop behind the Haiku ledger (FR-029).
+- [ ] **D1 database.** `npx wrangler d1 create lexer`, paste the id into
+      `apps/pipeline/wrangler.jsonc`, then
+      `npx wrangler d1 migrations apply lexer --remote`.
+- [ ] **Seed.** From `apps/pipeline`, generate the seed SQL and apply it remotely (Sources,
+      Watchlist, settings, Relevance check references):
+      `npx tsx scripts/seed.ts && npx wrangler d1 execute lexer --remote --file=seed/.local.sql`.
+      Then set the bar high so nothing is Published yet:
+      `npx wrangler d1 execute lexer --remote --command "update settings set value='99' where key='publish.bar'"`.
+- [ ] **Secrets.** Run `npx wrangler secret put <NAME>` from `apps/pipeline` for each of:
+      `ANTHROPIC_API_KEY`, `AI_GATEWAY_TOKEN`, `X_BEARER`, `GITHUB_TOKEN`, `HF_TOKEN`,
+      `ADMIN_ALERT_WEBHOOK`. Set the vars `AI_GATEWAY_ACCOUNT` and `AI_GATEWAY_ID` in
+      `wrangler.jsonc`.
+      The repo-root `.dev.vars` uses different names for two of these (`X_BEARER_TOKEN`,
+      `ADMIN_DISCORD_WEBHOOK_URL`); use the names above for the Worker.
+
+## Deploy and record
+
+- [ ] **Deploy** with `publish.bar = 99`: `npx wrangler deploy` from `apps/pipeline`.
+- [ ] **Check the first runs.** After the first scheduled run, read the latest `runs` row
+      (status, stage, stats) and `run_sources`. Confirm the hourly watchdog cron runs.
+- [ ] **Wait 3–5 days** so real Items, observations and Star snapshots build up.
+
+## Calibrate (T078–T079)
+
+- [ ] **Export** the data:
+      `npx wrangler d1 export lexer --remote --output=tools/calibrate/data/dump.sql`.
+- [ ] **Label** 100+ real Items in `tools/calibrate/labels.jsonl`, including boundary pairs
+      (see `tools/calibrate/README.md`).
+- [ ] **Run** `npm run calibrate -- --labels tools/calibrate/labels.jsonl` and pick settings that meet
+      SC-003 (≥ 90% placed correctly, < 5% duplicate Published Stories), SC-007a (≥ 90% off-topic
+      rejected, ≤ 5% on-topic wrongly rejected) and SC-009 (10–25 Published per day).
+- [ ] **Apply** the chosen `match.t_match`, `match.t_anchor`, `relevance.threshold`, `hot.map_knots`
+      and `publish.bar` with `wrangler d1 execute lexer --remote --command "update settings ..."`.
+
+## Terms and content
+
+- [ ] **X deletion terms.** Confirm the current X Developer Agreement against FR-007b: X Items are
+      read once, their text is cleared 30 days after their Story closes, and an Admin report clears
+      it at once (`npm run clear-item`). If the agreement needs more (for example compliance
+      streams), stop and plan it before launch (research R13).
+- [ ] **Copied text spot check.** Before each release, read 20 Published Stories and confirm none
+      contains copied article text (SC-008).
