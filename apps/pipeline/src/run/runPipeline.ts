@@ -9,6 +9,7 @@ import { embedStage, type Embedder } from './stages/embed.js';
 import { matchStage } from './stages/match.js';
 import { scoreStage } from './stages/score.js';
 import { maintainStage } from './stages/maintain.js';
+import { summarizeStage, type SummarizeOptions } from './stages/summarize.js';
 
 export type { RunStage } from '../store/runs.js';
 
@@ -23,7 +24,8 @@ export interface RunContext {
 }
 
 type Stage = (ctx: RunContext) => Promise<void>;
-interface RunOptions {
+export interface RunOptions {
+  summarizers?: SummarizeOptions;
   embedder?: Embedder;
   fetchImpl?: FetchImplementation;
   clock?: () => number;
@@ -33,7 +35,7 @@ interface RunOptions {
 const emptyStage: Stage = async () => {};
 const defaultStages: Partial<Record<RunStage, Stage>> = {
   fetched: fetchStage, embedded: embedStage, matched: matchStage, scored: scoreStage,
-  maintained: maintainStage, alerted: alertStage,
+  maintained: maintainStage, summarized: summarizeStage, alerted: alertStage,
 };
 
 export async function runPipeline(event: Pick<ScheduledController, 'scheduledTime'>, env: Env, options: RunOptions = {}): Promise<void> {
@@ -49,7 +51,8 @@ export async function runPipeline(event: Pick<ScheduledController, 'scheduledTim
   try {
     const remaining = RUN_STAGES.slice(lease.stage === null ? 0 : RUN_STAGES.indexOf(lease.stage) + 1);
     for (const stage of remaining) {
-      const execute = options.stages?.[stage] ?? (stage === 'embedded' && options.embedder
+      const execute = options.stages?.[stage] ?? (stage === 'summarized' && options.summarizers
+        ? (ctx: RunContext) => summarizeStage(ctx, options.summarizers) : stage === 'embedded' && options.embedder
         ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : defaultStages[stage]) ?? emptyStage;
       await execute(ctx);
       await checkpointRun(env.DB, lease, stage, clock());

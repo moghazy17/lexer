@@ -290,7 +290,7 @@ description: "Task list for Feature 1: Pipeline core"
   Test with a recorded response in `P/test/run/summarizer.test.ts`.
 - [X] T061 [P] [US4] [risky] Failing test `P/test/domain/budget.haiku.test.ts`: `decide` refuses when `spent + estimate > cap`; periods are UTC calendar months (`2026-10`); `capReachedNow` is true only on the first refusal of a period.
 - [X] T062 [US4] [risky] Implement the Haiku path of `P/src/domain/budget.ts`, and `P/src/store/spend.ts` (read the period ledger; add actual cost after each call), to pass T061.
-- [ ] T063 [US4] [feature] Implement the `summarized` stage in `P/src/run/stages/summarize.ts`:
+- [X] T063 [US4] [feature] Implement the `summarized` stage in `P/src/run/stages/summarize.ts`:
   - takes `summaryNeeds` by Hot score, at most `summary.max_per_run` (FR-029a);
   - checks the budget, calls Haiku and validates the output;
   - stores the fields, `summary_mode='haiku'`, `summary_sources` and `summarized_at`;
@@ -315,7 +315,7 @@ description: "Task list for Feature 1: Pipeline core"
   - Month rollover resets caps (FR-033a).
 - [X] T065 [US5] [risky] Complete `P/src/domain/budget.ts` to pass T064.
 - [X] T066 [P] [US5] [feature] Add the Gemma `Summarizer` adapter to `P/src/ports/summarizer.ts`: Workers AI `@cf/google/gemma-4-26b-a4b-it` with the prompt from `summaryPrompt.ts` and `response_format` `json_schema`, recording the Neurons reported. Test with a fake `AI` binding: output that fails validation once makes the fallback "unavailable" for that Story in this run (FR-029).
-- [ ] T067 [US5] [feature] Wire the guards into the stages:
+- [X] T067 [US5] [feature] Wire the guards into the stages:
   - **Fetch:** an X account read is refused when over budget. The rest of X is then `skipped_cap` in `run_sources`, with the streak unchanged.
   - **Embed:** above the 95% Workers AI guard, Items wait (FR-011a).
   - **Summarize:**
@@ -327,7 +327,7 @@ description: "Task list for Feature 1: Pipeline core"
   - **Run stats:** month-to-date and day spend are written to `runs.stats` (FR-033b).
 
   Files: `P/src/run/stages/{fetch,embed,summarize}.ts`.
-- [ ] T068 [US5] [feature] Integration test `P/test/run/budget.test.ts`, covering:
+- [X] T068 [US5] [feature] Integration test `P/test/run/budget.test.ts`, covering:
   - US5 scenarios 1–5;
   - a cap hit partway through a run;
   - month rollover (X resumes, cap alerts close silently, upgrades start);

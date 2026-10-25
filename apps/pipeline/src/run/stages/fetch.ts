@@ -1,4 +1,6 @@
 import { redactSecrets } from '../../domain/redact.js';
+import { decide, periodFor } from '../../domain/budget.js';
+import { addActualCost, queueCapAlert, readLedger, recordSpendStats } from '../../store/spend.js';
 import { canonicalize } from '../../domain/canonicalUrl.js';
 import { GithubSource } from '../../sources/github.js';
 import { HfModelsSource } from '../../sources/hfModels.js';
@@ -73,6 +75,9 @@ async function fetchSource(ctx: RunContext, input: FetchInput): Promise<{ outcom
 }
 
 async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResult): Promise<{ outcome: Outcome; repos: string[] }> {
+  if (row.kind === 'x' && result.costUsd) await addActualCost(ctx.db, {
+    period: periodFor('x', ctx.now), service: 'x', cost: result.costUsd, cap: ctx.cfg.budget.xUsd,
+  });
   const { newItems } = await persistFetchResult(ctx.db, { sourceId: row.id, runId: ctx.runId, now: ctx.now, result });
   // Save cursors after Items are durable, so a retry cannot skip an unpersisted Item.
   await saveState(ctx, row, result);
@@ -98,15 +103,28 @@ async function saveOutcomes(ctx: RunContext, outcomes: readonly Outcome[]): Prom
 }
 
 export async function fetchStage(ctx: RunContext, options: FetchOptions = {}): Promise<void> {
+  const ledger = await readLedger(ctx.db, periodFor('x', ctx.now));
+  let reserved = 0;
+  let capReachedNow = false;
+  const guardedOptions: FetchOptions = { allowRead: estimate => {
+    const decision = decide(ledger, { service: 'x', estimate: reserved + estimate }, ctx.cfg, ctx.now);
+    if (capReachedNow || !decision.allow) { capReachedNow ||= decision.capReachedNow; return false; }
+    if (options.allowRead && !options.allowRead(estimate)) return false;
+    // X returns actual cost only after the Source completes; reserve each read meanwhile.
+    reserved += estimate;
+    return true;
+  } };
   const [sources, watchlist, recheck] = await Promise.all([
     ctx.db.prepare('SELECT id, kind, url, publisher, etag, last_modified FROM sources WHERE enabled = 1 ORDER BY id').all<SourceRow>(),
     readWatchlistState(ctx.db), listRecheck(ctx.db),
   ]);
   const outcomes = await Promise.all(sources.results.filter(row => row.kind !== 'github').map(row =>
-    fetchSource(ctx, { row, watchlist, recheck: row.kind === 'hn' ? recheck.hnIds : [], repos: [], options })));
+    fetchSource(ctx, { row, watchlist, recheck: row.kind === 'hn' ? recheck.hnIds : [], repos: [], options: guardedOptions })));
+  if (capReachedNow) await queueCapAlert(ctx, 'x');
   // GitHub needs repository identities discovered by every other Source in this run.
   const repos = await trackedRepos(ctx.db, [...recheck.repos, ...outcomes.flatMap(result => result.repos)]);
   outcomes.push(...await Promise.all(sources.results.filter(row => row.kind === 'github').map(row =>
     fetchSource(ctx, { row, watchlist, recheck: [], repos, options }))));
   await saveOutcomes(ctx, outcomes.map(result => result.outcome));
+  await recordSpendStats(ctx);
 }

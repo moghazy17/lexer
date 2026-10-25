@@ -1,7 +1,7 @@
 import { decide, periodFor } from '../../domain/budget.js';
 import { BgeM3Embedder, BGE_M3_ESTIMATED_NEURONS_PER_ITEM, type EmbedItem, type EmbedResult } from '../../ports/embedder.js';
 import { encodeVector, loadReferences, MODEL_VERSION, RECIPE_VERSION, persistEmbeddings, refreshRelevance } from '../../store/embeddings.js';
-import { addActualCost, readLedger } from '../../store/spend.js';
+import { addActualCost, readLedger, recordSpendStats } from '../../store/spend.js';
 import type { RunContext } from '../runPipeline.js';
 
 export interface Embedder {
@@ -70,4 +70,5 @@ export async function embedStage(ctx: RunContext, options: EmbedOptions = {}): P
   await refreshRelevance(ctx.db, { now: ctx.now, version: ctx.cfg.relevance.version, refs });
   ctx.stats.itemsEmbedded = (typeof ctx.stats.itemsEmbedded === 'number' ? ctx.stats.itemsEmbedded : 0) + embedded;
   ctx.stats.itemsWaiting = rows.results.length - embedded;
+  await recordSpendStats(ctx);
 }
