@@ -214,7 +214,7 @@ description: "Task list for Feature 1: Pipeline core"
 
   Test in `P/test/run/stories.test.ts`.
 - [ ] T045 [US2] [feature] Implement the `embedded` and `matched` stages in `P/src/run/stages/embed.ts` and `P/src/run/stages/match.ts`. Both stages merge their counts (Items embedded, Items waiting for an embedding, Stories created) into `runs.stats` (FR-039). Then write the integration test `P/test/run/grouping.test.ts` with fixture vectors, covering US2 scenarios 1–5 and the "one Item matches two Stories" edge case.
-- [ ] T046 [US2] [risky] Benchmark `P/test/bench/engine.bench.ts`: `advance` with 300 arrivals against 7,200 random normalized vectors. Record CPU time and peak memory in `research.md` R4. If CPU exceeds 10 s, open a follow-up to use an int8-quantized cosine (ADR-0007).
+- [X] T046 [US2] [risky] Benchmark `P/test/bench/engine.bench.ts`: `advance` with 300 arrivals against 7,200 random normalized vectors. Record CPU time and peak memory in `research.md` R4. If CPU exceeds 10 s, open a follow-up to use an int8-quantized cosine (ADR-0007).
 
 **Checkpoint**: Items group into Stories every run.
 
