@@ -18,7 +18,8 @@
   "limits": { "cpu_ms": 300000 },
   "vars": {
     "AI_GATEWAY_ACCOUNT": "",
-    "AI_GATEWAY_ID": ""
+    "AI_GATEWAY_ID": "",
+    "ANTHROPIC_VIA_GATEWAY": "1"
   },
   "observability": { "enabled": true }
 }

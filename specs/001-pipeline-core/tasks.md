@@ -398,7 +398,7 @@ description: "Task list for Feature 1: Pipeline core"
 
   Pure-domain imports only.
 - [X] T079 [P] [mechanical] Create the `tools/calibrate/labels.jsonl` format (`item_id`, `story_label`, `on_topic`, `boundary_pair`) with 20 example rows and a `tools/calibrate/README.md` explaining labelling. The Admin labels the 100+ real Items after 3–5 days of recorded runs.
-- [ ] T080 [P] [mechanical] Write `apps/pipeline/README.md`: what each stage does, how to run, test, record fixtures, calibrate and change settings (from quickstart.md). Run `docs-guard` on it.
+- [X] T080 [P] [mechanical] Write `apps/pipeline/README.md`: what each stage does, how to run, test, record fixtures, calibrate and change settings (from quickstart.md). Run `docs-guard` on it.
 - [ ] T081 [feature] Run quickstart.md end to end locally (`wrangler dev --test-scheduled`, both crons, inspect `runs`). Fix any drift between quickstart.md and the code.
 - [X] T082 [mechanical] Launch checklist in `specs/001-pipeline-core/launch.md`:
   1. Set the X Developer Console spending limit to $5.
