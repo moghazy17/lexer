@@ -23,14 +23,21 @@ export class HnSource implements Source {
   async fetch(ctx: FetchContext): Promise<FetchResult> {
     const ids = await (await ctx.http.fetch(`${base}/topstories.json`)).json() as number[];
     const all = [...new Set([...ids, ...ctx.recheck.map(Number)])];
-    const records = await Promise.all(all.map(async (id) => {
+    const records = await Promise.allSettled(all.map(async (id) => {
       const response = await ctx.http.fetch(`${base}/item/${id}.json`);
       return response.json() as Promise<HnItem>;
     }));
     const items = [];
     const observations = [];
     const removals = [];
-    for (const record of records) {
+    let malformed = 0;
+    let validRecords = 0;
+    for (const result of records) {
+      if (result.status === 'rejected' || !result.value || typeof result.value !== 'object' || typeof result.value.id !== 'number') { malformed++; continue; }
+      const record = result.value;
+      if (!record.dead && !record.deleted && (typeof record.type !== 'string'
+        || (record.type === 'story' && (typeof record.title !== 'string' || !record.title.trim())))) { malformed++; continue; }
+      validRecords++;
       const key = String(record.id);
       if (record.dead || record.deleted) { if (ctx.recheck.includes(key)) removals.push(key); continue; }
       if (record.type !== 'story' || !record.title) continue;
@@ -59,6 +66,6 @@ export class HnSource implements Source {
         });
       }
     }
-    return { items, observations, removals };
+    return { items, observations, removals, malformed, validRecords };
   }
 }

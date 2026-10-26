@@ -7,7 +7,7 @@ import { seededConfig } from '../domain/helpers/config.js';
 const now = Date.parse('2026-10-25T12:00:00Z');
 async function context(http: Http) {
   await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version) VALUES ('fetch', ?, ?, 'running', ?, 'test')").bind(now, now, now + 1000).run();
-  return { runId: 'fetch', now, env: { ...env, HF_TOKEN: 'opaque-secret-value' }, db: env.DB, cfg: seededConfig, stats: {}, http } as const satisfies Parameters<typeof fetchStage>[0];
+  return { runId: 'fetch', now, env: { ...env, HF_TOKEN: 'opaque-secret-value' }, db: env.DB, cfg: seededConfig, stats: {} as Parameters<typeof fetchStage>[0]['stats'], http } as const satisfies Parameters<typeof fetchStage>[0];
 }
 beforeEach(async () => {
   await env.DB.prepare('UPDATE items SET story_id = NULL').run();
@@ -60,3 +60,30 @@ it('bounds a Source that never finishes by its three minute deadline', async () 
 });
 
 
+
+it('records X spend and earlier Items when a later response breaks the field contract', async () => {
+  await env.DB.prepare("DELETE FROM spend").run();
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, added_at) VALUES ('alice', '42', 0), ('bob', '43', 0)").run();
+  const ctx = await context(new Http(async input => Response.json({ data: String(input).includes('/42/')
+    ? [{ id: '12', text: 'Valid', created_at: '2026-10-25T00:00:00Z', public_metrics: { like_count: 1, repost_count: 0 } }]
+    : [{ id: '13', text: 'Broken' }] }), { sleep: async () => undefined }));
+  await fetchStage(ctx);
+  expect(await env.DB.prepare("SELECT spent FROM spend WHERE service = 'x'").first()).toEqual({ spent: 0.01 });
+  expect(await env.DB.prepare("SELECT title FROM items WHERE source_id = 'x'").first()).toEqual({ title: 'Valid' });
+  expect(await env.DB.prepare("SELECT status, error FROM run_sources WHERE source_id = 'x'").first()).toMatchObject({ status: 'failed', error: expect.stringContaining('public_metrics') });
+});
+
+it.each([true, false])('reports malformed HN records without alerting when valid data exists (%s)', async hasValid => {
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('hn', 'hn', 'HN')").run();
+  const ctx = await context(new Http(async input => {
+    const url = String(input);
+    if (url.endsWith('/topstories.json')) return Response.json([1, 2, 3]);
+    if (hasValid && url.endsWith('/1.json')) return Response.json({ id: 1, type: 'story', title: 'Valid', score: 30 });
+    return Response.json(null);
+  }));
+  await fetchStage(ctx);
+  const outcome = await env.DB.prepare("SELECT status, error FROM run_sources WHERE source_id = 'hn'").first<{ status: string; error: string }>();
+  expect(outcome).toMatchObject({ status: hasValid ? 'ok' : 'failed', error: expect.stringContaining('malformed') });
+  expect(ctx.stats.sources).toMatchObject({ hn: { status: outcome!.status, error: outcome!.error, malformed: hasValid ? 2 : 3 } });
+});

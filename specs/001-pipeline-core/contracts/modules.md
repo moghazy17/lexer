@@ -144,7 +144,8 @@ interface PublicationInput {
 ```
 
 - `rewrite` when at least 2 of `sourcesNow` are not in `sourcesAtSummary`.
-- `upgrade` when the mode is `fallback` or `links_only` and the Story is still active. The budget module decides whether Haiku can actually be used.
+- `upgrade` when the mode is `fallback` and the Story is still active. The budget module decides whether Haiku can actually be used.
+- `first` again when the mode is `links_only` and the Story is still active: it has no summary yet, so Haiku or the fallback may write one. After `SUMMARY_FAILURES_BEFORE_FALLBACK` invalid Haiku outputs, the next attempt goes straight down the fallback chain (US4 scenario 6).
 
 ## budget
 

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it, vi, afterEach } from 'vitest';
-import { summarizeStage } from '../../src/run/stages/summarize.js';
+import { isSummarizerUnavailable, summarizeStage } from '../../src/run/stages/summarize.js';
 import { FALLBACK_SUMMARY_TIMEOUT_MS, SUMMARY_STAGE_BUDGET_MS, SUMMARY_TIMEOUT_MS } from '../../src/run/stages/summarize.js';
 import { matchStage } from '../../src/run/stages/match.js';
 import { Http } from '../../src/sources/http.js';
@@ -10,6 +10,16 @@ const raw = { headline: 'A new tool supports local development', summary: 'Devel
 const haiku = { mode: 'haiku' as const, async summarize() { return { raw, costUsd: 0.001 }; } };
 beforeEach(reset);
 afterEach(() => vi.useRealTimers());
+
+it('classifies model and transport failures without hiding programming errors', async () => {
+  expect(isSummarizerUnavailable(Object.assign(new Error('model unavailable'), { name: 'AiError' }))).toBe(true);
+  expect(isSummarizerUnavailable(new Error('Summary deadline exceeded'))).toBe(true);
+  expect(isSummarizerUnavailable(new TypeError('bug'))).toBe(false);
+  expect(isSummarizerUnavailable(new RangeError('bug'))).toBe(false);
+  await story('a'); await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  await expect(summarizeStage(ctx, { haiku: { mode: 'haiku', async summarize() { throw new TypeError('bug'); } } })).rejects.toThrow('bug');
+});
 
 it('writes a validated summary and its Source baseline, with actual spend and run counts', async () => {
   await story('a');
@@ -29,7 +39,7 @@ it.each(['first', 'rewrite'] as const)('rejects invalid Haiku %s output and retr
     fallback: { mode: 'fallback', async summarize() { throw new Error('Must wait until the next run'); } } });
   expect(await env.DB.prepare('SELECT summary_failures, summary FROM stories').first())
     .toEqual({ summary_failures: 1, summary: need === 'rewrite' ? 'Previous text.' : null });
-  expect(ctx.stats).toMatchObject({ summaries: { rejected: { haiku: 1 }, written: { fallback: 0, links_only: 0 } } });
+  expect(ctx.stats).toMatchObject({ summaries: { rejected: { haiku: 1 }, written: { fallback: 0, links_only: need === 'first' ? 1 : 0 } } });
   const next = { ...ctx, now: now + 3 * 3600000, stats: { summaryNeeds: ctx.stats.summaryNeeds! } };
   await summarizeStage(next, { haiku });
   expect(await env.DB.prepare('SELECT summary_failures, summarized_at FROM stories').first()).toEqual({ summary_failures: 0, summarized_at: next.now });
@@ -40,7 +50,7 @@ it('defers malformed Haiku JSON instead of treating a parse failure as a model o
   const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
   await summarizeStage(ctx, { haiku: { mode: 'haiku', async summarize() { throw new SyntaxError('Invalid model JSON'); } },
     fallback: { mode: 'fallback', async summarize() { return { raw, neurons: 100, costUsd: 0 }; } } });
-  expect(await env.DB.prepare('SELECT summary_failures, summary_mode FROM stories').first()).toEqual({ summary_failures: 1, summary_mode: 'none' });
+  expect(await env.DB.prepare('SELECT summary_failures, summary_mode FROM stories').first()).toEqual({ summary_failures: 1, summary_mode: 'links_only' });
 });
 
 it('takes the hottest needs first, skips hidden Stories and leaves excess Stories for the next run', async () => {
@@ -139,4 +149,34 @@ it('stops requesting summaries once the stage budget is spent and defers the res
   await summarizeStage(ctx, { haiku: slowHaiku, clock: () => time });
   expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM stories WHERE summary_mode = 'haiku'").first())).toEqual({ n: 1 });
   expect(ctx.stats).toMatchObject({ summaries: { written: { haiku: 1 }, deferred: { haiku: 1 } } });
+});
+
+it('preserves an existing summary when a rewrite has no usable model', async () => {
+  await story('a');
+  await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  await env.DB.prepare("UPDATE stories SET summary_mode = 'haiku', headline = 'Previous', summary = 'Previous text.'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'rewrite' }];
+  await summarizeStage(ctx, { fallback: { mode: 'fallback', async summarize() { return { raw: {}, costUsd: 0, neurons: 1 }; } } });
+  expect(await env.DB.prepare('SELECT headline, summary, summary_mode FROM stories').first()).toEqual({ headline: 'Previous', summary: 'Previous text.', summary_mode: 'haiku' });
+});
+
+it('writes a links-only Headline after a rejected first attempt and falls back after two failures', async () => {
+  await story('a'); await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  const invalid = { mode: 'haiku' as const, async summarize() { return { raw: {}, costUsd: 0.001 }; } };
+  const fallback = { mode: 'fallback' as const, async summarize() { return { raw, costUsd: 0, neurons: 10 }; } };
+  await summarizeStage(ctx, { haiku: invalid, fallback });
+  expect(await env.DB.prepare('SELECT headline, summary_mode, summary_failures FROM stories').first()).toMatchObject({ headline: expect.any(String), summary_mode: 'links_only', summary_failures: 1 });
+  await summarizeStage({ ...ctx, now: now + 1 }, { haiku: invalid, fallback });
+  await summarizeStage({ ...ctx, now: now + 2 }, { haiku: invalid, fallback });
+  expect(await env.DB.prepare('SELECT summary_mode, summary_failures FROM stories').first()).toEqual({ summary_mode: 'fallback', summary_failures: 0 });
+});
+
+it('does not repeat a summary already written in the same run', async () => {
+  await story('a'); await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  await summarizeStage(ctx, { haiku });
+  await summarizeStage({ ...ctx, now: now + 1000 }, { haiku });
+  expect(await env.DB.prepare("SELECT spent FROM spend WHERE service = 'haiku'").first()).toEqual({ spent: 0.001 });
+  expect(ctx.stats).toMatchObject({ summaries: { written: { haiku: 1 } } });
 });

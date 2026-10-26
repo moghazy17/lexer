@@ -2,7 +2,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { toRawItem, type FetchContext, type FetchResult, type Source } from './source.js';
 import type { RssState } from '../store/sourcesState.js';
 
-export interface RssFeed { readonly id: string; readonly url: string; readonly publisher?: string; readonly state?: RssState }
+export interface RssSourceConfig { readonly id: string; readonly url: string; readonly publisher?: string; readonly state?: RssState }
 function list(value: unknown): Record<string, unknown>[] { return Array.isArray(value) ? value as Record<string, unknown>[] : value && typeof value === 'object' ? [value as Record<string, unknown>] : []; }
 function text(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
@@ -17,15 +17,15 @@ function link(value: unknown): string | undefined { if (typeof value === 'string
 
 export class RssSource implements Source {
   readonly id: string;
-  readonly #feed: RssFeed;
-  constructor(feed: RssFeed) { this.id = feed.id; this.#feed = feed; }
+  readonly #config: RssSourceConfig;
+  constructor(config: RssSourceConfig) { this.id = config.id; this.#config = config; }
   async fetch(ctx: FetchContext): Promise<FetchResult> {
     const headers: Record<string, string> = {};
-    if (this.#feed.state?.etag) headers['If-None-Match'] = this.#feed.state.etag;
-    if (this.#feed.state?.lastModified) headers['If-Modified-Since'] = this.#feed.state.lastModified;
-    const response = await ctx.http.fetch(this.#feed.url, { headers });
-    const state: RssState = { ...(this.#feed.state ?? {}), ...(response.headers.get('etag') ? { etag: response.headers.get('etag')! } : {}), ...(response.headers.get('last-modified') ? { lastModified: response.headers.get('last-modified')! } : {}) };
-    if (response.status === 304) return { items: [], observations: [], removals: [], state };
+    if (this.#config.state?.etag) headers['If-None-Match'] = this.#config.state.etag;
+    if (this.#config.state?.lastModified) headers['If-Modified-Since'] = this.#config.state.lastModified;
+    const response = await ctx.http.fetch(this.#config.url, { headers });
+    const state: RssState = { ...(this.#config.state ?? {}), ...(response.headers.get('etag') ? { etag: response.headers.get('etag')! } : {}), ...(response.headers.get('last-modified') ? { lastModified: response.headers.get('last-modified')! } : {}) };
+    if (response.status === 304) return { items: [], observations: [], removals: [], state, malformed: 0, validRecords: 0 };
     const parsed = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '' }).parse(await response.text()) as Record<string, unknown>;
     const entries = parsed.rss ? list((parsed.rss as Record<string, unknown>).channel).flatMap((channel) => list(channel.item)) : list((parsed.feed as Record<string, unknown> | undefined)?.entry);
     const items = entries.flatMap((entry) => {
@@ -35,9 +35,9 @@ export class RssSource implements Source {
       if (!key || !title) return [];
       const published = text(entry.pubDate) ?? text(entry.published) ?? text(entry.updated);
       const at = published ? Date.parse(published) : Number.NaN;
-      const item = toRawItem({ sourceId: this.id, sourceKey: key, title, excerpt: text(entry.description) ?? text(entry.summary), url, publisher: this.#feed.publisher, publishedAt: Number.isNaN(at) ? undefined : at });
+      const item = toRawItem({ sourceId: this.id, sourceKey: key, title, excerpt: text(entry.description) ?? text(entry.summary), url, publisher: this.#config.publisher, publishedAt: Number.isNaN(at) ? undefined : at });
       return item ? [item] : [];
     });
-    return { items, observations: items.map((item) => ({ sourceKey: item.sourceKey, activity: 0, raw: {} })), removals: [], state };
+    return { items, observations: items.map((item) => ({ sourceKey: item.sourceKey, activity: 0, raw: {} })), removals: [], state, malformed: entries.length - items.length, validRecords: items.length };
   }
 }

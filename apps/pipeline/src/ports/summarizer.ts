@@ -35,6 +35,20 @@ export interface HaikuOptions {
 
 type JsonRecord = Record<string, unknown>;
 
+/** Any failure of the external model call: the summarize stage treats it as the model being unavailable. */
+export class ModelError extends Error {
+  constructor(message: string, options?: ErrorOptions) { super(message, options); this.name = 'ModelError'; }
+}
+
+async function modelCall<T>(label: string, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof ModelError) throw error;
+    throw new ModelError(`${label} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+}
+
 function schemaForModel(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(schemaForModel);
   if (!value || typeof value !== 'object') return value;
@@ -44,9 +58,9 @@ function schemaForModel(value: unknown): unknown {
 }
 
 function responseText(payload: unknown): string {
-  if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { content?: unknown }).content)) throw new Error('Haiku response did not contain content');
+  if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { content?: unknown }).content)) throw new ModelError('Haiku response did not contain content');
   const block = (payload as { content: unknown[] }).content.find(candidate => typeof candidate === 'object' && candidate !== null && (candidate as { type?: unknown }).type === 'text') as { text?: unknown } | undefined;
-  if (typeof block?.text !== 'string') throw new Error('Haiku response did not contain a text block');
+  if (typeof block?.text !== 'string') throw new ModelError('Haiku response did not contain a text block');
   return block.text;
 }
 
@@ -65,12 +79,17 @@ function haikuCost(payload: unknown): number {
   return input * haikuInputUsdPerToken + tokenCount(counts, 'output_tokens') * haikuOutputUsdPerToken;
 }
 
+function parseModelText(text: string): unknown {
+  try { return JSON.parse(text); }
+  catch (error) { if (error instanceof SyntaxError) return text; throw error; }
+}
+
 function gemmaRaw(response: unknown): unknown {
-  if (typeof response === 'string') return JSON.parse(response);
-  if (!response || typeof response !== 'object') throw new Error('Gemma response did not contain JSON');
+  if (typeof response === 'string') return parseModelText(response);
+  if (!response || typeof response !== 'object') throw new ModelError('Gemma response did not contain JSON');
   const payload = response as { response?: unknown; choices?: readonly { message?: { content?: unknown } }[] };
   const content = payload.response ?? payload.choices?.[0]?.message?.content;
-  return typeof content === 'string' ? JSON.parse(content) : content;
+  return typeof content === 'string' ? parseModelText(content) : content;
 }
 
 function estimatedNeurons(usage: JsonRecord): number {
@@ -99,17 +118,17 @@ export class HaikuSummarizer implements Summarizer {
   }
 
   async summarize(input: SummaryInput): Promise<SummarizeResult> {
-    if (!this.#options.apiKey) throw new Error('ANTHROPIC_API_KEY is required for Haiku');
+    if (!this.#options.apiKey) throw new ModelError('ANTHROPIC_API_KEY is required for Haiku');
     const prompt = buildPrompt(input);
     const headers = new Headers({ 'content-type': 'application/json', 'x-api-key': this.#options.apiKey, 'anthropic-version': '2023-06-01' });
     if (this.#options.gatewayToken) headers.set('cf-aig-authorization', `Bearer ${this.#options.gatewayToken}`);
-    const response = await this.#options.fetch(`https://gateway.ai.cloudflare.com/v1/${this.#options.account}/${this.#options.gatewayId}/anthropic/v1/messages`, {
+    const response = await modelCall('Haiku request', () => this.#options.fetch(`https://gateway.ai.cloudflare.com/v1/${this.#options.account}/${this.#options.gatewayId}/anthropic/v1/messages`, {
       method: 'POST', headers,
       body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 1024, thinking: { type: 'disabled' }, system: [{ type: 'text', text: prompt.system, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: prompt.user }], output_config: { effort: 'low', format: { type: 'json_schema', schema: schemaForModel(schema) } } }),
-    });
-    if (!response.ok) throw new Error(`Haiku request failed with HTTP ${response.status}`);
+    }));
+    if (!response.ok) throw new ModelError(`Haiku request failed with HTTP ${response.status}`);
     const payload: unknown = await response.json();
-    return { raw: JSON.parse(responseText(payload)), costUsd: haikuCost(payload) };
+    return { raw: parseModelText(responseText(payload)), costUsd: haikuCost(payload) };
   }
 }
 
@@ -123,7 +142,7 @@ export class GemmaSummarizer implements Summarizer {
 
   async summarize(input: SummaryInput): Promise<SummarizeResult> {
     const prompt = buildPrompt(input);
-    const response = await this.#ai.run('@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }], response_format: { type: 'json_schema', json_schema: schemaForModel(schema) } });
+    const response = await modelCall('Workers AI fallback', () => this.#ai.run('@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }], response_format: { type: 'json_schema', json_schema: schemaForModel(schema) } }));
     const usage = neurons(response);
     return { raw: gemmaRaw(response), costUsd: 0, neurons: usage.neurons, neuronsEstimated: usage.estimated };
   }

@@ -28,3 +28,10 @@ describe('RssSource', () => {
     expect(result).toMatchObject({ items: [], observations: [], state: { etag: 'E', lastModified: 'L' } });
   });
 });
+
+it('counts entries missing the required identity or title', async () => {
+  const xml = '<rss><channel><item><guid>one</guid><title>Valid</title></item><item><guid>two</guid></item></channel></rss>';
+  const result = await new RssSource({ id: 'rss:lab', url: 'https://lab.test/rss' }).fetch(context(fakeHttp({ 'https://lab.test/rss': xml })));
+  expect(result.items).toHaveLength(1);
+  expect(result.malformed).toBe(1);
+});

@@ -41,11 +41,22 @@ function stripHtml(text: string): string {
   return text.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 }
 
+/** A Source returned data in a shape we cannot use: external, so the optional part is just absent. */
+export class InvalidSourceResponseError extends Error {
+  constructor(message: string) { super(message); this.name = 'InvalidSourceResponseError'; }
+}
+
+export function isOptionalInputFailure(error: unknown): boolean {
+  return error instanceof HttpError || error instanceof InvalidSourceResponseError || (error instanceof Error && !(error instanceof TypeError) && !(error instanceof RangeError)
+    && (error.name === 'AbortError' || error.name === 'TimeoutError' || error.message === 'request timed out after 20 seconds'
+      || (error.message.startsWith('request failed: ') && error.cause !== undefined) || error.message === 'Source deadline exceeded after 3 minutes'));
+}
+
 async function optional<T>(part: SummaryInputFailure, request: () => Promise<T>, failures: SummaryInputFailure[]): Promise<T | undefined> {
   try {
     return await request();
   } catch (error) {
-    if (error instanceof Error) {
+    if (isOptionalInputFailure(error)) {
       failures.push(part);
       return undefined;
     }
@@ -85,10 +96,10 @@ interface HnItem {
 async function hnItem(id: string | number, http: Http): Promise<HnItem> {
   const response = await http.fetch(`${hnApi}/${id}.json`);
   const payload: unknown = await response.json();
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('HN item response was invalid');
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new InvalidSourceResponseError('HN item response was invalid');
   const raw = payload as Record<string, unknown>;
   if (raw.kids !== undefined && (!Array.isArray(raw.kids) || !raw.kids.every(kid => typeof kid === 'number'))) {
-    throw new Error('HN item response had invalid comment ids');
+    throw new InvalidSourceResponseError('HN item response had invalid comment ids');
   }
   return {
     ...(Array.isArray(raw.kids) ? { kids: raw.kids as number[] } : {}),

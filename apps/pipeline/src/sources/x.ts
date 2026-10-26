@@ -15,6 +15,19 @@ interface Tweet {
 interface TweetsResponse { readonly data?: readonly Tweet[] }
 interface UserResponse { readonly data?: { readonly id: string } }
 
+function validTweet(tweet: Tweet | null): tweet is Tweet & { created_at: string; public_metrics: NonNullable<Tweet['public_metrics']> } {
+  return !!tweet && typeof tweet.id === 'string' && /^\d+$/.test(tweet.id) && typeof tweet.text === 'string' && !!tweet.text.trim()
+    && typeof tweet.created_at === 'string' && Number.isFinite(Date.parse(tweet.created_at)) && !!tweet.public_metrics
+    && Number.isFinite(tweet.public_metrics.like_count) && Number.isFinite(tweet.public_metrics.repost_count);
+}
+
+export class XPartialFetchError extends Error {
+  constructor(message: string, readonly result: FetchResult, cause: unknown) {
+    super(message, { cause });
+    this.name = 'XPartialFetchError';
+  }
+}
+
 export class XSource implements Source {
   readonly id = 'x';
   readonly #token: string;
@@ -32,35 +45,48 @@ export class XSource implements Source {
     const observations: FetchResult['observations'][number][] = [];
     const state: WatchlistState[] = [];
     let costUsd = 0;
-    for (const account of this.#watchlist) {
-      let userId = account.xUserId;
-      if (!userId) {
-        if (!this.#allowRead(X_USER_LOOKUP_USD)) return { items, observations, removals: [], costUsd, skippedCap: true, state };
-        const response = await ctx.http.fetch(`https://api.x.com/2/users/by/username/${encodeURIComponent(account.handle)}`, { headers: { Authorization: `Bearer ${this.#token}` } });
-        const user = await response.json() as UserResponse;
-        userId = user.data?.id;
-        costUsd += X_USER_LOOKUP_USD;
-        if (!userId) continue;
+    let malformed = 0;
+    let validRecords = 0;
+    try {
+      for (const account of this.#watchlist) {
+        let userId = account.xUserId;
+        if (!userId) {
+          if (!this.#allowRead(X_USER_LOOKUP_USD)) return { items, observations, removals: [], costUsd, skippedCap: true, state, malformed, validRecords };
+          try {
+            const response = await ctx.http.fetch(`https://api.x.com/2/users/by/username/${encodeURIComponent(account.handle)}`, { headers: { Authorization: `Bearer ${this.#token}` } });
+            costUsd += X_USER_LOOKUP_USD;
+            const user = await response.json() as UserResponse;
+            userId = user.data?.id;
+            if (!userId) { malformed++; continue; }
+          } catch { malformed++; continue; }
+        }
+        if (!this.#allowRead(5 * X_POST_READ_USD)) return { items, observations, removals: [], costUsd, skippedCap: true, state, malformed, validRecords };
+        const query = new URLSearchParams({ exclude: 'replies,retweets', max_results: '5', 'tweet.fields': 'created_at,public_metrics,entities' });
+        if (account.sinceId) query.set('since_id', account.sinceId);
+        let tweets: TweetsResponse;
+        try {
+          const response = await ctx.http.fetch(`https://api.x.com/2/users/${userId}/tweets?${query}`, { headers: { Authorization: `Bearer ${this.#token}` } });
+          tweets = await response.json() as TweetsResponse;
+        } catch { malformed++; continue; }
+        if (!tweets || typeof tweets !== 'object' || (tweets.data !== undefined && !Array.isArray(tweets.data))) { malformed++; continue; }
+        const data = tweets.data ?? [];
+        costUsd += data.length * X_POST_READ_USD;
+        if (data.length && data.every(tweet => !tweet || !tweet.public_metrics || !tweet.created_at)) throw new Error('X posts missing public_metrics or created_at');
+        let sinceId = account.sinceId;
+        for (const tweet of data) {
+          if (!validTweet(tweet)) { malformed++; continue; }
+          validRecords++;
+          if (!sinceId || BigInt(tweet.id) > BigInt(sinceId)) sinceId = tweet.id;
+          const publishedAt = Date.parse(tweet.created_at);
+          const item = toRawItem({ sourceId: this.id, sourceKey: tweet.id, title: tweet.text, url: tweet.entities?.urls?.[0]?.expanded_url ?? `https://x.com/${account.handle}/status/${tweet.id}`, author: account.handle, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
+          if (item && !ctx.known(tweet.id)) items.push(item);
+          observations.push({ sourceKey: tweet.id, activity: tweet.public_metrics.like_count + 2 * tweet.public_metrics.repost_count, raw: { like_count: tweet.public_metrics.like_count, repost_count: tweet.public_metrics.repost_count } });
+        }
+        state.push({ handle: account.handle, xUserId: userId, ...(sinceId ? { sinceId } : {}) });
       }
-      if (!this.#allowRead(5 * X_POST_READ_USD)) return { items, observations, removals: [], costUsd, skippedCap: true, state };
-      const query = new URLSearchParams({ exclude: 'replies,retweets', max_results: '5', 'tweet.fields': 'created_at,public_metrics,entities' });
-      if (account.sinceId) query.set('since_id', account.sinceId);
-      const response = await ctx.http.fetch(`https://api.x.com/2/users/${userId}/tweets?${query}`, { headers: { Authorization: `Bearer ${this.#token}` } });
-      const tweets = await response.json() as TweetsResponse;
-      const data = tweets.data ?? [];
-      costUsd += data.length * X_POST_READ_USD;
-      let sinceId = account.sinceId;
-      for (const tweet of data) {
-        if (!tweet.public_metrics) throw new Error('X post missing public_metrics');
-        if (!tweet.created_at) throw new Error('X post missing created_at');
-        if (!sinceId || BigInt(tweet.id) > BigInt(sinceId)) sinceId = tweet.id;
-        const publishedAt = Date.parse(tweet.created_at);
-        const item = toRawItem({ sourceId: this.id, sourceKey: tweet.id, title: tweet.text, url: tweet.entities?.urls?.[0]?.expanded_url ?? `https://x.com/${account.handle}/status/${tweet.id}`, author: account.handle, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
-        if (item && !ctx.known(tweet.id)) items.push(item);
-        observations.push({ sourceKey: tweet.id, activity: tweet.public_metrics.like_count + 2 * tweet.public_metrics.repost_count, raw: { like_count: tweet.public_metrics.like_count, repost_count: tweet.public_metrics.repost_count } });
-      }
-      state.push({ handle: account.handle, xUserId: userId, ...(sinceId ? { sinceId } : {}) });
+      return { items, observations, removals: [], costUsd, state, malformed, validRecords };
+    } catch (error) {
+      throw new XPartialFetchError(error instanceof Error ? error.message : String(error), { items, observations, removals: [], costUsd, state, malformed, validRecords }, error);
     }
-    return { items, observations, removals: [], costUsd, state };
   }
 }

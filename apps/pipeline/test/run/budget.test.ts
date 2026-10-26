@@ -6,6 +6,7 @@ import { alertStage } from '../../src/run/stages/alert.js';
 import { embedStage } from '../../src/run/stages/embed.js';
 import { runPipeline } from '../../src/run/runPipeline.js';
 import { Http } from '../../src/sources/http.js';
+import { ModelError } from '../../src/ports/summarizer.js';
 import { context, now, reset, story, item, embedder } from '../fixtures/vectors/setup.js';
 import settings from '../../seed/settings.json';
 
@@ -68,7 +69,7 @@ it.each(['error', 'daily cap'] as const)('drops to links-only when fallback is u
   if (reason === 'daily cap') await env.DB.prepare("INSERT INTO spend (period, service, spent, cap) VALUES ('2026-10-25', 'workers_ai', 8000, 10000)").run();
   const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
   await summarizeStage(ctx, { fallback: { mode: 'fallback', async summarize() {
-    if (reason === 'error') throw new Error('Model unavailable');
+    if (reason === 'error') throw new ModelError('Model unavailable');
     return { raw, costUsd: 0, neurons: 100 };
   } } });
   expect(await env.DB.prepare('SELECT summary, summary_mode FROM stories').first()).toEqual({ summary: null, summary_mode: 'links_only' });

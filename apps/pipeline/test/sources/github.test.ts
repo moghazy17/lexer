@@ -46,3 +46,18 @@ describe('GithubSource', () => {
     expect(requests[0]?.headers.get('user-agent')).toBe('LexerBot/1.0 (+https://lexer.news/about)');
   });
 });
+
+it('keeps search results and other tracked repos when one tracked read fails', async () => {
+  const result = await new GithubSource('token').fetch(context(fakeHttp({ [searchUrl]: JSON.stringify(search),
+    'https://api.github.com/repos/bad/repo': new Response('', { status: 503 }),
+    'https://api.github.com/repos/Other/Repo': JSON.stringify(repo),
+  }), { trackedRepos: ['bad/repo', 'Other/Repo'] }));
+  expect(result.starSnapshots).toHaveLength(2);
+  expect(result.malformed).toBe(1);
+});
+
+it('skips malformed search results and keeps valid repos', async () => {
+  const result = await new GithubSource('token').fetch(context(fakeHttp({ [searchUrl]: JSON.stringify({ items: [search.items[0], null, { full_name: 'bad/repo' }] }) })));
+  expect(result.items).toHaveLength(1);
+  expect(result.malformed).toBe(2);
+});

@@ -22,3 +22,9 @@ describe('HfModelsSource', () => {
     expect(requests[0]?.headers.get('authorization')).toBe('Bearer secret');
   });
 });
+
+it('keeps valid models and counts malformed records', async () => {
+  const result = await new HfModelsSource('token').fetch(context(fakeHttp({ [url]: JSON.stringify([models[0], null, { likes: 2 }]) })));
+  expect(result.items).toHaveLength(1);
+  expect(result.malformed).toBe(2);
+});

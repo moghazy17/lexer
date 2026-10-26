@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { buildSummaryInput } from '../../src/run/summaryInput.js';
+import { buildSummaryInput, isOptionalInputFailure } from '../../src/run/summaryInput.js';
+import { HttpError } from '../../src/sources/http.js';
 import { fakeHttp } from '../sources/helpers.js';
 
 const repoReadme = 'r'.repeat(1_501);
 const modelCard = `---\ntags:\n  - text-generation\n---\n${'m'.repeat(1_501)}`;
+
+it('classifies only expected HTTP and deadline failures as optional', () => {
+  expect(isOptionalInputFailure(new HttpError(503, 'https://example.test', []))).toBe(true);
+  expect(isOptionalInputFailure(new Error('request timed out after 20 seconds'))).toBe(true);
+  expect(isOptionalInputFailure(new Error('request failed: https://example.test', { cause: new TypeError('network failed') }))).toBe(true);
+  expect(isOptionalInputFailure(new TypeError('programming bug'))).toBe(false);
+  expect(isOptionalInputFailure(new RangeError('programming bug'))).toBe(false);
+});
 
 describe('buildSummaryInput', () => {
   it('uses only permitted Story material with its documented limits', async () => {

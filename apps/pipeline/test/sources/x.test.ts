@@ -42,3 +42,34 @@ describe('XSource', () => {
     expect(result).toMatchObject({ skippedCap: true, state: [{ handle: 'alice', xUserId: '42', sinceId: '12' }] });
   });
 });
+
+it('keeps successful accounts and their cost when another account read fails', async () => {
+  const source = new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }, { handle: 'bob', xUserId: '43' }]);
+  const result = await source.fetch(context(fakeHttp({ [readUrl]: JSON.stringify(tweets) })));
+  expect(result.items.map(item => item.sourceKey)).toEqual(['12']);
+  expect(result.costUsd).toBeCloseTo(0.005);
+  expect(result).toMatchObject({ malformed: 1, state: [{ handle: 'alice', xUserId: '42', sinceId: '12' }] });
+});
+
+it('skips malformed posts in a response containing valid posts', async () => {
+  const mixed = { data: [tweets.data[0], { id: '13', text: 'bad' }] };
+  const result = await new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }]).fetch(context(fakeHttp({ [readUrl]: JSON.stringify(mixed) })));
+  expect(result.items.map(item => item.sourceKey)).toEqual(['12']);
+  expect(result.malformed).toBe(1);
+  expect(result.costUsd).toBeCloseTo(0.01);
+});
+
+it('counts malformed post identities and metrics without losing valid posts', async () => {
+  const mixed = { data: [tweets.data[0], { text: 'bad', created_at: '2026-10-25T00:00:00Z', public_metrics: {} }, null] };
+  const result = await new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }]).fetch(context(fakeHttp({ [readUrl]: JSON.stringify(mixed) })));
+  expect(result.items.map(item => item.sourceKey)).toEqual(['12']);
+  expect(result.malformed).toBe(2);
+  expect(result.costUsd).toBeCloseTo(0.015);
+});
+
+it('continues after an account returns a malformed response envelope', async () => {
+  const otherUrl = 'https://api.x.com/2/users/43/tweets?exclude=replies%2Cretweets&max_results=5&tweet.fields=created_at%2Cpublic_metrics%2Centities';
+  const result = await new XSource('token', [{ handle: 'bob', xUserId: '43' }, { handle: 'alice', xUserId: '42', sinceId: '11' }]).fetch(context(fakeHttp({ [otherUrl]: '{"data":{}}', [readUrl]: JSON.stringify(tweets) })));
+  expect(result.items.map(item => item.sourceKey)).toEqual(['12']);
+  expect(result).toMatchObject({ malformed: 1, costUsd: 0.005 });
+});

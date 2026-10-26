@@ -409,7 +409,7 @@ description: "Task list for Feature 1: Pipeline core"
   6. Set the calibrated settings.
   7. Confirm the X Developer Agreement deletion terms against FR-007b (research R13).
   8. Before each release, spot-check 20 Published Stories for copied article text (SC-008).
-- [ ] T083 [risky] Final review: `/code-review` against `main`, `test-guard` across `P/test/**`, `clean-code-guard` across `P/src/**`, `tsc -b`, all Vitest projects green, and a check that `P/src/domain/**` has no forbidden imports.
+- [X] T083 [risky] Final review: `/code-review` against `main`, `test-guard` across `P/test/**`, `clean-code-guard` across `P/src/**`, `tsc -b`, all Vitest projects green, and a check that `P/src/domain/**` has no forbidden imports.
 
 ---
 

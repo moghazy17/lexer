@@ -109,7 +109,7 @@ it('orders summary needs by Hot score then Story id, keeping publisher identitie
     story('c', { itemFacts: [arrival('c')] }),
   ] }), { ...cfg, summary: { maxPerRun: 1 } }, now);
   expect(result.summaryNeeds).toEqual([
-    { storyId: 'a', need: 'rewrite' }, { storyId: 'b', need: 'upgrade' },
+    { storyId: 'a', need: 'rewrite' }, { storyId: 'b', need: 'first' },
     { storyId: 'c', need: 'first' }, { storyId: 'z', need: 'first' },
   ]);
 });

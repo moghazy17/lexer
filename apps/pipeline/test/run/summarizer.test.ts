@@ -6,6 +6,7 @@ import {
   GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS,
   GemmaSummarizer,
   HaikuSummarizer,
+  ModelError,
 } from '../../src/ports/summarizer.js';
 
 const input = { items: [{ title: 'Acme shares code review model', excerpt: 'A new model for code review.' }] };
@@ -90,5 +91,26 @@ describe('summarizers', () => {
     expect(request).toMatchObject({ response_format: { type: 'json_schema' }, messages: [{ role: 'system' }, { role: 'user' }] });
     const sent = request?.response_format as { json_schema: { properties: { key_names: Record<string, unknown> } } };
     expect(sent.json_schema.properties.key_names).not.toHaveProperty('uniqueItems');
+  });
+});
+
+it('retains usage when model text is invalid JSON', async () => {
+  const haiku = new HaikuSummarizer({ account: 'a', gatewayId: 'g', apiKey: 'key', fetch: async () => Response.json({ content: [{ type: 'text', text: 'invalid' }], usage: { output_tokens: 100 } }) });
+  const gemma = new GemmaSummarizer({ async run() { return { response: 'invalid', neurons: 42 }; } });
+  expect(await haiku.summarize(input)).toEqual({ raw: 'invalid', costUsd: expect.closeTo(0.00005, 10) });
+  expect(await gemma.summarize(input)).toMatchObject({ raw: 'invalid', neurons: 42 });
+});
+
+describe('model call failures', () => {
+  it('reports a failing Workers AI binding as a ModelError so the stage treats the fallback as unavailable', async () => {
+    const summarizer = new GemmaSummarizer({ async run() { throw new Error('Network connection lost'); } });
+
+    await expect(summarizer.summarize(input)).rejects.toBeInstanceOf(ModelError);
+  });
+
+  it('reports a failing Haiku request as a ModelError', async () => {
+    const summarizer = new HaikuSummarizer({ account: 'a', gatewayId: 'g', apiKey: 'k', fetch: async () => { throw new Error('request failed'); } });
+
+    await expect(summarizer.summarize(input)).rejects.toBeInstanceOf(ModelError);
   });
 });

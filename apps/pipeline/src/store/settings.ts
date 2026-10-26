@@ -1,4 +1,4 @@
-import { configFromSettings } from '../run/config.js';
+import { configFromSettings } from '../domain/config.js';
 import type { Config } from '../domain/types.js';
 
 export async function loadConfig(db: D1Database): Promise<Config> {

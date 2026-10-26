@@ -15,10 +15,11 @@ export interface PublicationInput {
 
 function summaryNeed(story: PublicationInput): 'first' | 'rewrite' | 'upgrade' | undefined {
   if (!story.published || story.summaryMode === 'none') return 'first';
+  if (story.summaryMode === 'links_only') return story.active ? 'first' : undefined;
   const previous = new Set(story.sourcesAtSummary);
   const newSources = [...new Set(story.sourcesNow)].filter(source => !previous.has(source));
   if (newSources.length >= 2) return 'rewrite';
-  if (story.active && (story.summaryMode === 'fallback' || story.summaryMode === 'links_only')) return 'upgrade';
+  if (story.active && story.summaryMode === 'fallback') return 'upgrade';
   return undefined;
 }
 

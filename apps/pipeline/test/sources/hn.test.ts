@@ -39,3 +39,22 @@ describe('HnSource', () => {
     expect(JSON.stringify(result)).not.toContain('private');
   });
 });
+
+it('keeps valid stories when an item fetch fails or is malformed', async () => {
+  const result = await new HnSource().fetch(context(fakeHttp({
+    [`${base}/topstories.json`]: JSON.stringify([1, 100, 101]),
+    [`${base}/item/1.json`]: JSON.stringify(records['1']),
+    [`${base}/item/101.json`]: 'null',
+  })));
+  expect(result.items.map(item => item.sourceKey)).toEqual(['1']);
+  expect(result.malformed).toBe(2);
+});
+
+it('counts malformed story fields instead of treating them as valid data', async () => {
+  const result = await new HnSource().fetch(context(fakeHttp({
+    [`${base}/topstories.json`]: '[1,2]',
+    [`${base}/item/1.json`]: '{"id":1}',
+    [`${base}/item/2.json`]: '{"id":2,"type":"story","title":" "}',
+  })));
+  expect(result).toMatchObject({ items: [], malformed: 2, validRecords: 0 });
+});

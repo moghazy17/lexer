@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { configFromSettings } from '../../src/run/config.js';
+import { configFromSettings } from '../../src/domain/config.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { URL } from 'node:url';
 
 const rows: { key: string; value: string }[] = [
   ['publish.bar', '1'], ['hot.tau_hours', '24'], ['hot.rss_contribution', '0.9'], ['hot.cap', '1.5'],
@@ -20,4 +22,11 @@ describe('configFromSettings', () => {
   it('rejects incomplete settings', () => {
     expect(() => configFromSettings(rows.slice(1))).toThrow('publish.bar');
   });
+});
+
+it('keeps store modules independent of the run layer', () => {
+  const store = new URL('../../src/store/', import.meta.url);
+  for (const name of readdirSync(store).filter(name => name.endsWith('.ts'))) {
+    expect(readFileSync(new URL(name, store), 'utf8'), name).not.toMatch(/from\s+['"]\.\.\/(?:run|sources)\//);
+  }
 });

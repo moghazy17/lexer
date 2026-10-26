@@ -24,7 +24,9 @@ export class HfModelsSource implements Source {
     const response = await ctx.http.fetch(url, {
       headers: { Authorization: `Bearer ${this.#token}` },
     });
-    const models = await response.json() as Model[];
+    const records = await response.json() as (Model | null)[];
+    const models = records.filter((model): model is Model => !!model && typeof model.id === 'string' && !!model.id.trim()
+      && typeof model.likes === 'number' && Number.isFinite(model.likes) && typeof model.createdAt === 'string');
     return {
       items: models.flatMap((model) => {
         const item = toRawItem({
@@ -44,6 +46,8 @@ export class HfModelsSource implements Source {
         raw: { likes: model.likes },
       })),
       removals: [],
+      malformed: records.length - models.length,
+      validRecords: models.length,
     };
   }
 }

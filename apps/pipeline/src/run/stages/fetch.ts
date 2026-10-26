@@ -1,13 +1,14 @@
 import { redactSecrets } from '../../domain/redact.js';
 import { decide, periodFor } from '../../domain/budget.js';
-import { addActualCost, queueCapAlert, readLedger, recordSpendStats } from '../../store/spend.js';
+import { addActualCost, readLedger } from '../../store/spend.js';
+import { queueCapAlert, recordSpendStats } from '../budgetAlerts.js';
 import { canonicalize } from '../../domain/canonicalUrl.js';
 import { GithubSource } from '../../sources/github.js';
 import { HfModelsSource } from '../../sources/hfModels.js';
 import { HfPapersSource } from '../../sources/hfPapers.js';
 import { HnSource } from '../../sources/hn.js';
 import { RssSource } from '../../sources/rss.js';
-import { XSource } from '../../sources/x.js';
+import { XPartialFetchError, XSource } from '../../sources/x.js';
 import type { FetchResult, Source } from '../../sources/source.js';
 import { knownKeys, listRecheck, persistFetchResult } from '../../store/items.js';
 import { Db } from '../../store/db.js';
@@ -54,7 +55,7 @@ async function saveState(ctx: RunContext, row: SourceRow, result: FetchResult): 
   }
 }
 
-type Outcome = { sourceId: string; status: 'ok' | 'failed' | 'skipped_cap'; fetched: number; newItems: number; error: string | null; costUsd: number };
+type Outcome = { sourceId: string; status: 'ok' | 'failed' | 'skipped_cap'; fetched: number; newItems: number; error: string | null; costUsd: number; malformed: number };
 interface FetchInput { row: SourceRow; watchlist: readonly WatchlistState[]; recheck: readonly string[]; repos: readonly string[]; options: FetchOptions }
 
 async function fetchSource(ctx: RunContext, input: FetchInput): Promise<{ outcome: Outcome; repos: string[] }> {
@@ -69,7 +70,11 @@ async function fetchSource(ctx: RunContext, input: FetchInput): Promise<{ outcom
   } catch (error) {
     // A Source failure is isolated; persistence failures must fail the run so it can resume.
     const message = redactSecrets(error instanceof Error ? error.message : String(error), Object.values(ctx.env).filter((value): value is string => typeof value === 'string'));
-    return { outcome: { sourceId: row.id, status: 'failed', fetched: 0, newItems: 0, error: message, costUsd: 0 }, repos: [] };
+    if (error instanceof XPartialFetchError) {
+      const partial = await persistSource(ctx, row, error.result);
+      return { ...partial, outcome: { ...partial.outcome, status: 'failed', error: message } };
+    }
+    return { outcome: { sourceId: row.id, status: 'failed', fetched: 0, newItems: 0, error: message, costUsd: 0, malformed: 0 }, repos: [] };
   }
   return persistSource(ctx, row, result);
 }
@@ -81,7 +86,11 @@ async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResul
   const { newItems } = await persistFetchResult(ctx.db, { sourceId: row.id, runId: ctx.runId, now: ctx.now, result });
   // Save cursors after Items are durable, so a retry cannot skip an unpersisted Item.
   await saveState(ctx, row, result);
-  return { outcome: { sourceId: row.id, status: result.skippedCap ? 'skipped_cap' : 'ok', fetched: result.items.length, newItems, error: null, costUsd: result.costUsd ?? 0 },
+  const malformed = result.malformed;
+  const valid = result.validRecords ?? result.items.length;
+  const failed = malformed > 0 && valid === 0;
+  const error = failed || malformed > valid ? `${malformed} malformed records` : null;
+  return { outcome: { sourceId: row.id, status: failed ? 'failed' : result.skippedCap ? 'skipped_cap' : 'ok', fetched: result.items.length, newItems, error, costUsd: result.costUsd ?? 0, malformed },
     repos: [...(result.githubRepos ?? []), ...result.items.flatMap(item => {
       const repo = item.repo ?? (item.url ? canonicalize(item.url).repo : undefined);
       return repo ? [repo] : [];

@@ -36,7 +36,7 @@ it.each([
   expect(decision).toEqual(summaryNeed ? { publishNow: false, summaryNeed } : { publishNow: false });
 });
 
-it.each(['fallback', 'links_only'] as const)('upgrades %s only while active, even below the bar', summaryMode => {
+it.each(['fallback'] as const)('upgrades %s only while active, even below the bar', summaryMode => {
   const published = { ...story, published: true, hot: 0, summaryMode };
   expect(decidePublication(published, cfg)).toEqual({ publishNow: false, summaryNeed: 'upgrade' });
   expect(decidePublication({ ...published, active: false }, cfg)).toEqual({ publishNow: false });
@@ -48,4 +48,8 @@ it.each(['fallback', 'links_only'] as const)('upgrades %s only while active, eve
 it('does not summarize an unpublished Story until it qualifies', () => {
   expect(decidePublication({ ...story, hot: 0, summaryMode: 'links_only', sourcesNow: ['hn', 'x', 'github'] }, cfg))
     .toEqual({ publishNow: false });
+});
+
+it('keeps an active links-only Story awaiting its first summary', () => {
+  expect(decidePublication({ ...story, published: true, summaryMode: 'links_only' }, cfg)).toEqual({ publishNow: false, summaryNeed: 'first' });
 });

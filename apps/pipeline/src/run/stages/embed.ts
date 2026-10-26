@@ -1,7 +1,8 @@
 import { decide, periodFor } from '../../domain/budget.js';
 import { BgeM3Embedder, BGE_M3_ESTIMATED_NEURONS_PER_ITEM, type EmbedItem, type EmbedResult } from '../../ports/embedder.js';
 import { encodeVector, loadReferences, MODEL_VERSION, RECIPE_VERSION, persistEmbeddings, refreshRelevance } from '../../store/embeddings.js';
-import { addActualCost, readLedger, recordSpendStats } from '../../store/spend.js';
+import { addActualCost, readLedger } from '../../store/spend.js';
+import { recordSpendStats } from '../budgetAlerts.js';
 import type { RunContext } from '../runPipeline.js';
 
 export interface Embedder {

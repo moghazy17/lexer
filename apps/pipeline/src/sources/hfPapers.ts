@@ -16,12 +16,15 @@ export class HfPapersSource implements Source {
       const response = await ctx.http.fetch(`https://huggingface.co/api/daily_papers?date=${date}&limit=100`, { headers: { Authorization: `Bearer ${this.#token}` } });
       return response.json() as Promise<DailyPaper[]>;
     }));
-    const papers = [...new Map(lists.flat().map(({ paper }) => [paper.id, paper])).values()];
+    const records = lists.flat();
+    const valid = records.filter((record): record is DailyPaper => !!record && !!record.paper && typeof record.paper.id === 'string' && !!record.paper.id.trim()
+      && typeof record.paper.title === 'string' && !!record.paper.title.trim() && typeof record.paper.upvotes === 'number' && Number.isFinite(record.paper.upvotes));
+    const papers = [...new Map(valid.map(({ paper }) => [paper.id, paper])).values()];
     const items: RawItem[] = [];
     for (const paper of papers) {
       const item = toRawItem({ sourceId: this.id, sourceKey: paper.id, title: paper.title, excerpt: paper.ai_summary, url: `https://huggingface.co/papers/${paper.id}`, publishedAt: parseDate(paper.publishedAt) });
       if (item) items.push(item);
     }
-    return { items, observations: papers.map((paper) => ({ sourceKey: paper.id, activity: paper.upvotes, raw: { upvotes: paper.upvotes } })), removals: [], githubRepos: papers.flatMap((paper) => paper.githubRepo ? [paper.githubRepo] : []) };
+    return { items, observations: papers.map((paper) => ({ sourceKey: paper.id, activity: paper.upvotes, raw: { upvotes: paper.upvotes } })), removals: [], githubRepos: papers.flatMap((paper) => paper.githubRepo ? [paper.githubRepo] : []), malformed: records.length - valid.length, validRecords: valid.length };
   }
 }

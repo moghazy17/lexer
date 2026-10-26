@@ -1,18 +1,7 @@
 import type { Ms, SourceId } from '../domain/types.js';
 import type { Http } from './http.js';
-
-export interface RawItem {
-  readonly sourceId: SourceId;
-  readonly sourceKey: string;
-  readonly title: string;
-  readonly excerpt?: string;
-  readonly url?: string;
-  readonly author?: string;
-  readonly publishedAt?: Ms;
-  readonly repo?: string;
-  readonly hfModel?: string;
-  readonly publisher?: string;
-}
+import type { FetchResult, RawItem } from '../ports/source.js';
+export type { FetchResult, RawItem } from '../ports/source.js';
 
 export interface FetchContext {
   readonly now: Ms;
@@ -20,17 +9,6 @@ export interface FetchContext {
   readonly recheck: readonly string[];
   readonly trackedRepos: readonly string[];
   readonly http: Http;
-}
-
-export interface FetchResult {
-  readonly items: readonly RawItem[];
-  readonly observations: readonly { sourceKey: string; activity: number; raw: unknown }[];
-  readonly removals: readonly string[];
-  readonly starSnapshots?: readonly { repo: string; stars: number }[];
-  readonly githubRepos?: readonly string[];
-  readonly costUsd?: number;
-  readonly skippedCap?: boolean;
-  readonly state?: unknown;
 }
 
 export interface Source {

@@ -1,6 +1,6 @@
 import { ulid } from 'ulid';
 import { canonicalize } from '../domain/canonicalUrl.js';
-import type { FetchResult, RawItem } from '../sources/source.js';
+import type { FetchResult, RawItem } from '../ports/source.js';
 import { Db } from './db.js';
 
 interface StoredItem { id: string; source_key: string; activity: number | null }
@@ -74,10 +74,7 @@ async function upsertItems(batch: Db, stored: Map<string, StoredItem>, input: Pe
     return itemRow(item, input, id);
   });
   await batch.insertMany('items', ['id', 'source_id', 'source_key', 'url', 'canonical_url', 'repo', 'hf_model', 'title', 'excerpt', 'author', 'published_at', 'first_seen_at', 'backfill'], itemRows,
-    `(source_id, source_key) DO UPDATE SET url = excluded.url, canonical_url = excluded.canonical_url,
-    repo = COALESCE(excluded.repo, items.repo), hf_model = COALESCE(excluded.hf_model, items.hf_model),
-    title = excluded.title, excerpt = excluded.excerpt, author = excluded.author, published_at = excluded.published_at
-    WHERE items.removed_at IS NULL`);
+    '(source_id, source_key) DO NOTHING');
 }
 
 function removalStatements(db: D1Database, input: PersistInput): D1PreparedStatement[] {

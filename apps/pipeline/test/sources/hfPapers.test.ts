@@ -28,3 +28,9 @@ describe('HfPapersSource', () => {
     expect(result.items).toHaveLength(1);
   });
 });
+
+it('keeps valid papers and counts malformed records', async () => {
+  const result = await new HfPapersSource('token').fetch(context(fakeHttp({ [today]: JSON.stringify([papers[0], null, { paper: {} }]), [yesterday]: '[]' })));
+  expect(result.items).toHaveLength(1);
+  expect(result.malformed).toBe(2);
+});

@@ -2,24 +2,33 @@ import { chooseSummarizer, decide, periodFor, type Ledger, type BudgetService } 
 import { linksOnly, validateSummary, type SummaryInput, type Summary } from '../../domain/summary.js';
 import { buildPrompt } from '../../domain/summaryPrompt.js';
 import { redactSecrets } from '../../domain/redact.js';
-import { GemmaSummarizer, HaikuSummarizer, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_INPUT_TOKENS,
+import { GemmaSummarizer, HaikuSummarizer, ModelError, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_INPUT_TOKENS,
   GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS, type Summarizer, type SummarizeResult } from '../../ports/summarizer.js';
-import { addActualCost, queueCapAlert, readLedger, recordSpendStats } from '../../store/spend.js';
+import { addActualCost, readLedger } from '../../store/spend.js';
+import { queueCapAlert, recordSpendStats } from '../budgetAlerts.js';
 import { buildSummaryInput, type SummaryInputItem } from '../summaryInput.js';
+import { isOptionalInputFailure } from '../summaryInput.js';
 import type { RunContext } from '../runPipeline.js';
 
 export interface SummarizeOptions { haiku?: Summarizer; fallback?: Summarizer; clock?: () => number }
 type Mode = 'haiku' | 'fallback' | 'links_only';
 interface SummaryNeed { storyId: string; need: 'first' | 'rewrite' | 'upgrade' }
-interface StoryNeed extends SummaryNeed { state: string }
+interface StoryNeed extends SummaryNeed { state: string; summary: string | null; headline: string | null; summaryFailures: number; alreadySummarized: number; summaryMode: Mode }
 interface PreparedStory extends StoryNeed { input: SummaryInput; sources: string[] }
 type Counts = Record<'written' | 'rejected' | 'deferred', Record<Mode, number>>;
 export const SUMMARY_TIMEOUT_MS = 20_000;
+export const SUMMARY_FAILURES_BEFORE_FALLBACK = 2;
 /** Gemma on Workers AI took ~60 s for one summary in local measurement, so it gets a longer deadline than Haiku. */
 export const FALLBACK_SUMMARY_TIMEOUT_MS = 75_000;
 /** Wall-clock share of the 15-minute run the summarize stage may use; the rest of the needs wait for the next run. */
 export const SUMMARY_STAGE_BUDGET_MS = 6 * 60_000;
 const maxOutputTokens = 1024;
+
+export function isSummarizerUnavailable(error: unknown): boolean {
+  return error instanceof ModelError || isOptionalInputFailure(error) || (error instanceof Error
+    && !(error instanceof TypeError) && !(error instanceof RangeError)
+    && (error.name === 'AiError' || error.name.startsWith('AiError_') || error.message === 'Summary deadline exceeded'));
+}
 
 function promptTokens(input: SummaryInput): number {
   const prompt = buildPrompt(input);
@@ -51,6 +60,7 @@ async function callSummarizer(ctx: RunContext, summarizer: Summarizer, input: Su
     })]);
   } catch (error) {
     if (error instanceof SyntaxError) return 'invalid_json';
+    if (!isSummarizerUnavailable(error)) throw error;
     // Model failures degrade this Story; storage failures outside this boundary still fail the run.
     const reason = redactSecrets(error instanceof Error ? `${error.name}: ${error.message}` : String(error), Object.values(ctx.env).filter((value): value is string => typeof value === 'string'));
     console.error('Summarizer unavailable', { runId: ctx.runId, mode: summarizer.mode, error: reason });
@@ -116,24 +126,33 @@ async function attemptSummary(ctx: RunContext, story: PreparedStory, mode: 'haik
 async function summarizeStory(ctx: RunContext, story: PreparedStory, run: SummaryRun, mode: Mode): Promise<void> {
   if (mode === 'haiku') {
     const outcome = await attemptSummary(ctx, story, mode, run);
-    if (outcome !== 'unavailable' || story.need === 'upgrade') return;
+    if (outcome === 'rejected') {
+      if (!story.headline) { await writeSummary(ctx, story, 'links_only', linksOnly(story.input)); run.counts.written.links_only++; }
+      return;
+    }
+    if (outcome === 'written' || story.need === 'upgrade') return;
     const fallbackHealthy = decide(run.ledger, { service: 'workers_ai', estimate: estimateFallbackNeurons(story.input), purpose: 'summary' }, ctx.cfg, ctx.now).allow;
     mode = fallbackHealthy ? 'fallback' : 'links_only';
   }
   if (mode === 'fallback' && await attemptSummary(ctx, story, mode, run) === 'written') return;
+  if (story.summary !== null) return;
   await writeSummary(ctx, story, 'links_only', linksOnly(story.input)); run.counts.written.links_only++;
 }
 
 async function summarizeNeeds(ctx: RunContext, stories: readonly StoryNeed[], run: SummaryRun): Promise<void> {
   let requested = 0;
   for (const story of stories) {
+    if (story.alreadySummarized) { run.counts.written[story.summaryMode]++; continue; }
     if (requested >= ctx.cfg.summary.maxPerRun || run.clock() >= run.deadline) {
       const mode = story.need === 'upgrade' ? 'haiku' : chooseSummarizer(run.ledger,
         run.options.haiku ? estimateHaikuCost({ items: [] }) : Infinity, true, ctx.cfg, ctx.now);
       run.counts.deferred[mode]++; continue;
     }
     const prepared = await prepareStory(ctx, story);
-    const mode = await summaryMode(ctx, run, prepared.input);
+    let mode = await summaryMode(ctx, run, prepared.input);
+    if (story.summaryFailures >= SUMMARY_FAILURES_BEFORE_FALLBACK && mode === 'haiku') {
+      mode = decide(run.ledger, { service: 'workers_ai', estimate: estimateFallbackNeurons(prepared.input), purpose: 'summary' }, ctx.cfg, ctx.now).allow ? 'fallback' : 'links_only';
+    }
     if (story.need === 'upgrade' && mode !== 'haiku') { run.counts.deferred.haiku++; continue; }
     await summarizeStory(ctx, prepared, run, mode);
     requested++;
@@ -141,10 +160,11 @@ async function summarizeNeeds(ctx: RunContext, stories: readonly StoryNeed[], ru
 }
 
 export async function summarizeStage(ctx: RunContext, options: SummarizeOptions = {}): Promise<void> {
-  const stories = await ctx.db.prepare(`SELECT s.id AS storyId, json_extract(n.value, '$.need') AS need, s.state
+  const stories = await ctx.db.prepare(`SELECT s.id AS storyId, json_extract(n.value, '$.need') AS need, s.state, s.summary, s.headline, s.summary_failures AS summaryFailures,
+    s.summary_mode AS summaryMode, COALESCE(s.summarized_at >= (SELECT started_at FROM runs WHERE id = ?), 0) AS alreadySummarized
     FROM stories s JOIN json_each(?) n ON s.id = json_extract(n.value, '$.storyId')
     WHERE s.hidden = 0 AND (json_extract(n.value, '$.need') != 'upgrade' OR s.state = 'active')
-    ORDER BY s.hot_score DESC, s.id`).bind(JSON.stringify(ctx.stats.summaryNeeds ?? [])).all<StoryNeed>();
+    ORDER BY s.hot_score DESC, s.id`).bind(ctx.runId, JSON.stringify(ctx.stats.summaryNeeds ?? [])).all<StoryNeed>();
   const counts: Counts = { written: { haiku: 0, fallback: 0, links_only: 0 }, rejected: { haiku: 0, fallback: 0, links_only: 0 }, deferred: { haiku: 0, fallback: 0, links_only: 0 } };
   const ports = { haiku: options.haiku ?? productionHaiku(ctx), fallback: options.fallback ?? new GemmaSummarizer(ctx.env.AI) };
   const clock = options.clock ?? Date.now;
