@@ -12,7 +12,7 @@ import repo from '../fixtures/github/repo.json';
 import user from '../fixtures/x/user.json';
 import tweets from '../fixtures/x/tweets.json';
 import rss from '../fixtures/rss/rss.xml?raw';
-import { context, day, embedder, item, now, reset, story } from '../fixtures/vectors/setup.js';
+import { context, day, embedder, item, now, reset, story, offlineSummarizers } from '../fixtures/vectors/setup.js';
 
 beforeEach(reset);
 it.each([
@@ -101,7 +101,7 @@ it('processes a 300 Item multi-Source fixture through the production defaults in
     const member: unknown = Reflect.get(target, key);
     return typeof member === 'function' ? member.bind(target) : member;
   } });
-  await runPipeline({ scheduledTime: now }, { ...env, DB: db }, { clock: () => now, embedder, fetchImpl: async input => {
+  await runPipeline({ scheduledTime: now }, { ...env, DB: db }, { clock: () => now, embedder, summarizers: offlineSummarizers, fetchImpl: async input => {
     const url = new URL(String(input));
     if (url.pathname.endsWith('topstories.json')) return Response.json([1]);
     if (url.hostname === 'hacker-news.firebaseio.com') return Response.json(hn['1']);

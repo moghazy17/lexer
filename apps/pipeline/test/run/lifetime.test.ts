@@ -4,7 +4,7 @@ import settings from '../../seed/settings.json';
 import { runPipeline } from '../../src/run/runPipeline.js';
 import { matchStage } from '../../src/run/stages/match.js';
 import { maintainStage } from '../../src/run/stages/maintain.js';
-import { context, day, embedder, item, now, reset, story } from '../fixtures/vectors/setup.js';
+import { context, day, embedder, item, now, reset, story, offlineSummarizers } from '../fixtures/vectors/setup.js';
 
 beforeEach(reset);
 it('closes inactive Stories, preserves a failed Source Story and records activity Bumps without refreshing old evidence', async () => {
@@ -47,10 +47,12 @@ async function pipelineFixture(): Promise<void> {
 }
 async function state(): Promise<unknown[]> {
   const tables = ['items', 'item_embeddings', 'stories', 'story_keys', 'bumps', 'baselines', 'spend'];
-  return Promise.all(tables.map(async table => (await env.DB.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()).results));
+  const rows = await Promise.all(tables.map(async table => (await env.DB.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()).results));
+  // summarized_at is the wall-clock time of the summary attempt; a resumed summarize really runs later.
+  return rows.map(table => table.map(({ summarized_at: _attemptedAt, ...row }) => row));
 }
 it('resumes a throwing stage after matched with exactly the uninterrupted grouping, Bumps, scores and publication', async () => {
-  const options = { clock: () => now, embedder, stages: { fetched: async () => {}, alerted: async () => {} } };
+  const options = { clock: () => now, embedder, summarizers: offlineSummarizers, stages: { fetched: async () => {}, alerted: async () => {} } };
   await pipelineFixture(); await runPipeline({ scheduledTime: now }, env, options);
   const uninterrupted = await state();
   await pipelineFixture();

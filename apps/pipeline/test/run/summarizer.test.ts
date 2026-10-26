@@ -114,3 +114,11 @@ describe('model call failures', () => {
     await expect(summarizer.summarize(input)).rejects.toBeInstanceOf(ModelError);
   });
 });
+
+describe('Haiku response bodies', () => {
+  it('reports a body that is not JSON as a ModelError, so the Story falls back instead of failing the run', async () => {
+    const summarizer = new HaikuSummarizer({ account: 'a', gatewayId: 'g', apiKey: 'k', fetch: async () => new Response('<html>gateway error</html>') });
+
+    await expect(summarizer.summarize(input)).rejects.toBeInstanceOf(ModelError);
+  });
+});

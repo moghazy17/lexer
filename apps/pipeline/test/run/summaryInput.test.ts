@@ -73,3 +73,14 @@ describe('buildSummaryInput', () => {
     expect(requests[1]?.headers.get('Authorization')).toBe('Bearer hf-secret');
   });
 });
+
+describe('malformed Source responses', () => {
+  it('omits HN comments, without failing the run, when the HN item body is not JSON', async () => {
+    const http = fakeHttp({ 'https://hacker-news.firebaseio.com/v0/item/10.json': '<html>busy</html>' });
+
+    const built = await buildSummaryInput({ items: [{ title: 'Story', sourceId: 'hn', sourceKey: '10' }] }, http);
+
+    expect(built.failures).toEqual(['hnComments']);
+    expect(built.input).not.toHaveProperty('topComments');
+  });
+});

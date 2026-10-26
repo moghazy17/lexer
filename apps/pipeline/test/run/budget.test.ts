@@ -46,7 +46,7 @@ it('uses links-only when fallback validation fails and still tries fallback for 
   let attempts = 0;
   await summarizeStage(ctx, { fallback: { mode: 'fallback', async summarize() { return { raw: attempts++ === 0 ? {} : raw, neurons: 100, costUsd: 0 }; } } });
   expect(await env.DB.prepare("SELECT headline, summary, summary_mode, summarized_at, summary_failures FROM stories WHERE id = 'a'").first())
-    .toEqual({ headline: 'Release', summary: null, summary_mode: 'links_only', summarized_at: null, summary_failures: 2 });
+    .toEqual({ headline: 'Release', summary: null, summary_mode: 'links_only', summarized_at: now, summary_failures: 2 });
   expect(await env.DB.prepare("SELECT summary_mode FROM stories WHERE id = 'b'").first()).toEqual({ summary_mode: 'fallback' });
   expect(ctx.stats).toMatchObject({ summaries: { rejected: { fallback: 1 }, written: { fallback: 1, links_only: 1 } }, spend: { haiku: 3, workers_ai: 200 } });
 });

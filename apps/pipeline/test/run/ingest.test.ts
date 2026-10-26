@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
 import { runPipeline } from '../../src/run/runPipeline.js';
+import type { EmbedItem } from '../../src/ports/embedder.js';
+import { offlineSummarizers } from '../fixtures/vectors/setup.js';
 import type { FetchImplementation } from '../../src/sources/http.js';
 import settings from '../../seed/settings.json';
 import hn from '../fixtures/hn/items.json';
@@ -66,10 +68,22 @@ function countingDb(db: D1Database): { db: D1Database; queries: () => number } {
   } }) };
 }
 
+// Ingest is under test here; models are unreachable, as with no binding: embedding fails and Items wait.
+const offline = {
+  summarizers: offlineSummarizers,
+  embedder: {
+    version: 'bge-m3@1',
+    recipe: 't+e500@1',
+    async embed(items: readonly EmbedItem[]) {
+      return { embeddings: [], failures: items.map(item => ({ itemId: item.id, error: 'offline in tests' })), neurons: 0, neuronsEstimated: false };
+    },
+  },
+};
+
 it('ingests every Source, tracks discovered repos, deduplicates slots and records only changed activity', async () => {
   const counted = countingDb(env.DB);
   const bindings = { ...env, DB: counted.db };
-  await runPipeline({ scheduledTime: now }, bindings, { clock: () => now, fetchImpl: replay });
+  await runPipeline({ scheduledTime: now }, bindings, { clock: () => now, fetchImpl: replay, ...offline });
   expect(counted.queries()).toBeLessThan(200);
   const sources = await env.DB.prepare('SELECT DISTINCT source_id FROM items ORDER BY source_id').all<{ source_id: string }>();
   expect(sources.results.map(row => row.source_id)).toEqual(['atom', 'github', 'hf_models', 'hf_papers', 'hn', 'rss', 'x']);
@@ -81,13 +95,13 @@ it('ingests every Source, tracks discovered repos, deduplicates slots and record
   const initial = await env.DB.prepare('SELECT COUNT(*) AS n FROM items').first();
   const observations = await env.DB.prepare('SELECT COUNT(*) AS n FROM observations').first<{ n: number }>();
   const calls = requested.length;
-  await runPipeline({ scheduledTime: now }, bindings, { clock: () => now, fetchImpl: replay });
+  await runPipeline({ scheduledTime: now }, bindings, { clock: () => now, fetchImpl: replay, ...offline });
   expect(requested).toHaveLength(calls);
-  await runPipeline({ scheduledTime: now + slotMs }, bindings, { clock: () => now + slotMs, fetchImpl: replay });
+  await runPipeline({ scheduledTime: now + slotMs }, bindings, { clock: () => now + slotMs, fetchImpl: replay, ...offline });
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM items').first()).toEqual(initial);
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM observations').first()).toEqual(observations);
   changed = true; failed = true;
-  await runPipeline({ scheduledTime: now + 2 * slotMs }, bindings, { clock: () => now + 2 * slotMs, fetchImpl: replay });
+  await runPipeline({ scheduledTime: now + 2 * slotMs }, bindings, { clock: () => now + 2 * slotMs, fetchImpl: replay, ...offline });
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM observations').first()).toEqual({ n: observations!.n + 1 });
   expect(await env.DB.prepare("SELECT status FROM run_sources WHERE source_id = 'hf_models' ORDER BY run_id DESC LIMIT 1").first()).toEqual({ status: 'failed' });
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM star_snapshots').first()).toEqual({ n: 9 });
@@ -105,7 +119,7 @@ it('keeps a 300 Item run below the D1 query ceiling', async () => {
     }
     return replay(input, init);
   };
-  await runPipeline({ scheduledTime: now }, { ...env, DB: counted.db }, { clock: () => now, fetchImpl: largeReplay });
+  await runPipeline({ scheduledTime: now }, { ...env, DB: counted.db }, { clock: () => now, fetchImpl: largeReplay, ...offline });
   expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM items').first<{ n: number }>())!.n).toBeGreaterThan(300);
   expect(counted.queries()).toBeLessThan(200);
 });

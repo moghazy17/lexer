@@ -95,7 +95,9 @@ interface HnItem {
 
 async function hnItem(id: string | number, http: Http): Promise<HnItem> {
   const response = await http.fetch(`${hnApi}/${id}.json`);
-  const payload: unknown = await response.json();
+  const payload: unknown = await response.json().catch((error: unknown) => {
+    throw new InvalidSourceResponseError(`HN item response was not JSON: ${error instanceof Error ? error.message : String(error)}`);
+  });
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new InvalidSourceResponseError('HN item response was invalid');
   const raw = payload as Record<string, unknown>;
   if (raw.kids !== undefined && (!Array.isArray(raw.kids) || !raw.kids.every(kid => typeof kid === 'number'))) {

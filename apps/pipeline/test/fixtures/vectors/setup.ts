@@ -3,6 +3,7 @@ import { seededConfig } from '../../domain/helpers/config.js';
 import { Http } from '../../../src/sources/http.js';
 import type { RunContext } from '../../../src/run/runPipeline.js';
 import type { EmbedItem } from '../../../src/ports/embedder.js';
+import { ModelError } from '../../../src/ports/summarizer.js';
 
 export const now = Date.parse('2026-10-25T12:00:00Z');
 export const day = 86400000;
@@ -46,3 +47,8 @@ export async function story(id: string, options: { at?: number; closed?: number;
     VALUES (?, ?, ?, ?, 1, 0, ?)`).bind(id, embedder.version, embedder.recipe, vector(options.axis).buffer, seededConfig.relevance.version).run();
   if (options.url) await env.DB.prepare("INSERT INTO story_keys (kind, key, story_id) VALUES ('url', ?, ?)").bind(options.url, id).run();
 }
+
+/** No model is reachable in tests: a summarize stage given these sees the fallback as down, never the real binding. */
+export const offlineSummarizers = {
+  fallback: { mode: 'fallback' as const, async summarize(): Promise<never> { throw new ModelError('offline in tests'); } },
+};

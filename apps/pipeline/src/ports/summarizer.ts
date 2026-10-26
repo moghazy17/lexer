@@ -127,7 +127,7 @@ export class HaikuSummarizer implements Summarizer {
       body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 1024, thinking: { type: 'disabled' }, system: [{ type: 'text', text: prompt.system, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: prompt.user }], output_config: { effort: 'low', format: { type: 'json_schema', schema: schemaForModel(schema) } } }),
     }));
     if (!response.ok) throw new ModelError(`Haiku request failed with HTTP ${response.status}`);
-    const payload: unknown = await response.json();
+    const payload: unknown = await modelCall('Haiku response', () => response.json());
     return { raw: parseModelText(responseText(payload)), costUsd: haikuCost(payload) };
   }
 }

@@ -124,7 +124,7 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
 | key_names | TEXT NULL | JSON array of strings |
 | summary_mode | TEXT | `none` \| `haiku` \| `fallback` \| `links_only` |
 | summary_sources | TEXT | JSON array of Source ids (publisher-deduped) present at last summary [FR-023] |
-| summarized_at | INTEGER NULL | |
+| summarized_at | INTEGER NULL | time of the last summary attempt (written, links-only or rejected); a resumed run skips Stories attempted since its start [FR-037] |
 | summary_failures | INTEGER | consecutive invalid outputs [FR-025] |
 
 **State transitions**

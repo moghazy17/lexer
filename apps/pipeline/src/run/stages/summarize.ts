@@ -13,7 +13,7 @@ import type { RunContext } from '../runPipeline.js';
 export interface SummarizeOptions { haiku?: Summarizer; fallback?: Summarizer; clock?: () => number }
 type Mode = 'haiku' | 'fallback' | 'links_only';
 interface SummaryNeed { storyId: string; need: 'first' | 'rewrite' | 'upgrade' }
-interface StoryNeed extends SummaryNeed { state: string; summary: string | null; headline: string | null; summaryFailures: number; alreadySummarized: number; summaryMode: Mode }
+interface StoryNeed extends SummaryNeed { state: string; summary: string | null; headline: string | null; summaryFailures: number; alreadySummarized: number; summaryMode: Mode | 'none' }
 interface PreparedStory extends StoryNeed { input: SummaryInput; sources: string[] }
 type Counts = Record<'written' | 'rejected' | 'deferred', Record<Mode, number>>;
 export const SUMMARY_TIMEOUT_MS = 20_000;
@@ -68,12 +68,13 @@ async function callSummarizer(ctx: RunContext, summarizer: Summarizer, input: Su
   } finally { clearTimeout(timer); }
 }
 
+// summarized_at is the time of the last summary attempt, so a resumed run can skip Stories it already handled.
 async function writeSummary(ctx: RunContext, story: PreparedStory, mode: Mode, summary: Summary): Promise<void> {
   await ctx.db.prepare(`UPDATE stories SET headline = ?, summary = ?, topic = ?, key_names = ?, summary_mode = ?,
     summary_sources = ?, summarized_at = ?, summary_failures = CASE WHEN ? = 'links_only' THEN summary_failures ELSE 0 END
     WHERE id = ? AND hidden = 0`)
     .bind(summary.headline, mode === 'links_only' ? null : summary.summary, summary.topic, JSON.stringify(summary.key_names), mode,
-      JSON.stringify(story.sources), mode === 'links_only' ? null : ctx.now, mode, story.storyId).run();
+      JSON.stringify(story.sources), ctx.now, mode, story.storyId).run();
 }
 
 async function prepareStory(ctx: RunContext, story: StoryNeed): Promise<PreparedStory> {
@@ -117,7 +118,7 @@ async function attemptSummary(ctx: RunContext, story: PreparedStory, mode: 'haik
     cost: mode === 'haiku' ? response.costUsd : response.neurons ?? estimateFallbackNeurons(story.input) });
   const validated = validateSummary(response === 'invalid_json' ? null : response.raw, story.input);
   if (!validated.ok) {
-    if (mode === 'haiku') await ctx.db.prepare('UPDATE stories SET summary_failures = summary_failures + 1 WHERE id = ?').bind(story.storyId).run();
+    if (mode === 'haiku') await ctx.db.prepare('UPDATE stories SET summary_failures = summary_failures + 1, summarized_at = ? WHERE id = ?').bind(ctx.now, story.storyId).run();
     run.counts.rejected[mode]++; return 'rejected';
   }
   await writeSummary(ctx, story, mode, validated.summary); run.counts.written[mode]++; return 'written';
@@ -142,7 +143,12 @@ async function summarizeStory(ctx: RunContext, story: PreparedStory, run: Summar
 async function summarizeNeeds(ctx: RunContext, stories: readonly StoryNeed[], run: SummaryRun): Promise<void> {
   let requested = 0;
   for (const story of stories) {
-    if (story.alreadySummarized) { run.counts.written[story.summaryMode]++; continue; }
+    // Handled before a crash in this run: counts toward the per-run limit, no second model call.
+    if (story.alreadySummarized) {
+      if (story.summaryMode === 'none') run.counts.rejected.haiku++; else run.counts.written[story.summaryMode]++;
+      requested++;
+      continue;
+    }
     if (requested >= ctx.cfg.summary.maxPerRun || run.clock() >= run.deadline) {
       const mode = story.need === 'upgrade' ? 'haiku' : chooseSummarizer(run.ledger,
         run.options.haiku ? estimateHaikuCost({ items: [] }) : Infinity, true, ctx.cfg, ctx.now);
