@@ -5,5 +5,5 @@
     "rootDir": "../..",
     "outDir": "../../node_modules/.tsbuild/calibrate"
   },
-  "include": ["src", "test", "../../apps/pipeline/src/domain"]
+  "include": ["src", "test", "../../apps/pipeline/src/domain", "../../apps/pipeline/seed/settings.json"]
 }

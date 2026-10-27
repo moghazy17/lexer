@@ -1,5 +1,6 @@
 import { identityKeys, type IdentityKey } from '../domain/matching.js';
 import { velocityEvidence } from '../domain/hotScore.js';
+import { normKeyFor } from '../domain/normKey.js';
 import { checkRelevance } from '../domain/relevance.js';
 import type { Arrival, EngineInput, EngineItem, EngineResult, EngineStory } from '../domain/storyEngine.js';
 import type { Baseline, Config, ItemFacts, VelocitySample } from '../domain/types.js';
@@ -24,10 +25,7 @@ type Observation = { at: number; activity: number };
 const eligibleStories = "SELECT id FROM stories WHERE state = 'active' OR closed_at >= ?";
 
 function normKey(row: ItemRow): string {
-  if (row.kind === 'x') return `x:${row.author ?? ''}`;
-  if (row.kind === 'hf_models') return 'hf-models';
-  if (row.kind === 'hf_papers') return 'hf-papers';
-  return row.source_id;
+  return normKeyFor({ kind: row.kind, sourceId: row.source_id, author: row.author });
 }
 
 function itemFacts(row: ItemRow, observations: readonly Observation[]): EngineItem {

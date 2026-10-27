@@ -4,6 +4,12 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { advance, type Arrival, type EngineInput, type EngineStory } from '../../../apps/pipeline/src/domain/storyEngine.js';
 import { identityKeys } from '../../../apps/pipeline/src/domain/matching.js';
+import { configFromSettings } from '../../../apps/pipeline/src/domain/config.js';
+import { velocityEvidence } from '../../../apps/pipeline/src/domain/hotScore.js';
+import { normKeyFor } from '../../../apps/pipeline/src/domain/normKey.js';
+
+const DAY_MS = 86_400_000;
+const BASELINE_WINDOW_DAYS = 15;
 import type { Baseline, Config, ItemFacts, ReferenceSet, SourceId, Vector, VelocitySample } from '../../../apps/pipeline/src/domain/types.js';
 
 type Label = { readonly itemId: string; readonly storyLabel: string; readonly onTopic: boolean; readonly boundaryPair?: string };
@@ -118,17 +124,15 @@ export function parseLabels(jsonl: string): Label[] {
 }
 
 function config(db: DatabaseSync): Config {
-  const settings = new Map(query(db, 'SELECT key, value FROM settings').map(row => [text(row, 'key')!, JSON.parse(text(row, 'value')!)]));
-  const setting = <T>(key: string, fallback: T): T => (settings.get(key) as T | undefined) ?? fallback;
-  return { version: 'calibrate', publish: { bar: setting('publish.bar', 1) }, hot: { tauHours: setting('hot.tau_hours', 24), rssContribution: setting('hot.rss_contribution', 0.9), cap: setting('hot.cap', 1.5), mapKnots: setting('hot.map_knots', HOT_PRESETS.baseline!) }, match: { tMatch: setting('match.t_match', 0.8), tAnchor: setting('match.t_anchor', 0.7) }, relevance: { threshold: setting('relevance.threshold', 0), version: setting('relevance.version', '1') }, hn: { minPoints: setting('hn.min_points', 20) }, summary: { maxPerRun: setting('summary.max_per_run', 40) }, budget: { haikuUsd: setting('budget.haiku_usd', 3), xUsd: setting('budget.x_usd', 5), workersAiNeuronsDay: setting('budget.workers_ai_neurons_day', 10000) } };
+  return configFromSettings(query(db, 'SELECT key, value FROM settings').map(row => ({ key: text(row, 'key')!, value: text(row, 'value')! })));
 }
 
 function itemFacts(db: DatabaseSync, itemId: string, now: number): StoredFacts {
-  const row = query(db, `SELECT i.*, s.publisher, e.vector, e.model_version, e.rel_pos, e.rel_neg FROM items i LEFT JOIN sources s ON s.id = i.source_id LEFT JOIN item_embeddings e ON e.item_id = i.id WHERE i.id = ?`, itemId)[0];
+  const row = query(db, `SELECT i.*, s.kind, s.publisher, e.vector, e.model_version, e.rel_pos, e.rel_neg FROM items i LEFT JOIN sources s ON s.id = i.source_id LEFT JOIN item_embeddings e ON e.item_id = i.id WHERE i.id = ?`, itemId)[0];
   if (!row) throw new Error(`missing item: ${itemId}`);
   const observations = query(db, 'SELECT observed_at, activity FROM observations WHERE item_id = ? AND observed_at <= ? ORDER BY observed_at, run_id', itemId, now).map(observation => ({ at: number(observation, 'observed_at'), activity: number(observation, 'activity') }));
   const embedding = vector(row);
-  return { id: text(row, 'id')!, sourceId: text(row, 'source_id')!, publisher: text(row, 'publisher'), normKey: text(row, 'source_id') === 'x' ? `x:${text(row, 'author')}` : text(row, 'source_id')!, canonicalUrl: text(row, 'canonical_url'), repo: text(row, 'repo'), hfModel: text(row, 'hf_model'), publishedAt: text(row, 'published_at') === undefined ? undefined : number(row, 'published_at'), firstSeenAt: number(row, 'first_seen_at'), backfill: boolean(row, 'backfill'), vector: embedding ?? new Float32Array(0), vectorVersion: text(row, 'model_version') ?? 'missing', observations, removed: text(row, 'removed_at') !== undefined, relPos: number(row, 'rel_pos'), relNeg: number(row, 'rel_neg'), embedAttempts: number(row, 'embed_attempts') };
+  return { id: text(row, 'id')!, sourceId: text(row, 'source_id')!, publisher: text(row, 'publisher'), normKey: normKeyFor({ kind: text(row, 'kind') ?? '', sourceId: text(row, 'source_id')!, author: text(row, 'author') }), canonicalUrl: text(row, 'canonical_url'), repo: text(row, 'repo'), hfModel: text(row, 'hf_model'), publishedAt: text(row, 'published_at') === undefined ? undefined : number(row, 'published_at'), firstSeenAt: number(row, 'first_seen_at'), backfill: boolean(row, 'backfill'), vector: embedding ?? new Float32Array(0), vectorVersion: text(row, 'model_version') ?? 'missing', observations, removed: text(row, 'removed_at') !== undefined, relPos: number(row, 'rel_pos'), relNeg: number(row, 'rel_neg'), embedAttempts: number(row, 'embed_attempts') };
 }
 
 function references(db: DatabaseSync, modelVersion: string): ReferenceSet {
@@ -160,12 +164,19 @@ function sourcesFailed(db: DatabaseSync, runId: string): ReadonlySet<SourceId> {
   return new Set(query(db, "SELECT source_id FROM run_sources WHERE run_id = ? AND status = 'failed'", runId).map(row => text(row, 'source_id')!));
 }
 
+// Same evidence and window as the pipeline's baseline fit (store/stories.ts), so calibration matches production.
 function velocitySamples(db: DatabaseSync, now: number): VelocitySample[] {
-  return query(db, `SELECT i.source_id, o.observed_at, o.activity, lag(o.observed_at) OVER (PARTITION BY o.item_id ORDER BY o.observed_at, o.run_id) AS previous_at, lag(o.activity) OVER (PARTITION BY o.item_id ORDER BY o.observed_at, o.run_id) AS previous_activity FROM observations o JOIN items i ON i.id = o.item_id WHERE o.observed_at <= ?`, now).flatMap(row => {
-    const previousAt = row.previous_at;
-    const previousActivity = row.previous_activity;
-    if (typeof previousAt !== 'number' || typeof previousActivity !== 'number' || number(row, 'observed_at') <= previousAt) return [];
-    return [{ normKey: text(row, 'source_id')!, at: number(row, 'observed_at'), velocity: Math.max(0, number(row, 'activity') - previousActivity) * 3_600_000 / (number(row, 'observed_at') - previousAt) }];
+  const windowStart = now - BASELINE_WINDOW_DAYS * DAY_MS;
+  const windowEnd = now - DAY_MS;
+  const itemIds = query(db, `SELECT DISTINCT o.item_id FROM observations o JOIN items i ON i.id = o.item_id
+    JOIN sources s ON s.id = i.source_id
+    WHERE o.observed_at >= ? AND o.observed_at < ? AND i.removed_at IS NULL AND s.kind != 'rss'`, windowStart, windowEnd)
+    .map(row => text(row, 'item_id')!);
+  return itemIds.flatMap(itemId => {
+    const facts = itemFacts(db, itemId, now);
+    return velocityEvidence({ ...facts, vector: new Float32Array(0) }, now)
+      .filter(sample => sample.at >= windowStart && sample.at < windowEnd)
+      .map(sample => ({ ...sample, normKey: facts.normKey }));
   });
 }
 
