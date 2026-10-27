@@ -35,7 +35,7 @@ export class RssSource implements Source {
       if (!key || !title) return [];
       const published = text(entry.pubDate) ?? text(entry.published) ?? text(entry.updated);
       const at = published ? Date.parse(published) : Number.NaN;
-      const item = toRawItem({ sourceId: this.id, sourceKey: key, title, excerpt: text(entry.description) ?? text(entry.summary), url, publisher: this.#config.publisher, publishedAt: Number.isNaN(at) ? undefined : at });
+      const item = toRawItem({ sourceId: this.id, sourceKind: 'rss', sourceKey: key, title, excerpt: text(entry.description) ?? text(entry.summary), url, publisher: this.#config.publisher, publishedAt: Number.isNaN(at) ? undefined : at });
       return item ? [item] : [];
     });
     return { items, observations: items.map((item) => ({ sourceKey: item.sourceKey, activity: 0, raw: {} })), removals: [], state, malformed: entries.length - items.length, validRecords: items.length };

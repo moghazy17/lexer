@@ -17,6 +17,7 @@ export interface Source {
 }
 
 export interface RawItemInput extends Omit<RawItem, 'sourceKey' | 'title'> {
+  readonly sourceKind: string;
   readonly sourceKey?: string;
   readonly title?: string;
 }
@@ -31,7 +32,7 @@ function clean(value: string | undefined, limit: number): string | undefined {
 
 export function toRawItem(input: RawItemInput): RawItem | undefined {
   const excerpt = clean(input.excerpt, 1_000);
-  const { author, ...item } = input;
+  const { author, sourceKind, ...item } = input;
   const sourceKey = clean(input.sourceKey, Number.MAX_SAFE_INTEGER);
   const title = clean(input.title, 300);
   if (!sourceKey || !title) return undefined;
@@ -40,6 +41,6 @@ export function toRawItem(input: RawItemInput): RawItem | undefined {
     sourceKey,
     title,
     ...(excerpt === undefined ? {} : { excerpt }),
-    ...(input.sourceId === 'x' && author ? { author } : {}),
+    ...(sourceKind === 'x' && author ? { author } : {}),
   };
 }

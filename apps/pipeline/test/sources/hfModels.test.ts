@@ -34,7 +34,7 @@ describe('HfModelsSource', () => {
   it('uses likes as activity and lowercases the model identity', async () => {
     const result = await new HfModelsSource('token').fetch(context(fakeHttp({ [url]: JSON.stringify(models) })));
     expect(result.observations[0]).toMatchObject({ sourceKey: 'Acme/Model', activity: 12 });
-    expect(result.items[0]?.hfModel).toBe('acme/model');
+    expect(result.items[0]).toMatchObject({ sourceId: 'hf-models', hfModel: 'acme/model' });
   });
 
   it('sends the configured HF token', async () => {

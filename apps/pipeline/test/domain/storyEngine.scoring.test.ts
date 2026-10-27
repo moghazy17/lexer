@@ -7,8 +7,8 @@ const DAY = 24 * HOUR;
 
 it('does not count tracked-only GitHub Items as new summary Sources', () => {
   const result = advance(input({ stories: [story('s', { published: true, summaryMode: 'haiku', summarySources: ['hn'],
-    itemFacts: [arrival('hn'), arrival('hf', { sourceId: 'hf-models' }),
-      arrival('tracked', { sourceId: 'github', trackedOnly: true })] })] }), cfg, now);
+    itemFacts: [arrival('hn'), arrival('hf', { sourceId: 'hf-models', sourceKind: 'hf_models' }),
+      arrival('tracked', { sourceId: 'github', sourceKind: 'github', trackedOnly: true })] })] }), cfg, now);
   expect(result.summaryNeeds).toEqual([]);
 });
 
@@ -45,7 +45,7 @@ it('fits historical samples with priors and gives equal activity more Hot score 
 it('adds distinct Sources, keeps the best Item per Source, and decays without new activity', () => {
   const one = story('one', { itemFacts: [arrival('hn')] });
   const three = story('three', { itemFacts: [arrival('hn'), arrival('duplicate'),
-    arrival('hf', { sourceId: 'hf-models' }), arrival('gh', { sourceId: 'github' })] });
+    arrival('hf', { sourceId: 'hf-models', sourceKind: 'hf_models' }), arrival('gh', { sourceId: 'github', sourceKind: 'github' })] });
   const result = advance(input({ stories: [one, three] }), cfg, now);
   expect(result.scores.map(score => score.hot)).toEqual([1.5, 4.5]);
   const later = advance(input({ stories: [three] }), cfg, now + DAY);
@@ -85,7 +85,7 @@ it('keeps an existing publication below the bar without republishing or requesti
 });
 
 it('counts RSS once per publisher, decays repeated sightings, and publishes after independent corroboration', () => {
-  const rss = arrival('rss', { sourceId: 'rss:lab', normKey: 'rss', publisher: 'lab', observations: [] });
+  const rss = arrival('rss', { sourceId: 'rss:lab', sourceKind: 'rss', normKey: 'rss', publisher: 'lab', observations: [] });
   const initial = story('lab', { keys: [{ kind: 'repo', key: 'o/r' }], itemFacts: [rss,
     arrival('rss2', { ...rss, id: 'rss2', sourceId: 'rss:lab2' })] });
   const first = advance(input({ stories: [initial] }), cfg, now);
@@ -111,8 +111,8 @@ it('orders summary needs by Hot score then Story id, keeping publisher identitie
     story('z', { pinned: true, itemFacts: [] }),
     story('b', { published: true, summaryMode: 'links_only', itemFacts: [arrival('b')] }),
     story('a', { published: true, summaryMode: 'haiku', summarySources: ['lab'], itemFacts: [arrival('a'),
-      arrival('rss', { sourceId: 'rss:lab', normKey: 'rss', publisher: 'lab', removed: true }),
-      arrival('hf', { sourceId: 'hf-models', removed: true }), arrival('gh', { sourceId: 'github' })] }),
+      arrival('rss', { sourceId: 'rss:lab', sourceKind: 'rss', normKey: 'rss', publisher: 'lab', removed: true }),
+      arrival('hf', { sourceId: 'hf-models', sourceKind: 'hf_models', removed: true }), arrival('gh', { sourceId: 'github', sourceKind: 'github' })] }),
     story('c', { itemFacts: [arrival('c')] }),
   ] }), { ...cfg, summary: { maxPerRun: 1 } }, now);
   expect(result.summaryNeeds).toEqual([
@@ -128,11 +128,11 @@ it.each([[1.5, true], [1.500001, false]])('publishes at an inclusive Hot score b
 
 it('counts two RSS Sources from one publisher as only one new summary Source', () => {
   const initial = story('s', { published: true, summaryMode: 'haiku', summarySources: ['hn'], itemFacts: [
-    arrival('hn'), arrival('rss1', { sourceId: 'rss:one', normKey: 'rss', publisher: 'lab' }),
-    arrival('rss2', { sourceId: 'rss:two', normKey: 'rss', publisher: 'lab' }),
+    arrival('hn'), arrival('rss1', { sourceId: 'rss:one', sourceKind: 'rss', normKey: 'rss', publisher: 'lab' }),
+    arrival('rss2', { sourceId: 'rss:two', sourceKind: 'rss', normKey: 'rss', publisher: 'lab' }),
   ] });
   expect(advance(input({ stories: [initial] }), cfg, now).summaryNeeds).toEqual([]);
   const independent = { ...initial, itemFacts: [...initial.itemFacts,
-    arrival('rss3', { sourceId: 'rss:three', normKey: 'rss', publisher: 'other-lab' })] };
+    arrival('rss3', { sourceId: 'rss:three', sourceKind: 'rss', normKey: 'rss', publisher: 'other-lab' })] };
   expect(advance(input({ stories: [independent] }), cfg, now).summaryNeeds).toEqual([{ storyId: 's', need: 'rewrite' }]);
 });

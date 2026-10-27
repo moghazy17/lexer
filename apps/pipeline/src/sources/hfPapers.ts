@@ -9,7 +9,7 @@ function day(ms: number): string { return new Date(ms).toISOString().slice(0, 10
 function parseDate(value: string | undefined): number | undefined { const parsed = value ? Date.parse(value) : Number.NaN; return Number.isNaN(parsed) ? undefined : parsed; }
 
 export class HfPapersSource implements Source {
-  readonly id = 'hf_papers';
+  readonly id = 'hf-papers';
   readonly #token: string;
   constructor(token: string) { this.#token = token; }
   async fetch(ctx: FetchContext): Promise<FetchResult> {
@@ -39,7 +39,7 @@ export class HfPapersSource implements Source {
     const items: RawItem[] = [];
     for (const paper of papers) {
       const repo = paper.githubRepo ? canonicalize(paper.githubRepo.startsWith('http') ? paper.githubRepo : `https://github.com/${paper.githubRepo}`).repo : undefined;
-      const item = toRawItem({ sourceId: this.id, sourceKey: paper.id, title: paper.title, excerpt: paper.ai_summary, url: `https://huggingface.co/papers/${paper.id}`, repo, publishedAt: parseDate(paper.publishedAt) });
+      const item = toRawItem({ sourceId: this.id, sourceKind: 'hf_papers', sourceKey: paper.id, title: paper.title, excerpt: paper.ai_summary, url: `https://huggingface.co/papers/${paper.id}`, repo, publishedAt: parseDate(paper.publishedAt) });
       if (item) items.push(item);
     }
     return { items, observations: papers.map((paper) => ({ sourceKey: paper.id, activity: paper.upvotes, raw: { upvotes: paper.upvotes } })), removals, githubRepos: papers.flatMap((paper) => paper.githubRepo ? [paper.githubRepo] : []), malformed: records.length - valid.length, validRecords: valid.length + removals.length };

@@ -89,7 +89,7 @@ export function velocityEvidence(item: ItemFacts, now: Ms): Evidence[] {
 }
 
 function isRss(item: ItemFacts): boolean {
-  return item.normKey === 'rss' || item.normKey.startsWith('rss:') || item.sourceId.startsWith('rss:');
+  return item.sourceKind === 'rss';
 }
 
 function itemContribution(item: ItemFacts, baseline: Baseline | undefined, now: Ms, cfg: Config): number {

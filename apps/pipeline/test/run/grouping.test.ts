@@ -105,7 +105,7 @@ it('records actual Neurons before deciding whether the next embedding batch fits
 it('processes a 300 Item multi-Source fixture through the production defaults in fewer than 200 D1 queries', async () => {
   await env.DB.batch(Object.entries(settings).map(([key, value]) => env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
     .bind(key, JSON.stringify(value), now)));
-  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('hf_papers', 'hf_papers', 'papers')").run();
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('hf-papers', 'hf_papers', 'papers')").run();
   await env.DB.prepare("UPDATE sources SET url = 'https://rss.test/feed' WHERE kind = 'rss'").run();
   await env.DB.prepare("INSERT INTO watchlist (handle, added_at) VALUES ('alice', 0)").run();
   let queries = 0;
@@ -134,5 +134,5 @@ it('processes a 300 Item multi-Source fixture through the production defaults in
   const embeddings = await env.DB.prepare('SELECT COUNT(*) AS n FROM item_embeddings').first<{ n: number }>();
   expect(embeddings!.n).toBeGreaterThan(300);
   const outcomes = await env.DB.prepare('SELECT source_id, status FROM run_sources ORDER BY source_id').all();
-  expect(outcomes.results).toEqual(['github', 'hf_models', 'hf_papers', 'hn', 'rss:lab', 'x'].map(source_id => ({ source_id, status: 'ok' })));
+  expect(outcomes.results).toEqual(['github', 'hf-models', 'hf-papers', 'hn', 'rss:lab', 'x'].map(source_id => ({ source_id, status: 'ok' })));
 });

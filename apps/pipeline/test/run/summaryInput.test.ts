@@ -29,7 +29,7 @@ describe('buildSummaryInput', () => {
     const built = await buildSummaryInput({
       items: [
         { title: 'A'.repeat(1_001), excerpt: 'B'.repeat(1_001), repo: 'acme/widget' },
-        { title: 'HN Item', excerpt: 'context', sourceId: 'hn', sourceKey: '10', hfModel: 'acme/model' },
+        { title: 'HN Item', excerpt: 'context', sourceKind: 'hn', sourceKey: '10', hfModel: 'acme/model' },
       ],
     }, http);
 
@@ -49,7 +49,7 @@ describe('buildSummaryInput', () => {
       'https://hacker-news.firebaseio.com/v0/item/10.json': new Response('', { status: 500 }),
     });
 
-    const built = await buildSummaryInput({ items: [{ title: 'Story', repo: 'acme/widget', hfModel: 'acme/model', sourceId: 'hn', sourceKey: '10' }] }, http);
+    const built = await buildSummaryInput({ items: [{ title: 'Story', repo: 'acme/widget', hfModel: 'acme/model', sourceKind: 'hn', sourceKey: '10' }] }, http);
 
     expect(built.input).toEqual({ items: [{ title: 'Story' }] });
     expect(built.failures).toEqual(['modelCard', 'hnComments']);
@@ -78,7 +78,7 @@ describe('malformed Source responses', () => {
   it('omits HN comments, without failing the run, when the HN item body is not JSON', async () => {
     const http = fakeHttp({ 'https://hacker-news.firebaseio.com/v0/item/10.json': '<html>busy</html>' });
 
-    const built = await buildSummaryInput({ items: [{ title: 'Story', sourceId: 'hn', sourceKey: '10' }] }, http);
+    const built = await buildSummaryInput({ items: [{ title: 'Story', sourceKind: 'hn', sourceKey: '10' }] }, http);
 
     expect(built.failures).toEqual(['hnComments']);
     expect(built.input).not.toHaveProperty('topComments');

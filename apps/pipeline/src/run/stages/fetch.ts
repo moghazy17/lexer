@@ -81,7 +81,7 @@ async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResul
   if (row.kind === 'x' && result.costUsd) await addActualCost(ctx.db, {
     period: periodFor('x', ctx.now), service: 'x', cost: result.costUsd, cap: ctx.cfg.budget.xUsd,
   });
-  const { newItems } = await persistFetchResult(ctx.db, { sourceId: row.id, runId: ctx.runId, now: ctx.now, result });
+  const { newItems } = await persistFetchResult(ctx.db, { sourceId: row.id, sourceKind: row.kind, runId: ctx.runId, now: ctx.now, result });
   // Save cursors after Items are durable, so a retry cannot skip an unpersisted Item.
   await saveState(ctx, row, result);
   const malformed = result.malformed;

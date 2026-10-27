@@ -28,6 +28,7 @@ export interface Config {
 export interface ItemFacts {
   readonly id: string;
   readonly sourceId: SourceId;
+  readonly sourceKind: string;
   readonly publisher?: string;
   readonly normKey: NormKey;
   readonly canonicalUrl?: string;

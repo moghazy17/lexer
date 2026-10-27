@@ -9,7 +9,7 @@ beforeEach(reset);
 it('persists tracked-only provenance and promotes it permanently when GitHub Search discovers the repo', async () => {
   const repo = { sourceId: 'github', sourceKey: 'o/r', title: 'Repo', repo: 'o/r', trackedOnly: true };
   const result = { items: [repo], observations: [{ sourceKey: 'o/r', activity: 5, raw: { stars: 5 } }], removals: [], malformed: 0 };
-  const options = { sourceId: 'github', runId: 'run', now };
+  const options = { sourceId: 'github', sourceKind: 'github', runId: 'run', now };
   await persistFetchResult(env.DB, { ...options, result });
   let loaded = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run' });
   expect(loaded.arrivals[0]?.trackedOnly).toBe(true);
@@ -21,7 +21,7 @@ it('persists tracked-only provenance and promotes it permanently when GitHub Sea
 });
 
 it('loads waiting arrivals, ordered observations and current little-endian vectors with normalization keys', async () => {
-  await item('a', { source: 'hf_models' });
+  await item('a', { source: 'hf-models' });
   await item('b', { source: 'x' });
   await item('c', { source: 'rss:lab' });
   await embedStage(context(), { embedder });

@@ -10,7 +10,7 @@ export interface SummaryInputItem {
   readonly excerpt?: string | null;
   readonly repo?: string | null;
   readonly hfModel?: string | null;
-  readonly sourceId?: string;
+  readonly sourceKind?: string;
   readonly sourceKey?: string;
 }
 
@@ -131,7 +131,7 @@ export async function buildSummaryInput(story: SummaryInputStory, http: Http, to
   }));
   const repo = story.items.find(item => item.repo)?.repo;
   const model = story.items.find(item => item.hfModel)?.hfModel;
-  const hn = story.items.find(item => item.sourceId === 'hn' && item.sourceKey)?.sourceKey;
+  const hn = story.items.find(item => item.sourceKind === 'hn' && item.sourceKey)?.sourceKey;
   const [readme, modelCard, comments] = await Promise.all([
     repo ? optional('readme', () => readmeHead(repo, http, tokens.githubToken), failures) : undefined,
     model ? optional('modelCard', () => modelCardHead(model, http, tokens.hfToken), failures) : undefined,

@@ -114,7 +114,7 @@ function newStory(id: string, item: Arrival, now: Ms): EngineStory {
 }
 
 function risingActivity(item: EngineItem, now: Ms): ActivityEvent[] {
-  if (item.removed || item.sourceId === 'x') return [];
+  if (item.removed || item.sourceKind === 'x') return [];
   const events: ActivityEvent[] = [];
   for (let index = 1; index < item.observations.length; index++) {
     const previous = item.observations[index - 1]!;

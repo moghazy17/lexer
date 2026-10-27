@@ -34,7 +34,7 @@ type Topic = 'Models' | 'Tools' | 'Repos' | 'Industry';
 interface Config { /* frozen snapshot of `settings`; see data-model.md */ readonly version: string }
 
 interface ItemFacts {
-  id: string; sourceId: SourceId; publisher?: string; normKey: NormKey;
+  id: string; sourceId: SourceId; sourceKind: string; publisher?: string; normKey: NormKey;
   canonicalUrl?: string; repo?: string; hfModel?: string;
   publishedAt?: Ms; firstSeenAt: Ms; backfill: boolean;
   vector: Vector;
@@ -43,6 +43,8 @@ interface ItemFacts {
   contributingSourceFailed?: boolean; // set per Story by the engine input: blocks closure this run [FR-028]
 }
 ```
+
+`sourceId` is the Source row id; `sourceKind` comes from `sources.kind`. Source-specific behavior uses the kind, while identity, failure tracking and distinct-Source scoring use the row id.
 
 ## storyEngine (deep)
 

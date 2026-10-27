@@ -37,6 +37,7 @@ describe('HfPapersSource', () => {
   it('uses paper upvotes for activity', async () => {
     const result = await new HfPapersSource('token').fetch(context(fakeHttp({ [today]: JSON.stringify(papers), [yesterday]: '[]' })));
     expect(result.observations).toContainEqual({ sourceKey: '2510.00001', activity: 4, raw: { upvotes: 4 } });
+    expect(result.items[0]?.sourceId).toBe('hf-papers');
   });
 
   it('returns a linked GitHub repo as a tracked-repo hint', async () => {

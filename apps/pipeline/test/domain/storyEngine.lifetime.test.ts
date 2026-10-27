@@ -25,9 +25,9 @@ it.each([
   ['future', 'hn', false, 2, now + HOUR, false],
   ['removed', 'hn', true, 2, now, false],
   ['X engagement', 'x', false, 2, now, false],
-] as const)('%s activity produces the appropriate Bump', (_name, sourceId, removed, current, at, bump) => {
+] as const)('%s activity produces the appropriate Bump', (_name, sourceKind, removed, current, at, bump) => {
   const result = advance(input({ stories: [story('s', { lastActivityAt: now - HOUR,
-    itemFacts: [arrival('i', { sourceId, removed, observations: [{ at: now - 2 * HOUR, activity: 1 }, { at, activity: current }] })] })] }), cfg, now);
+    itemFacts: [arrival('i', { sourceId: `${sourceKind}-row`, sourceKind, removed, observations: [{ at: now - 2 * HOUR, activity: 1 }, { at, activity: current }] })] })] }), cfg, now);
   expect(result.bumps).toEqual(bump ? [{ storyId: 's', reason: 'activity' }] : []);
 });
 

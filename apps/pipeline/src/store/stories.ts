@@ -36,7 +36,7 @@ function normKey(row: ItemRow): string {
 }
 
 function itemFacts(row: ItemRow, observations: readonly Observation[]): EngineItem {
-  return { id: row.id, sourceId: row.source_id, publisher: row.publisher ?? undefined, normKey: normKey(row),
+  return { id: row.id, sourceId: row.source_id, sourceKind: row.kind, publisher: row.publisher ?? undefined, normKey: normKey(row),
     canonicalUrl: row.canonical_url ?? undefined, repo: row.repo ?? undefined, hfModel: row.hf_model ?? undefined,
     publishedAt: row.published_at ?? undefined, firstSeenAt: row.first_seen_at, backfill: row.backfill === 1,
     removed: row.removed_at !== null, trackedOnly: row.tracked_only === 1, observations: observations.map(({ at, activity }) => ({ at, activity })),
@@ -154,7 +154,7 @@ function lifetimeStatements(db: D1Database, result: EngineResult, options: Persi
   const activity = result.bumps.map(bump => {
     const story = previous.get(bump.storyId);
     const at = bump.reason === 'new_item' ? options.now : Math.max(story?.lastActivityAt ?? options.now,
-      ...story?.itemFacts.filter(item => !item.removed && item.sourceId !== 'x').flatMap(item => item.observations
+      ...story?.itemFacts.filter(item => !item.removed && item.sourceKind !== 'x').flatMap(item => item.observations
         .filter((observation, index) => index > 0 && observation.activity > item.observations[index - 1]!.activity)
         .map(observation => observation.at)) ?? []);
     const sources = new Set(story?.itemFacts.filter(item => !item.removed).map(item => item.sourceId));

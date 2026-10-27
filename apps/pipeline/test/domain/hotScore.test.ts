@@ -10,16 +10,21 @@ const now = 20 * day;
 const baseline: Baseline = { normKey: 'hn', median: 0, mad: 1 / 1.4826, n: 100, fittedAt: now };
 const baselines = new Map([['hn', baseline]]);
 function item(overrides: Partial<ItemFacts> = {}): ItemFacts {
-  return { id: 'item', sourceId: 'hn', normKey: 'hn', firstSeenAt: now - hour, backfill: false,
+  return { id: 'item', sourceId: 'hn', sourceKind: 'hn', normKey: 'hn', firstSeenAt: now - hour, backfill: false,
     vector: new Float32Array(), removed: false,
     observations: [{ at: now - hour, activity: 0 }, { at: now, activity: Math.expm1(2) }], ...overrides };
 }
 const score = (items: readonly ItemFacts[], at = now) => hotScore(items, baselines, at, cfg);
 
+it('scores RSS by kind when its row id and normalization key do not use an RSS prefix', () => {
+  expect(score([item({ sourceId: 'lab-news', sourceKind: 'rss', normKey: 'lab-news', firstSeenAt: now, observations: [] })]).hot)
+    .toBe(0.9);
+});
+
 it('seeded defaults satisfy publication inequalities with ordinary z=2 and exceptional z=5', () => {
   const ordinary = score([item()]).hot;
   const exceptional = score([item({ observations: [{ at: now - hour, activity: 0 }, { at: now, activity: Math.expm1(5) }] })]).hot;
-  const rss = score([item({ sourceId: 'rss:lab', normKey: 'rss', publisher: 'Lab', firstSeenAt: now })]).hot;
+  const rss = score([item({ sourceId: 'rss:lab', sourceKind: 'rss', normKey: 'rss', publisher: 'Lab', firstSeenAt: now })]).hot;
   expect(ordinary).toBeCloseTo(0.35);
   expect(exceptional).toBeCloseTo(1.4);
   expect(rss).toBe(cfg.hot.rssContribution);
@@ -33,13 +38,13 @@ it('seeded defaults satisfy publication inequalities with ordinary z=2 and excep
 it('low-baseline Sources beat high-baseline Sources and independent Sources add', () => {
   const high = new Map([['hn', { ...baseline, median: 1 }]]);
   expect(score([item()]).hot).toBeGreaterThan(hotScore([item()], high, now, cfg).hot);
-  expect(score([item(), item({ sourceId: 'hf-models' }), item({ sourceId: 'github' })]).hot).toBeCloseTo(1.05);
+  expect(score([item(), item({ sourceId: 'hf-models', sourceKind: 'hf_models' }), item({ sourceId: 'github', sourceKind: 'github' })]).hot).toBeCloseTo(1.05);
   expect(score([item(), item({ id: 'duplicate' })]).hot).toBeCloseTo(0.35);
 });
 
 it('tracked-only repo activity can strengthen existing evidence without adding a corroborating Source', () => {
   const hn = item({ repo: 'o/r' });
-  const tracked = item({ id: 'tracked', sourceId: 'github', repo: 'o/r', trackedOnly: true,
+  const tracked = item({ id: 'tracked', sourceId: 'github', sourceKind: 'github', repo: 'o/r', trackedOnly: true,
     observations: [{ at: now - hour, activity: 0 }, { at: now, activity: Math.expm1(5) }] });
   const result = score([hn, tracked]);
   expect(result.hot).toBeCloseTo(1.4);
@@ -75,9 +80,9 @@ it('uses actual elapsed hours and clamps mapped evidence to the configured cap',
 });
 
 it('RSS is once per publisher, replay does not refresh it, and breakdown sums exactly', () => {
-  const rss = item({ sourceId: 'rss:a', normKey: 'rss', publisher: 'Lab', firstSeenAt: now - 6 * hour });
+  const rss = item({ sourceId: 'rss:a', sourceKind: 'rss', normKey: 'rss', publisher: 'Lab', firstSeenAt: now - 6 * hour });
   const result = score([rss, { ...rss, sourceId: 'rss:b' }, item(),
-    item({ sourceId: 'rss:other', normKey: 'rss', publisher: 'Other', firstSeenAt: now })]);
+    item({ sourceId: 'rss:other', sourceKind: 'rss', normKey: 'rss', publisher: 'Other', firstSeenAt: now })]);
   expect(result.hot).toBeCloseTo(1.9509207048);
   expect(Object.values(result.breakdown).reduce((sum, value) => sum + value, 0)).toBe(result.hot);
   expect(result.breakdown['rss:a']).toBeCloseTo(0.7009207048);
@@ -95,14 +100,14 @@ it('a fresh non-backfill Item scores at first sight from activity per hour since
 it('backfill ignores first-sight levels and RSS, while later positive deltas count; removed Items give zero', () => {
   expect(score([item({ backfill: true, observations: [{ at: now, activity: 1e9 }] })]).hot).toBe(0);
   expect(score([item({ backfill: true })]).hot).toBeCloseTo(0.35);
-  expect(score([item({ sourceId: 'rss:a', normKey: 'rss', backfill: true })]).hot).toBe(0);
+  expect(score([item({ sourceId: 'rss:a', sourceKind: 'rss', normKey: 'rss', backfill: true })]).hot).toBe(0);
   expect(score([item({ removed: true })]).hot).toBe(0);
   expect(score([item({ normKey: 'github', backfill: true, observations: [{ at: now, activity: 1e9 }] })]).hot).toBe(0);
 });
 
 it('X uses engagement per hour since publication with a 30 minute minimum and account baselines', () => {
   const xBaselines = new Map([['x:lab', { ...baseline, normKey: 'x:lab' }], ['x:busy', { ...baseline, normKey: 'x:busy', median: 2 }]]);
-  const x = item({ sourceId: 'x', normKey: 'x:lab', publishedAt: now - 60_000,
+  const x = item({ sourceId: 'x', sourceKind: 'x', normKey: 'x:lab', publishedAt: now - 60_000,
     observations: [{ at: now, activity: Math.expm1(2) * FIRST_SIGHT_MIN_AGE_HOURS }] });
   expect(hotScore([x], xBaselines, now, cfg).hot).toBeCloseTo(0.35);
   expect(hotScore([{ ...x, publishedAt: now - hour }], xBaselines, now, cfg).hot).toBeLessThan(0.35);
@@ -121,7 +126,7 @@ describe('baseline fitting', () => {
       x: { median: 1, mad: 0.5 }, 'x:lab': { median: 3, mad: 0.5 },
     } } };
     expect(hotScore([item()], new Map(), now, configured).hot).toBeCloseTo(0.35);
-    expect(hotScore([item({ sourceId: 'github', normKey: 'github' })], new Map(), now, configured).hot).toBe(0);
+    expect(hotScore([item({ sourceId: 'github', sourceKind: 'github', normKey: 'github' })], new Map(), now, configured).hot).toBe(0);
     const fitted = fitBaselines([
       { normKey: 'github', at: now - 2 * day, velocity: Math.expm1(4) },
       { normKey: 'x:lab', at: now - 2 * day, velocity: Math.expm1(4) },

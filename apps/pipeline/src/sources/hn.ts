@@ -52,6 +52,7 @@ export class HnSource implements Source {
       if ((record.score ?? 0) < this.#minPoints) continue;
       const item = toRawItem({
         sourceId: this.id,
+        sourceKind: 'hn',
         sourceKey: key,
         title: record.title,
         url: record.url,

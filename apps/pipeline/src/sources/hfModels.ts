@@ -15,7 +15,7 @@ interface Model {
 }
 
 export class HfModelsSource implements Source {
-  readonly id = 'hf_models';
+  readonly id = 'hf-models';
   readonly #token: string;
   constructor(token: string) {
     this.#token = token;
@@ -46,6 +46,7 @@ export class HfModelsSource implements Source {
       items: models.flatMap((model) => {
         const item = toRawItem({
           sourceId: this.id,
+          sourceKind: 'hf_models',
           sourceKey: model.id,
           title: model.id,
           excerpt: model.cardData?.description,

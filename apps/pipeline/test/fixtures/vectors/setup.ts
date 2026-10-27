@@ -25,7 +25,7 @@ export async function reset(): Promise<void> {
     await env.DB.prepare(`DELETE FROM ${table}`).run();
   }
   await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version) VALUES ('run', ?, ?, 'completed', 0, 'test')").bind(now, now).run();
-  for (const [id, kind] of [['hn', 'hn'], ['x', 'x'], ['hf_models', 'hf_models'], ['rss:lab', 'rss'], ['github', 'github']]) {
+  for (const [id, kind] of [['hn', 'hn'], ['x', 'x'], ['hf-models', 'hf_models'], ['rss:lab', 'rss'], ['github', 'github']]) {
     await env.DB.prepare('INSERT INTO sources (id, kind, name, publisher) VALUES (?, ?, ?, ?)').bind(id, kind, id, 'Lab').run();
   }
   await env.DB.prepare('INSERT INTO relevance_references (id, polarity, "group", text, vector, model_version) VALUES (?, ?, ?, ?, ?, ?)')

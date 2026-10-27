@@ -84,7 +84,7 @@ export class XSource implements Source {
           if (!sinceId || BigInt(tweet.id) > BigInt(sinceId)) sinceId = tweet.id;
           if (ctx.known(tweet.id)) continue;
           const publishedAt = Date.parse(tweet.created_at);
-          const item = toRawItem({ sourceId: this.id, sourceKey: tweet.id, title: tweet.text, url: tweet.entities?.urls?.[0]?.expanded_url ?? `https://x.com/${account.handle}/status/${tweet.id}`, author: account.handle, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
+          const item = toRawItem({ sourceId: this.id, sourceKind: 'x', sourceKey: tweet.id, title: tweet.text, url: tweet.entities?.urls?.[0]?.expanded_url ?? `https://x.com/${account.handle}/status/${tweet.id}`, author: account.handle, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
           if (item) items.push(item);
           observations.push({ sourceKey: tweet.id, activity: tweet.public_metrics.like_count + 2 * tweet.public_metrics.repost_count, raw: { like_count: tweet.public_metrics.like_count, repost_count: tweet.public_metrics.repost_count } });
         }

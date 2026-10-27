@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchStage, SOURCE_DEADLINE_MS } from '../../src/run/stages/fetch.js';
 import { Http } from '../../src/sources/http.js';
 import { seededConfig } from '../domain/helpers/config.js';
+import sources from '../../seed/sources.json';
 
 const now = Date.parse('2026-10-25T12:00:00Z');
 async function context(http: Http) {
@@ -44,8 +45,9 @@ it('tracks repos linked by active Stories and new arrivals, excluding closed and
 });
 
 it('rechecks HF Items in active Stories after they leave discovery lists', async () => {
-  await env.DB.batch(['hf_models', 'hf_papers'].map(id => env.DB.prepare('INSERT INTO sources (id, kind, name) VALUES (?, ?, ?)').bind(id, id, id)));
-  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('model', 'hf_models', 'Acme/Model', 'Model', ?), ('paper', 'hf_papers', '2510.00001', 'Paper', ?)").bind(now, now).run();
+  await env.DB.batch(sources.filter(source => source.kind === 'hf_models' || source.kind === 'hf_papers')
+    .map(source => env.DB.prepare('INSERT INTO sources (id, kind, name) VALUES (?, ?, ?)').bind(source.id, source.kind, source.name)));
+  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('model', 'hf-models', 'Acme/Model', 'Model', ?), ('paper', 'hf-papers', '2510.00001', 'Paper', ?)").bind(now, now).run();
   await env.DB.prepare("INSERT INTO stories (id, anchor_item_id, created_at, last_activity_at) VALUES ('active', 'model', ?, ?)").bind(now, now).run();
   await env.DB.prepare("UPDATE items SET story_id = 'active'").run();
   const ctx = await context(new Http(async input => {
@@ -60,13 +62,14 @@ it('rechecks HF Items in active Stories after they leave discovery lists', async
 });
 
 it('skips disabled Sources and X cap reads, and redacts an isolated failure', async () => {
-  await env.DB.batch(['hf_models', 'x', 'hn'].map(id => env.DB.prepare('INSERT INTO sources (id, kind, name, enabled) VALUES (?, ?, ?, ?)').bind(id, id, id, id === 'hn' ? 0 : 1)));
+  await env.DB.batch(sources.filter(source => ['hf_models', 'x', 'hn'].includes(source.kind))
+    .map(source => env.DB.prepare('INSERT INTO sources (id, kind, name, enabled) VALUES (?, ?, ?, ?)').bind(source.id, source.kind, source.name, source.kind === 'hn' ? 0 : 1)));
   await env.DB.prepare("INSERT INTO watchlist (handle, added_at) VALUES ('alice', 0)").run();
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('rss:opaque-secret-value', 'rss', 'Broken RSS')").run();
   const http = new Http(async () => { throw new Error('opaque-secret-value'); }, { sleep: async () => undefined });
   const ctx = await context(http);
   await fetchStage(ctx, { allowRead: () => false });
-  expect(await env.DB.prepare('SELECT source_id, status FROM run_sources ORDER BY source_id').all()).toMatchObject({ results: [{ source_id: 'hf_models', status: 'failed' }, { source_id: 'rss:opaque-secret-value', status: 'failed' }, { source_id: 'x', status: 'skipped_cap' }] });
+  expect(await env.DB.prepare('SELECT source_id, status FROM run_sources ORDER BY source_id').all()).toMatchObject({ results: [{ source_id: 'hf-models', status: 'failed' }, { source_id: 'rss:opaque-secret-value', status: 'failed' }, { source_id: 'x', status: 'skipped_cap' }] });
   const error = await env.DB.prepare("SELECT error FROM run_sources WHERE source_id = 'rss:opaque-secret-value'").first<{ error: string }>();
   expect(error!.error.length).toBeLessThanOrEqual(300);
   expect(error!.error).not.toContain('opaque-secret-value');

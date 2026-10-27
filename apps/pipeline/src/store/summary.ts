@@ -14,10 +14,10 @@ export async function saveSummary(db: D1Database, input: { storyId: string; sour
 }
 
 export async function listSummaryItems(db: D1Database, storyId: string) {
-  return db.prepare(`SELECT i.title, i.excerpt, i.repo, i.hf_model AS hfModel, i.source_id AS sourceId, i.source_key AS sourceKey,
+  return db.prepare(`SELECT i.title, i.excerpt, i.repo, i.hf_model AS hfModel, s.kind AS sourceKind, i.source_key AS sourceKey,
     CASE WHEN i.tracked_only = 0 THEN COALESCE(s.publisher, s.id) END AS sourceIdentity FROM items i JOIN sources s ON s.id = i.source_id
     WHERE i.story_id = ? AND i.removed_at IS NULL AND i.text_cleared_at IS NULL ORDER BY i.first_seen_at, i.id`)
-    .bind(storyId).all<{ title: string; excerpt: string | null; repo: string | null; hfModel: string | null; sourceId: string; sourceKey: string; sourceIdentity: string | null }>();
+    .bind(storyId).all<{ title: string; excerpt: string | null; repo: string | null; hfModel: string | null; sourceKind: string; sourceKey: string; sourceIdentity: string | null }>();
 }
 
 export async function recordSummaryFailure(db: D1Database, now: number, storyId: string): Promise<void> {
