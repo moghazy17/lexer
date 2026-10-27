@@ -1,3 +1,4 @@
+import { ModelError } from './summarizer.js';
 import type { Vector } from '../domain/types.js';
 
 const model = '@cf/baai/bge-m3';
@@ -7,6 +8,14 @@ export interface EmbedItem {
   readonly id: string;
   readonly title: string;
   readonly excerpt?: string;
+}
+
+export const EMBEDDING_BATCH_SIZE = 50;
+
+export interface Embedder {
+  readonly version: string;
+  readonly recipe: string;
+  embed(items: readonly EmbedItem[]): Promise<EmbedResult>;
 }
 
 export interface AiBinding {
@@ -34,19 +43,19 @@ function batches<T>(values: readonly T[], size: number): T[][] {
 }
 
 function normalized(vector: readonly number[]): Vector {
-  if (vector.length !== 1024) throw new Error(`bge-m3 returned ${vector.length} dimensions`);
+  if (vector.length !== 1024) throw new ModelError(`bge-m3 returned ${vector.length} dimensions`);
   const magnitude = Math.hypot(...vector);
-  if (!Number.isFinite(magnitude) || magnitude === 0) throw new Error('bge-m3 returned a zero or invalid vector');
+  if (!Number.isFinite(magnitude) || magnitude === 0) throw new ModelError('bge-m3 returned a zero or invalid vector');
   return Float32Array.from(vector, value => value / magnitude);
 }
 
 function embeddingsFrom(response: unknown): readonly (readonly number[])[] {
   if (!response || typeof response !== 'object' || !Array.isArray((response as { data?: unknown }).data)) {
-    throw new Error('bge-m3 response did not contain embeddings');
+    throw new ModelError('bge-m3 response did not contain embeddings');
   }
   const vectors = (response as { data: unknown[] }).data;
   if (!vectors.every(vector => Array.isArray(vector) && vector.every(value => typeof value === 'number'))) {
-    throw new Error('bge-m3 response contained an invalid embedding');
+    throw new ModelError('bge-m3 response contained an invalid embedding');
   }
   return vectors as readonly (readonly number[])[];
 }
@@ -58,13 +67,18 @@ function neuronsFrom(response: unknown, estimate: number): { neurons: number; es
   return typeof neurons === 'number' ? { neurons, estimated: false } : { neurons: estimate, estimated: true };
 }
 
+async function modelEmbeddingCall(ai: AiBinding, input: Record<string, unknown>): Promise<unknown> {
+  try { return await ai.run(model, input); }
+  catch (error) { throw new ModelError(error instanceof Error ? error.message : 'bge-m3 batch failed', { cause: error }); }
+}
+
 export class BgeM3Embedder {
   readonly version = 'bge-m3@1';
   readonly recipe = 't+e500@1';
   readonly #ai: AiBinding;
   readonly #batchSize: number;
 
-  constructor(ai: AiBinding, batchSize = 50) {
+  constructor(ai: AiBinding, batchSize = EMBEDDING_BATCH_SIZE) {
     this.#ai = ai;
     this.#batchSize = batchSize;
   }
@@ -75,15 +89,17 @@ export class BgeM3Embedder {
     let neurons = 0;
     let neuronsEstimated = false;
     for (const batch of batches(items, this.#batchSize)) {
+      const input = { text: batch.map(textFor) };
       try {
-        const response = await this.#ai.run(model, { text: batch.map(textFor) });
+        const response = await modelEmbeddingCall(this.#ai, input);
         const vectors = embeddingsFrom(response);
-        if (vectors.length !== batch.length) throw new Error('bge-m3 returned a different number of embeddings');
+        if (vectors.length !== batch.length) throw new ModelError('bge-m3 returned a different number of embeddings');
         embeddings.push(...batch.map((item, index) => ({ itemId: item.id, vector: normalized(vectors[index]!) })));
         const usage = neuronsFrom(response, batch.length * BGE_M3_ESTIMATED_NEURONS_PER_ITEM);
         neurons += usage.neurons;
         neuronsEstimated ||= usage.estimated;
       } catch (error) {
+        if (!(error instanceof ModelError)) throw error;
         const message = error instanceof Error ? error.message : 'bge-m3 batch failed';
         failures.push(...batch.map(item => ({ itemId: item.id, error: message })));
       }

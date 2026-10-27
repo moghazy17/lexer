@@ -106,3 +106,10 @@ async function persistActivity(batch: Db, stored: Map<string, StoredItem>, input
     (input.result.starSnapshots ?? []).map(snapshot => [snapshot.repo, input.runId, input.now, snapshot.stars]),
     '(repo, run_id) DO UPDATE SET stars = excluded.stars');
 }
+
+export async function listTrackedRepos(db: D1Database, runId: string) {
+  return db.prepare(`SELECT DISTINCT i.repo FROM items i LEFT JOIN stories s ON s.id = i.story_id
+    WHERE i.repo IS NOT NULL AND i.removed_at IS NULL
+      AND (s.state = 'active' OR (i.story_id IS NULL AND i.first_seen_at >= (SELECT started_at FROM runs WHERE id = ?)))
+    ORDER BY s.last_activity_at DESC, i.repo`).bind(runId).all<{ repo: string }>();
+}

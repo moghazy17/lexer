@@ -40,3 +40,12 @@ export async function writeWatchlistState(db: D1Database, state: WatchlistState)
     .bind(state.xUserId ?? null, state.sinceId ?? null, state.handle)
     .run();
 }
+
+export interface SourceRow {
+  id: string; kind: string; url: string | null; publisher: string | null;
+  etag: string | null; last_modified: string | null;
+}
+
+export async function listEnabledSources(db: D1Database) {
+  return db.prepare('SELECT id, kind, url, publisher, etag, last_modified FROM sources WHERE enabled = 1 ORDER BY id').all<SourceRow>();
+}

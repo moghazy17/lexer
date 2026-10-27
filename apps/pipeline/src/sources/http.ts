@@ -10,6 +10,9 @@ interface HttpOptions {
   readonly sleep?: (milliseconds: number) => Promise<void>;
 }
 
+export class HttpRequestError extends Error {}
+export class HttpTimeoutError extends Error {}
+
 /** A final non-success response. 304 is not an error: conditional requests return it as 'nothing new'. */
 export class HttpError extends Error {
   readonly status: number;
@@ -69,7 +72,7 @@ export class Http {
           continue;
         }
         const reason = error instanceof Error ? error.message : String(error);
-        throw new Error(redactSecrets(`request failed: ${url}: ${reason}`, this.#knownSecrets), { cause: error });
+        throw new HttpRequestError(redactSecrets(`request failed: ${url}: ${reason}`, this.#knownSecrets), { cause: error });
       }
       if (response.ok || response.status === 304) return response;
       const delay = retryDelay(response);
@@ -88,7 +91,7 @@ export class Http {
     const timeout = new Promise<Response>((_resolve, reject) => {
       timer = setTimeout(() => {
         controller.abort();
-        reject(new Error('request timed out after 20 seconds'));
+        reject(new HttpTimeoutError('request timed out after 20 seconds'));
       }, 20_000);
     });
     try {

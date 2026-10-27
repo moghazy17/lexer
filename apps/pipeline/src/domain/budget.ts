@@ -17,11 +17,14 @@ export function periodFor(service: BudgetService, now: Ms): string {
   return new Date(now).toISOString().slice(0, service === 'workers_ai' ? 10 : 7);
 }
 
+export function budgetCap(service: BudgetService, cfg: Config): number {
+  return service === 'haiku' ? cfg.budget.haikuUsd : service === 'x' ? cfg.budget.xUsd : cfg.budget.workersAiNeuronsDay;
+}
+
 export function decide(ledger: Ledger, request: { service: BudgetService; estimate: number; purpose?: 'embed' | 'summary' }, cfg: Config, now: Ms):
   { allow: boolean; capReachedNow: boolean } {
   const row = ledger.find(row => row.service === request.service && row.period === periodFor(request.service, now));
-  const cap = request.service === 'haiku' ? cfg.budget.haikuUsd
-    : request.service === 'x' ? cfg.budget.xUsd : cfg.budget.workersAiNeuronsDay;
+  const cap = budgetCap(request.service, cfg);
   const spent = row?.spent ?? 0;
   const limit = request.service === 'workers_ai'
     ? cap * (request.purpose === 'embed' ? WORKERS_AI_EMBED_FRACTION : WORKERS_AI_SUMMARY_FRACTION) : cap;
@@ -30,9 +33,9 @@ export function decide(ledger: Ledger, request: { service: BudgetService; estima
   return { allow, capReachedNow: !allow && !row?.capAlerted };
 }
 
-export function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackHealthy: boolean, cfg: Config, now: Ms):
+export function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackAllowed: boolean, cfg: Config, now: Ms):
   'haiku' | 'fallback' | 'links_only' {
   if (decide(ledger, { service: 'haiku', estimate: estimateUsd }, cfg, now).allow) return 'haiku';
-  if (fallbackHealthy && decide(ledger, { service: 'workers_ai', estimate: 0, purpose: 'summary' }, cfg, now).allow) return 'fallback';
+  if (fallbackAllowed && decide(ledger, { service: 'workers_ai', estimate: 0, purpose: 'summary' }, cfg, now).allow) return 'fallback';
   return 'links_only';
 }

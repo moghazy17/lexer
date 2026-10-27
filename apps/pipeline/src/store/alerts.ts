@@ -42,3 +42,28 @@ export async function closeExpiredCaps(db: D1Database, period: string, now: numb
   const expired = rows.results.filter(({ payload }) => (JSON.parse(payload) as Extract<AlertMessage, { kind: 'cap_reached' }>).period < period);
   if (expired.length) await db.batch(expired.map(({ id }) => db.prepare('UPDATE alerts SET resolved_at = ? WHERE id = ?').bind(now, id)));
 }
+
+export interface SourceHealthRow {
+  id: string; name: string; consecutive_failures: number; alert_open: number;
+  last_error: string | null; last_success_at: number | null;
+  status: 'ok' | 'failed' | 'skipped_cap'; error: string | null;
+}
+
+export function sourceHealthStatement(db: D1Database, health: import('../domain/health.js').SourceHealth, id: string): D1PreparedStatement {
+  return db.prepare('UPDATE sources SET consecutive_failures = ?, alert_open = ?, last_error = ?, last_success_at = ? WHERE id = ?')
+    .bind(health.consecutiveFailures, Number(health.alertOpen), health.lastError ?? null, health.lastSuccessAt ?? null, id);
+}
+
+export async function readHealthApplied(db: D1Database, runId: string) {
+  return db.prepare("SELECT json_extract(stats, '$.alertHealthApplied') AS applied FROM runs WHERE id = ?")
+    .bind(runId).first<{ applied: number | null }>();
+}
+
+export async function listRunSourceHealth(db: D1Database, runId: string) {
+  return db.prepare(`SELECT s.*, r.status, r.error FROM sources s
+    JOIN run_sources r ON r.source_id = s.id WHERE r.run_id = ?`).bind(runId).all<SourceHealthRow>();
+}
+
+export function healthAppliedStatement(db: D1Database, runId: string): D1PreparedStatement {
+  return db.prepare("UPDATE runs SET stats = json_set(stats, '$.alertHealthApplied', 1) WHERE id = ?").bind(runId);
+}

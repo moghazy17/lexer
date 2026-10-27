@@ -52,22 +52,27 @@ export class XSource implements Source {
         let userId = account.xUserId;
         if (!userId) {
           if (!this.#allowRead(X_USER_LOOKUP_USD)) return { items, observations, removals: [], costUsd, skippedCap: true, state, malformed, validRecords };
-          try {
-            const response = await ctx.http.fetch(`https://api.x.com/2/users/by/username/${encodeURIComponent(account.handle)}`, { headers: { Authorization: `Bearer ${this.#token}` } });
-            costUsd += X_USER_LOOKUP_USD;
-            const user = await response.json() as UserResponse;
-            userId = user.data?.id;
-            if (!userId) { malformed++; continue; }
-          } catch { malformed++; continue; }
+          const url = `https://api.x.com/2/users/by/username/${encodeURIComponent(account.handle)}`;
+          let response: Response;
+          try { response = await ctx.http.fetch(url, { headers: { Authorization: `Bearer ${this.#token}` } }); }
+          catch { malformed++; continue; }
+          costUsd += X_USER_LOOKUP_USD;
+          let user: UserResponse;
+          try { user = await response.json() as UserResponse; }
+          catch { malformed++; continue; }
+          userId = user?.data?.id;
+          if (!userId) { malformed++; continue; }
         }
         if (!this.#allowRead(5 * X_POST_READ_USD)) return { items, observations, removals: [], costUsd, skippedCap: true, state, malformed, validRecords };
         const query = new URLSearchParams({ exclude: 'replies,retweets', max_results: '5', 'tweet.fields': 'created_at,public_metrics,entities' });
         if (account.sinceId) query.set('since_id', account.sinceId);
         let tweets: TweetsResponse;
-        try {
-          const response = await ctx.http.fetch(`https://api.x.com/2/users/${userId}/tweets?${query}`, { headers: { Authorization: `Bearer ${this.#token}` } });
-          tweets = await response.json() as TweetsResponse;
-        } catch { malformed++; continue; }
+        const url = `https://api.x.com/2/users/${userId}/tweets?${query}`;
+        let response: Response;
+        try { response = await ctx.http.fetch(url, { headers: { Authorization: `Bearer ${this.#token}` } }); }
+        catch { malformed++; continue; }
+        try { tweets = await response.json() as TweetsResponse; }
+        catch { malformed++; continue; }
         if (!tweets || typeof tweets !== 'object' || (tweets.data !== undefined && !Array.isArray(tweets.data))) { malformed++; continue; }
         const data = tweets.data ?? [];
         costUsd += data.length * X_POST_READ_USD;

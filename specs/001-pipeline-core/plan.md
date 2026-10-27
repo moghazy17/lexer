@@ -91,7 +91,7 @@ apps/
     │   ├── index.ts              # scheduled(): run or watchdog by cron string
     │   ├── run/
     │   │   ├── runPipeline.ts    # orchestrator: lease, stages, resume
-    │   │   ├── config.ts         # settings → frozen Config + version hash
+    │   │   ├── config.ts         # re-exports Config construction from domain/config.ts
     │   │   ├── stages/           # fetch, embed, match, score, maintain, summarize, alert
     │   │   ├── summaryInput.ts   # builds SummaryInput (FR-024)
     │   │   └── watchdog.ts       # hourly stalled-pipeline check

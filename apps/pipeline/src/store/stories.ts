@@ -1,3 +1,5 @@
+import { MATCH_WINDOW_MS } from '../domain/matching.js';
+import { BASELINE_WINDOW_START_MS, BASELINE_WINDOW_END_MS } from '../domain/hotScore.js';
 import { identityKeys, type IdentityKey } from '../domain/matching.js';
 import { velocityEvidence } from '../domain/hotScore.js';
 import { normKeyFor } from '../domain/normKey.js';
@@ -51,7 +53,7 @@ function engineStory(row: StoryRow, items: ItemRow[], facts: StoryFacts): Engine
     mergedInto: row.merged_into ?? undefined, summaryMode: row.summary_mode, summarySources: JSON.parse(row.summary_sources) as string[],
     keys: facts.keys, itemFacts: items.map(item => itemFacts(item, facts.observations.get(item.id) ?? [])),
     anchor: anchor?.vector ? { vector: decodeVector(anchor.vector), vectorVersion: VECTOR_VERSION } : undefined,
-    items: items.flatMap(item => item.vector && (row.state === 'closed' || item.first_seen_at >= facts.now - 72 * 3600000)
+    items: items.flatMap(item => item.vector && (row.state === 'closed' || item.first_seen_at >= facts.now - MATCH_WINDOW_MS)
       ? [{ itemId: item.id, at: item.first_seen_at, vector: decodeVector(item.vector), vectorVersion: VECTOR_VERSION }] : []) };
 }
 
@@ -66,14 +68,14 @@ async function loadRows(db: D1Database, now: number) {
       LEFT JOIN item_embeddings e ON e.item_id = i.id AND e.model_version = ? AND e.recipe_version = ?
       WHERE i.first_seen_at <= ? AND (i.story_id IN (${eligibleStories}) OR (i.story_id IS NULL AND i.removed_at IS NULL)
         OR i.id IN (SELECT item_id FROM observations WHERE observed_at >= ? AND observed_at < ?)) ORDER BY i.first_seen_at, i.id`)
-      .bind(now - 72 * 3600000, cutoff, MODEL_VERSION, RECIPE_VERSION, now, cutoff, now - 15 * 86400000, now - 86400000).all<ItemRow>(),
+      .bind(now - MATCH_WINDOW_MS, cutoff, MODEL_VERSION, RECIPE_VERSION, now, cutoff, now - BASELINE_WINDOW_START_MS, now - BASELINE_WINDOW_END_MS).all<ItemRow>(),
     db.prepare(`SELECT o.item_id, o.observed_at AS at, o.activity FROM observations o JOIN items i ON i.id = o.item_id
       WHERE o.observed_at <= ? AND (i.story_id IN (${eligibleStories}) OR i.story_id IS NULL
         OR (i.id IN (SELECT item_id FROM observations WHERE observed_at >= ? AND observed_at < ?)
           AND ((o.observed_at >= ? AND o.observed_at < ?) OR o.observed_at = (
             SELECT MAX(p.observed_at) FROM observations p WHERE p.item_id = o.item_id AND p.observed_at < ?))))
-      ORDER BY o.observed_at, o.run_id`).bind(now, cutoff, now - 15 * 86400000, now - 86400000,
-        now - 15 * 86400000, now - 86400000, now - 15 * 86400000)
+      ORDER BY o.observed_at, o.run_id`).bind(now, cutoff, now - BASELINE_WINDOW_START_MS, now - BASELINE_WINDOW_END_MS,
+        now - BASELINE_WINDOW_START_MS, now - BASELINE_WINDOW_END_MS, now - BASELINE_WINDOW_START_MS)
       .all<Observation & { item_id: string }>(),
     db.prepare(`SELECT k.* FROM story_keys k WHERE story_id IN (${eligibleStories}) OR story_id IN (${matchingArrivalKeys}) ORDER BY kind, key`).bind(cutoff)
       .all<IdentityKey & { story_id: string }>(),
@@ -103,7 +105,7 @@ export async function loadEngineInput(db: D1Database, options: LoadOptions): Pro
   }));
   const baselineSamples: VelocitySample[] = itemRows.results.filter(row => row.removed_at === null && row.kind !== 'rss').flatMap(row => {
     const facts: ItemFacts = { ...itemFacts(row, observations.get(row.id) ?? []), vector: new Float32Array(0) };
-    return velocityEvidence(facts, options.now).filter(sample => sample.at >= options.now - 15 * 86400000 && sample.at < options.now - 86400000)
+    return velocityEvidence(facts, options.now).filter(sample => sample.at >= options.now - BASELINE_WINDOW_START_MS && sample.at < options.now - BASELINE_WINDOW_END_MS)
       .map(sample => ({ ...sample, normKey: facts.normKey }));
   });
   return { arrivals, stories: storyRows.results.map(row => engineStory(row, byStory.get(row.id) ?? [], { observations, keys: keys.get(row.id) ?? [], now: options.now })),

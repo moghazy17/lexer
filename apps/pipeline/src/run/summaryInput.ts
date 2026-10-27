@@ -1,5 +1,6 @@
 import type { SummaryInput } from '../domain/summary.js';
-import { Http, HttpError } from '../sources/http.js';
+import { SourceDeadlineError } from './errors.js';
+import { Http, HttpError, HttpRequestError, HttpTimeoutError } from '../sources/http.js';
 
 const githubApi = 'https://api.github.com';
 const hnApi = 'https://hacker-news.firebaseio.com/v0/item';
@@ -47,7 +48,7 @@ export class InvalidSourceResponseError extends Error {
 }
 
 export function isOptionalInputFailure(error: unknown): boolean {
-  return error instanceof HttpError || error instanceof InvalidSourceResponseError || (error instanceof Error && !(error instanceof TypeError) && !(error instanceof RangeError)
+  return error instanceof HttpError || error instanceof HttpRequestError || error instanceof HttpTimeoutError || error instanceof SourceDeadlineError || error instanceof InvalidSourceResponseError || (error instanceof Error && !(error instanceof TypeError) && !(error instanceof RangeError)
     && (error.name === 'AbortError' || error.name === 'TimeoutError' || error.message === 'request timed out after 20 seconds'
       || (error.message.startsWith('request failed: ') && error.cause !== undefined) || error.message === 'Source deadline exceeded after 3 minutes'));
 }

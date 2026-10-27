@@ -46,3 +46,25 @@ export async function finishRun(db: D1Database, lease: RunLease, status: 'comple
     .bind(status, now, JSON.stringify(lease.stats), lease.runId, lease.leaseUntil, status, now).run();
   if (result.meta.changes !== 1 && status === 'completed') throw new Error(`run lease lost: ${lease.runId}`);
 }
+
+export async function readMatchCheckpoint(db: D1Database, runId: string) {
+  return db.prepare('SELECT stage, stats, started_at FROM runs WHERE id = ?')
+    .bind(runId).first<{ stage: string | null; stats: string; started_at: number }>();
+}
+
+export async function readPublishedCount(db: D1Database, runId: string) {
+  return db.prepare("SELECT json_extract(stats, '$.storiesPublished') AS published FROM runs WHERE id = ?")
+    .bind(runId).first<{ published: number | null }>();
+}
+
+export async function watchdogLastRun(db: D1Database, now: number) {
+  await db.prepare('INSERT INTO watchdog_state (id, first_tick_at) VALUES (1, ?) ON CONFLICT DO NOTHING').bind(now).run();
+  const firstTick = await db.prepare('SELECT first_tick_at FROM watchdog_state WHERE id = 1').first<{ first_tick_at: number }>();
+  const last = await db.prepare("SELECT id, finished_at FROM runs WHERE status = 'completed' ORDER BY finished_at DESC LIMIT 1")
+    .first<{ id: string; finished_at: number }>();
+  return { last, firstTick: firstTick!.first_tick_at };
+}
+
+export async function earliestRunStart(db: D1Database) {
+  return db.prepare('SELECT started_at FROM runs ORDER BY started_at LIMIT 1').first<{ started_at: number }>();
+}

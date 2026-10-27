@@ -1,3 +1,4 @@
+import { knownSecrets } from './secrets.js';
 import type { Config } from '../domain/types.js';
 import type { Env } from '../env.js';
 import { acquireRun, checkpointRun, finishRun, RUN_STAGES, type RunStage, type RunStats } from '../store/runs.js';
@@ -5,7 +6,8 @@ import { loadConfig } from '../store/settings.js';
 import { Http, type FetchImplementation } from '../sources/http.js';
 import { fetchStage } from './stages/fetch.js';
 import { alertStage } from './stages/alert.js';
-import { embedStage, type Embedder } from './stages/embed.js';
+import { embedStage } from './stages/embed.js';
+import type { Embedder } from '../ports/embedder.js';
 import { matchStage } from './stages/match.js';
 import { scoreStage } from './stages/score.js';
 import { maintainStage } from './stages/maintain.js';
@@ -45,7 +47,7 @@ export async function runPipeline(event: Pick<ScheduledController, 'scheduledTim
   const lease = await acquireRun(env.DB, event.scheduledTime, now, cfg.version);
   if (!lease) return;
   const http = new Http(options.fetchImpl ?? globalThis.fetch, {
-    knownSecrets: Object.values(env).filter((value): value is string => typeof value === 'string'),
+    knownSecrets: knownSecrets(env),
   });
   const ctx: RunContext = { runId: lease.runId, now, env, db: env.DB, cfg, stats: lease.stats, http };
   try {

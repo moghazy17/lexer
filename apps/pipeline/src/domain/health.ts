@@ -50,7 +50,7 @@ export function nextSourceHealth(
   };
 }
 
-export function watchdog(lastCompletedAt: Ms | undefined, stalledOpen: boolean, now: Ms, _cfg?: Config): { alert?: HealthAlert } {
+export function pipelineStallCheck(lastCompletedAt: Ms | undefined, stalledOpen: boolean, now: Ms, _cfg?: Config): { alert?: HealthAlert } {
   const elapsed = lastCompletedAt === undefined ? undefined : now - lastCompletedAt;
   const stalled = elapsed === undefined || elapsed >= WATCHDOG_STALL_MS;
   if (stalled && !stalledOpen) return { alert: {

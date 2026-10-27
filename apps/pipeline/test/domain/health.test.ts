@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextSourceHealth, watchdog, type SourceHealth } from '../../src/domain/health.js';
+import { nextSourceHealth, pipelineStallCheck as watchdog, type SourceHealth } from '../../src/domain/health.js';
 import type { Config } from '../../src/domain/types.js';
 
 const cfg: Config = {

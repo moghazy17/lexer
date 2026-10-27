@@ -11,6 +11,8 @@ export const BASELINE_PRIOR_COUNT = 10;
 export const MAD_FLOOR = 0.1;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+export const BASELINE_WINDOW_START_MS = 15 * DAY;
+export const BASELINE_WINDOW_END_MS = DAY;
 const MAD_NORMAL_SCALE = 1.4826;
 
 function median(values: readonly number[]): number {
@@ -37,7 +39,7 @@ function fit(normKey: NormKey, values: readonly number[], prior: Pick<Baseline, 
 export function fitBaselines(samples: readonly VelocitySample[], priors: readonly Baseline[], now: Ms, cfg: Config): Baseline[] {
   const groups = new Map<NormKey, number[]>(priors.map(prior => [prior.normKey, []]));
   for (const sample of samples) {
-    if (sample.at < now - 15 * DAY || sample.at >= now - DAY) continue;
+    if (sample.at < now - BASELINE_WINDOW_START_MS || sample.at >= now - BASELINE_WINDOW_END_MS) continue;
     const values = groups.get(sample.normKey) ?? [];
     values.push(Math.log1p(Math.max(0, sample.velocity)));
     groups.set(sample.normKey, values);

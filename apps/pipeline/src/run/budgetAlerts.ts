@@ -1,11 +1,11 @@
-import { periodFor } from '../domain/budget.js';
+import { budgetCap, periodFor } from '../domain/budget.js';
 import { alertStatements, closeExpiredCaps } from '../store/alerts.js';
 import { markCapAlerted, readLedger } from '../store/spend.js';
 import type { RunContext } from './runPipeline.js';
 
 export async function queueCapAlert(ctx: RunContext, service: 'haiku' | 'x'): Promise<void> {
   const period = periodFor(service, ctx.now);
-  const cap = service === 'haiku' ? ctx.cfg.budget.haikuUsd : ctx.cfg.budget.xUsd;
+  const cap = budgetCap(service, ctx.cfg);
   await closeExpiredCaps(ctx.db, period, ctx.now);
   await ctx.db.batch(alertStatements(ctx.db, { kind: 'cap_reached', subject: service, service, cap, period, openedAt: ctx.now }));
   await markCapAlerted(ctx.db, { period, service, cap });

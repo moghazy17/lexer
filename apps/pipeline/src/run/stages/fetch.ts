@@ -1,3 +1,5 @@
+import { SourceDeadlineError } from '../errors.js';
+import { knownSecrets } from '../secrets.js';
 import { redactSecrets } from '../../domain/redact.js';
 import { decide, periodFor } from '../../domain/budget.js';
 import { addActualCost, readLedger } from '../../store/spend.js';
@@ -10,17 +12,13 @@ import { HnSource } from '../../sources/hn.js';
 import { RssSource } from '../../sources/rss.js';
 import { XPartialFetchError, XSource } from '../../sources/x.js';
 import type { FetchResult, Source } from '../../sources/source.js';
-import { knownKeys, listRecheck, persistFetchResult } from '../../store/items.js';
+import { knownKeys, listRecheck, listTrackedRepos, persistFetchResult } from '../../store/items.js';
 import { Db } from '../../store/db.js';
-import { readWatchlistState, writeRssState, writeWatchlistState, type RssState, type WatchlistState } from '../../store/sourcesState.js';
+import { readWatchlistState, writeRssState, writeWatchlistState, type RssState, type WatchlistState, listEnabledSources, type SourceRow } from '../../store/sourcesState.js';
 import type { RunContext } from '../runPipeline.js';
 
 export const SOURCE_DEADLINE_MS = 3 * 60_000;
 interface FetchOptions { allowRead?: (estimateUsd: number) => boolean }
-interface SourceRow {
-  id: string; kind: string; url: string | null; publisher: string | null;
-  etag: string | null; last_modified: string | null;
-}
 
 function buildSource(row: SourceRow, ctx: RunContext, watchlist: readonly WatchlistState[], options: FetchOptions): Source {
   switch (row.kind) {
@@ -41,7 +39,7 @@ function buildSource(row: SourceRow, ctx: RunContext, watchlist: readonly Watchl
 async function deadline<T>(operation: () => Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('Source deadline exceeded after 3 minutes')), SOURCE_DEADLINE_MS);
+    timer = setTimeout(() => reject(new SourceDeadlineError('Source deadline exceeded after 3 minutes')), SOURCE_DEADLINE_MS);
   });
   try { return await Promise.race([operation(), timeout]); }
   finally { clearTimeout(timer!); }
@@ -69,7 +67,7 @@ async function fetchSource(ctx: RunContext, input: FetchInput): Promise<Outcome>
     }));
   } catch (error) {
     // A Source failure is isolated; persistence failures must fail the run so it can resume.
-    const message = redactSecrets(error instanceof Error ? error.message : String(error), Object.values(ctx.env).filter((value): value is string => typeof value === 'string'));
+    const message = redactSecrets(error instanceof Error ? error.message : String(error), knownSecrets(ctx.env));
     if (error instanceof XPartialFetchError) {
       const partial = await persistSource(ctx, row, error.result);
       return { ...partial, status: 'failed', error: message };
@@ -94,10 +92,7 @@ async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResul
 }
 
 async function trackedRepos(db: D1Database, runId: string): Promise<string[]> {
-  const linked = await db.prepare(`SELECT DISTINCT i.repo FROM items i LEFT JOIN stories s ON s.id = i.story_id
-    WHERE i.repo IS NOT NULL AND i.removed_at IS NULL
-      AND (s.state = 'active' OR (i.story_id IS NULL AND i.first_seen_at >= (SELECT started_at FROM runs WHERE id = ?)))
-    ORDER BY s.last_activity_at DESC, i.repo`).bind(runId).all<{ repo: string }>();
+  const linked = await listTrackedRepos(db, runId);
   return [...new Set(linked.results.map(row => row.repo)
     .map(repo => canonicalize(repo.startsWith('http') ? repo : `https://github.com/${repo}`).repo)
     .filter((repo): repo is string => repo !== undefined))];
@@ -123,7 +118,7 @@ export async function fetchStage(ctx: RunContext, options: FetchOptions = {}): P
     return true;
   } };
   const [sources, watchlist, recheck] = await Promise.all([
-    ctx.db.prepare('SELECT id, kind, url, publisher, etag, last_modified FROM sources WHERE enabled = 1 ORDER BY id').all<SourceRow>(),
+    listEnabledSources(ctx.db),
     readWatchlistState(ctx.db), listRecheck(ctx.db),
   ]);
   const outcomes = await Promise.all(sources.results.filter(row => row.kind !== 'github').map(row =>

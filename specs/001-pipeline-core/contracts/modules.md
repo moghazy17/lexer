@@ -153,7 +153,7 @@ interface PublicationInput {
 ```ts
 function decide(ledger: Ledger, request: { service: 'haiku' | 'x' | 'workers_ai'; estimate: number; purpose?: 'embed' | 'summary' }, cfg: Config, now: Ms):
   { allow: boolean; capReachedNow: boolean };
-function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackHealthy: boolean, cfg: Config, now: Ms):
+function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackAllowed: boolean, cfg: Config, now: Ms):
   'haiku' | 'fallback' | 'links_only';
 ```
 
@@ -162,25 +162,28 @@ Haiku and X are capped per calendar month (UTC); Workers AI per UTC day, in Neur
 ## health
 
 ```ts
-function nextSourceHealth(h: SourceHealth, outcome: { ok: true } | { ok: false; error: string } | { skipped: 'cap' | 'disabled' }, cfg: Config):
+function nextSourceHealth(h: SourceHealth, outcome: { ok: true } | { ok: false; error: string } | { skipped: 'cap' | 'disabled' }, cfg: Config, now: Ms, knownSecrets: readonly string[]):
   { health: SourceHealth; alert?: Alert };
-function watchdog(lastCompletedAt: Ms | undefined, stalledOpen: boolean, now: Ms, cfg: Config): { alert?: Alert };
+function pipelineStallCheck(lastCompletedAt: Ms | undefined, stalledOpen: boolean, now: Ms, cfg?: Config): { alert?: Alert };
 ```
 
 - Alert on exactly the 3rd consecutive failure; recovery notice on the first success after an alert. `skipped` leaves the streak unchanged [FR-034].
 - The error is cut to 300 characters and passed through `redactSecrets` before it is stored or alerted [FR-035, FR-039].
-- `watchdog` alerts once when `now − lastCompletedAt ≥ 9h`. It runs on its own hourly cron schedule, which does not depend on a run completing.
+- `pipelineStallCheck` alerts once when `now − lastCompletedAt ≥ 9h`. It runs on its own hourly cron schedule, which does not depend on a run completing.
 
 ## Ports
 
 ```ts
 interface Source {
   readonly id: SourceId;
-  fetch(ctx: { now: Ms; known: (key: string) => boolean; trackedRepos: readonly string[]; http: Http }): Promise<FetchResult>;
+  fetch(ctx: { now: Ms; known: (key: string) => boolean; recheck: readonly string[]; trackedRepos: readonly string[]; http: Http }): Promise<FetchResult>;
 }
 interface FetchResult {
   items: readonly RawItem[];             // new or re-seen Items (re-seen → only an observation is stored)
   observations: readonly { sourceKey: string; activity: number; raw: unknown }[];
+  removals: readonly string[];
+  githubRepos?: readonly string[];
+  malformed: number; validRecords?: number; skippedCap?: boolean; state?: unknown;
   starSnapshots?: readonly { repo: string; stars: number }[];  // GitHub only
   costUsd?: number;                      // X only: actual posts read × price
 }
@@ -192,7 +195,9 @@ Adapters: `hn`, `hfModels`, `hfPapers`, `rss` (one instance per feed row), `x`, 
 - A thrown error or a `FetchResult` with zero valid records after a non-empty response means the Source failed.
 
 ```ts
-interface Embedder { embed(texts: readonly string[]): Promise<Vector[]>; readonly version: string }
+interface Embedder { readonly version: string; readonly recipe: string; embed(items: readonly EmbedItem[]): Promise<EmbedResult> }
+interface EmbedItem { readonly id: string; readonly title: string; readonly excerpt?: string }
+interface EmbedResult { readonly embeddings: readonly { itemId: string; vector: Vector }[]; readonly failures: readonly { itemId: string; error: string }[]; readonly neurons: number; readonly neuronsEstimated: boolean }
 ```
 Adapters: Workers AI bge-m3 (batched), and a deterministic test fake that hashes the text into a vector, or uses fixture vectors.
 
