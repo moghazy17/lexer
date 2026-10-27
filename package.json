@@ -1,14 +1,26 @@
 {
   "private": true,
   "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
   "devDependencies": {
     "e2e": "^0.21.3",
     "@e2e-dev/web": "^0.15.3",
     "ai": "^7.0.0",
     "zod": "^4.1.8",
-    "@ai-sdk/openai": "^4.0.0"
+    "@ai-sdk/openai": "^4.0.0",
+    "eslint": "^10.0.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.0.0"
   },
   "scripts": {
-    "test:e2e": "e2e run"
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "test:e2e": "e2e run",
+    "calibrate": "tsx tools/calibrate/src/calibrate.ts"
   }
 }

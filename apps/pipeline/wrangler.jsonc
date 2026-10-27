@@ -1,0 +1,26 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "lexer-pipeline",
+  "main": "src/index.ts",
+  "workers_dev": false,
+  "compatibility_date": "2026-10-01",
+  "triggers": {
+    "crons": ["0 */3 * * *", "17 * * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lexer",
+      "database_id": "a28f7677-54cb-4b50-9451-bfc6a7ed59dd",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "ai": { "binding": "AI" },
+  "limits": { "cpu_ms": 300000 },
+  "vars": {
+    "AI_GATEWAY_ACCOUNT": "b8a13f24807f3238b3139e4384f2f96e",
+    "AI_GATEWAY_ID": "lexer",
+    "ANTHROPIC_VIA_GATEWAY": "1"
+  },
+  "observability": { "enabled": true }
+}

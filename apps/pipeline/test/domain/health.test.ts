@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { nextSourceHealth, pipelineStallCheck as watchdog, type SourceHealth } from '../../src/domain/health.js';
+import type { Config } from '../../src/domain/types.js';
+
+const cfg: Config = {
+  version: 'test', publish: { bar: 1 },
+  hot: { defaults: {}, tauHours: 24, rssContribution: 0.9, cap: 1.5, mapKnots: [] },
+  match: { tMatch: 0.8, tAnchor: 0.7 }, relevance: { threshold: 0, version: 'test' },
+  hn: { minPoints: 20 }, summary: { maxPerRun: 40 },
+  budget: { haikuUsd: 3, xUsd: 5, workersAiNeuronsDay: 10_000 },
+};
+const hour = 3_600_000;
+const healthy: SourceHealth = Object.freeze({
+  sourceId: 'rss:lab', sourceName: 'Lab', consecutiveFailures: 0, alertOpen: false, lastSuccessAt: hour,
+});
+
+describe('nextSourceHealth', () => {
+  it('clears a single failure on success without a recovery notice and starts a fresh streak', () => {
+    const failed = nextSourceHealth(healthy, { ok: false, error: 'timeout' }, cfg, 3 * hour, []);
+    const recovered = nextSourceHealth(failed.health, { ok: true }, cfg, 6 * hour, []);
+    expect(recovered).toEqual({ health: { ...healthy, lastSuccessAt: 6 * hour } });
+    expect(nextSourceHealth(recovered.health, { ok: false, error: 'again' }, cfg, 9 * hour, []))
+      .toEqual({ health: { ...healthy, lastSuccessAt: 6 * hour, lastError: 'again', consecutiveFailures: 1 } });
+  });
+
+  it.each(['cap', 'disabled'] as const)('a Source skipped for %s retains its entire health state', (skipped) => {
+    const health = Object.freeze({ ...healthy, consecutiveFailures: 3, alertOpen: true, lastError: 'timeout' });
+    expect(nextSourceHealth(health, { skipped }, cfg, 12 * hour, [])).toEqual({ health });
+  });
+
+  it.each([
+    ['Bearer abc123 hf_private https://discord.com/api/webhooks/123/secret custom-secret', '[redacted] [redacted] [redacted] [redacted]'],
+    [`${'x'.repeat(295)} boundary-secret`, `${'x'.repeat(295)} [red`],
+    ['x'.repeat(301), 'x'.repeat(300)],
+  ])('stores and alerts only the redacted, capped error: %s', (error, expected) => {
+    const next = nextSourceHealth({ ...healthy, consecutiveFailures: 2 }, { ok: false, error }, cfg, 9 * hour,
+      ['custom-secret', 'boundary-secret']);
+    expect(next.health.lastError).toBe(expected);
+    expect(next.alert).toMatchObject({ lastError: expected });
+  });
+
+  it('preserves an absent last success so a failing Source can be rendered as never successful', () => {
+    const { lastSuccessAt: _lastSuccessAt, ...neverSucceeded } = healthy;
+    const next = nextSourceHealth({ ...neverSucceeded, consecutiveFailures: 2 }, { ok: false, error: 'timeout' }, cfg, 9 * hour, []);
+    expect(next.alert).toMatchObject({ lastSuccessAt: undefined, sourceName: 'Lab', failedRuns: 3 });
+  });
+
+  it('alerts exactly on the third failure and recovers once with the complete failed-run count', () => {
+    let health = healthy;
+    for (let count = 1; count <= 4; count++) {
+      const next = nextSourceHealth(health, { ok: false, error: `failure ${count}` }, cfg, count * 3 * hour, []);
+      expect(next.health.consecutiveFailures).toBe(count);
+      expect(next.health.lastSuccessAt).toBe(hour);
+      expect(next.health.lastError).toBe(`failure ${count}`);
+      if (count === 3) {
+        expect(next.alert).toEqual({
+          kind: 'source_failing', subject: 'rss:lab', openedAt: 9 * hour, sourceName: 'Lab',
+          lastError: 'failure 3', lastSuccessAt: hour, failedRuns: 3,
+        });
+      } else expect(next.alert).toBeUndefined();
+      expect(next.health.alertOpen).toBe(count >= 3);
+      health = next.health;
+    }
+    const recovery = nextSourceHealth(health, { ok: true }, cfg, 15 * hour, []);
+    expect(recovery.health).toEqual({ ...healthy, lastSuccessAt: 15 * hour });
+    expect(recovery.alert).toEqual({
+      kind: 'source_recovered', subject: 'rss:lab', openedAt: 15 * hour, sourceName: 'Lab', failedRuns: 4,
+    });
+    expect(nextSourceHealth(recovery.health, { ok: true }, cfg, 18 * hour, []).alert).toBeUndefined();
+    expect(healthy.consecutiveFailures).toBe(0);
+  });
+});
+
+describe('watchdog', () => {
+  it.each([
+    [9 * hour - 1, false],
+    [9 * hour, true],
+    [10 * hour, true],
+  ])('after %i ms since completion, raises a stalled alert: %s', (elapsed, stalled) => {
+    const decision = watchdog(hour, false, hour + elapsed, cfg);
+    if (stalled) expect(decision.alert).toEqual({
+      kind: 'pipeline_stalled', subject: 'pipeline', openedAt: hour + elapsed,
+      stalledSince: hour, hours: elapsed / hour,
+    });
+    else expect(decision).toEqual({});
+  });
+
+  it('suppresses repeated stalled notices and emits recovery once a run has completed', () => {
+    expect(watchdog(hour, true, 12 * hour, cfg)).toEqual({});
+    expect(watchdog(12 * hour, true, 12 * hour, cfg)).toEqual({ alert: {
+      kind: 'pipeline_recovered', subject: 'pipeline', openedAt: 12 * hour, lastCompletedAt: 12 * hour,
+    } });
+    expect(watchdog(12 * hour, false, 13 * hour, cfg)).toEqual({});
+  });
+
+  it('alerts once if no run has ever completed without inventing a completion time or elapsed hours', () => {
+    expect(watchdog(undefined, false, 20 * hour, cfg)).toEqual({ alert: {
+      kind: 'pipeline_stalled', subject: 'pipeline', openedAt: 20 * hour,
+      stalledSince: undefined, hours: undefined,
+    } });
+    expect(watchdog(undefined, true, 21 * hour, cfg)).toEqual({});
+  });
+});

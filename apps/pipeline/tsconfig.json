@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
+    "outDir": "../../node_modules/.tsbuild/pipeline",
+    "rootDir": "."
+  },
+  "include": ["src", "test", "test/fixtures/**/*.json", "*.ts", "seed/*.json"],
+  "references": [{ "path": "../../packages/shared" }]
+}

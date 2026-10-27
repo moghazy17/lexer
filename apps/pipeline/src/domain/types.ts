@@ -1,0 +1,89 @@
+export type Ms = number;
+export type SourceId = string;
+export type NormKey = string;
+export type Vector = Float32Array;
+export type Topic = 'Models' | 'Tools' | 'Repos' | 'Industry';
+
+export interface Config {
+  readonly version: string;
+  readonly publish: { readonly bar: number };
+  readonly hot: {
+    readonly tauHours: number;
+    readonly rssContribution: number;
+    readonly cap: number;
+    readonly mapKnots: readonly (readonly [number, number])[];
+    readonly defaults: Readonly<Record<NormKey, { readonly median: number; readonly mad: number }>>;
+  };
+  readonly match: { readonly tMatch: number; readonly tAnchor: number };
+  readonly relevance: { readonly threshold: number; readonly version: string };
+  readonly hn: { readonly minPoints: number };
+  readonly summary: { readonly maxPerRun: number };
+  readonly budget: {
+    readonly haikuUsd: number;
+    readonly xUsd: number;
+    readonly workersAiNeuronsDay: number;
+  };
+}
+
+export interface ItemFacts {
+  readonly id: string;
+  readonly sourceId: SourceId;
+  readonly sourceKind: string;
+  readonly publisher?: string;
+  readonly normKey: NormKey;
+  readonly canonicalUrl?: string;
+  readonly repo?: string;
+  readonly hfModel?: string;
+  readonly publishedAt?: Ms;
+  readonly firstSeenAt: Ms;
+  readonly backfill: boolean;
+  readonly vector: Vector;
+  readonly observations: readonly { readonly at: Ms; readonly activity: number }[];
+  readonly removed: boolean;
+  readonly trackedOnly?: boolean;
+  readonly contributingSourceFailed?: boolean;
+}
+
+export interface StoryState {
+  readonly id: string;
+  readonly state: 'active' | 'closed';
+  readonly anchorItemId: string;
+  readonly previousStoryId?: string;
+  readonly lastActivityAt: Ms;
+  readonly closedAt?: Ms;
+  readonly hotScore: number;
+  readonly relevant: boolean;
+  readonly relevanceScore: number;
+  readonly publishedAt?: Ms;
+  readonly pinned: boolean;
+  readonly hidden: boolean;
+  readonly mergedInto?: string;
+  readonly topic?: Topic;
+  readonly summaryMode: 'none' | 'haiku' | 'fallback' | 'links_only';
+  readonly summarySources: readonly SourceId[];
+}
+
+export interface Baseline {
+  readonly normKey: NormKey;
+  readonly median: number;
+  readonly mad: number;
+  readonly n: number;
+  readonly fittedAt: Ms;
+}
+
+export interface VelocitySample {
+  readonly normKey: NormKey;
+  readonly at: Ms;
+  readonly velocity: number;
+}
+
+export interface ReferenceSet {
+  readonly positives: readonly Vector[];
+  readonly negatives: readonly Vector[];
+}
+
+export interface Alert {
+  readonly kind: 'source_failing' | 'source_recovered' | 'pipeline_stalled' | 'pipeline_recovered' | 'cap_reached';
+  readonly subject: string;
+  readonly openedAt: Ms;
+}

@@ -1,0 +1,28 @@
+{
+  "name": "@lexer/pipeline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "clear-item": "tsx scripts/clear-item.ts",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:domain": "vitest run --project domain",
+    "bench": "vitest bench --run --project 'domain*'",
+    "seed:local": "tsx scripts/seed.ts && wrangler d1 execute lexer --local --file=seed/.local.sql",
+    "record": "tsx --env-file-if-exists=.dev.vars scripts/record.ts"
+  },
+  "dependencies": {
+    "@lexer/shared": "*",
+    "fast-xml-parser": "^5.11.0",
+    "ulid": "^3.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.4.7",
+    "@cloudflare/workers-types": "^5.20261025.0",
+    "@types/node": "^24.19.2",
+    "tsx": "^4.23.15",
+    "vitest": "^5.0.0",
+    "wrangler": "^4.150.0"
+  }
+}

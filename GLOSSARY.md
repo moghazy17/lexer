@@ -20,6 +20,14 @@ _Avoid_: Article, post, news, cluster
 How strongly a Story is trending right now. It combines how fast it is rising compared with its Sources' normal level, how many Sources mention it, and how recent it is.
 _Avoid_: Rank, popularity, trend score
 
+**Star snapshot**:
+A GitHub repo's star count saved at one ingest run. The change between a repo's snapshots is its velocity, which feeds its Hot score.
+_Avoid_: Star history, star count (when meaning the saved reading)
+
+**Relevance check**:
+The test a Story must pass before it can be Published: is it about AI models, software, dev tools or repos? A Story that fails is kept and keeps absorbing Items, but is not Published unless it is Pinned.
+_Avoid_: Filter, moderation, spam check
+
 **Hot**:
 Describes a Story whose Hot score is high enough to get a badge in the feed. Hot does not affect delivery; Channels only receive Digests.
 _Avoid_: Trending, viral, top
@@ -29,7 +37,7 @@ Describes a Story whose Hot score has crossed the minimum bar, so it is summariz
 _Avoid_: Live, visible, approved
 
 **Headline**:
-The neutral, non-clickbait title Lexer writes for a Story, separate from the titles of its Items.
+The neutral, non-clickbait title Lexer writes for a Story, separate from the titles of its Items. When no summarizer is available (links-only mode), the Headline is the clearest Item title, cleaned of clickbait markers, until a written Headline replaces it.
 _Avoid_: Title (when meaning the Story's own)
 
 **Bump**:
