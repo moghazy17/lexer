@@ -127,7 +127,9 @@ All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexe
   - HN: Items in active Stories are re-read every run, so `deleted`/`dead` is seen within one run and the text is cleared (FR-007b).
   - X: posts are read once, so Lexer doesn't detect deletions by polling. Their text is cleared 30 days after the Story closes, and an Admin report clears it at once.
   - Other Sources: removal is detected when a re-check returns 404 or 410.
-- **Rationale**: honours deletions without paying to re-read X posts. Whether X's developer terms need more than this (e.g. compliance streams) is **unconfirmed**. Check against the current X Developer Agreement before launch; this is a launch task.
+- **Rationale**: honours deletions without paying to re-read X posts.
+- **Terms check (2026-10-27)**: the X Developer Agreement (last updated 2026-04-27, §IV.B) requires deleting or modifying X Content within 24 hours of a written request from X or the post's author; `npm run clear-item` covers this. The X Developer Policy also asks that stored X Content be kept up to date with X and that deletions on X be mirrored as soon as reasonably possible. Read-once storage does not detect deletions on X. The Compliance Firehose that would detect them is an Enterprise product.
+- **Accepted risk**: the Admin chose to keep read-once storage and the 30-day clearing, and to delete on request within 24 hours. If X raises it, the fallbacks are clearing X text once the Story is summarized, or batch-checking X posts before publishing.
 
 ## Open (unconfirmed, low impact)
 

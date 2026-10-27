@@ -44,9 +44,11 @@ Do these in order. Tick each box when it is done.
 
 ## Terms and content
 
-- [ ] **X deletion terms.** Confirm the current X Developer Agreement against FR-007b: X Items are
+- [x] **X deletion terms.** Confirm the current X Developer Agreement against FR-007b: X Items are
       read once, their text is cleared 30 days after their Story closes, and an Admin report clears
       it at once (`npm run clear-item`). If the agreement needs more (for example compliance
       streams), stop and plan it before launch (research R13).
+      Checked 2026-10-27: see research R13. Admin decision: keep FR-007b as is, and delete within
+      24 hours when X or the post's author asks.
 - [ ] **Copied text spot check.** Before each release, read 20 Published Stories and confirm none
       contains copied article text (SC-008).

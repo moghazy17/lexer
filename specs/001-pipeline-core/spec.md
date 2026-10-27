@@ -315,7 +315,7 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - A Source's normal level is taken from roughly its last 14 days of history; a per-Source default is used until that history exists.
 - The fallback summarizer is the free fallback model named in the constitution. In links-only mode the Headline is the clearest Item title, cleaned of clickbait markers, until a summary replaces it (see the Headline definition in `GLOSSARY.md`).
 - The watchdog (FR-035a) runs in the same Worker as the pipeline. It catches crashed, stuck or skipped runs, but not a broken deploy or a removed Worker. That gap is accepted for v1 (research R11).
-- X developer terms are assumed to require honouring deletions of posts Lexer stores. FR-007b's clearing rule is the v1 answer. Confirm against the current X Developer Agreement before launch.
+- X developer terms require honouring deletions of posts Lexer stores. FR-007b's clearing rule, plus deleting within 24 hours of a request from X or the post's author, is the v1 answer. It was checked against the current terms on 2026-10-27, and the remaining gap is an accepted risk (research R13).
 - Pinned Stories still follow the 7-day lifetime rule for Bumps; Pin only affects ordering and Published state.
 - Similarity matching compares an Item against Stories with Items from the last 72 hours; exact link/repo/model matching applies to any active (not closed) Story.
 - Items, Stories and Star snapshots are kept indefinitely at v1 volumes (a few hundred new Items per run); pruning can be added later.
