@@ -13,6 +13,18 @@ const haiku = { mode: 'haiku' as const, async summarize() { return { raw, costUs
 beforeEach(reset);
 afterEach(() => vi.useRealTimers());
 
+it('excludes tracking-only GitHub Items from the Sources recorded at summary time', async () => {
+  await story('a');
+  await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  await env.DB.prepare("UPDATE sources SET publisher = NULL WHERE kind != 'rss'").run();
+  await item('tracked', { source: 'github' });
+  await env.DB.prepare("UPDATE items SET story_id = 'a', tracked_only = 1 WHERE id = 'tracked'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  await summarizeStage(ctx, { haiku });
+  expect(await env.DB.prepare("SELECT summary_sources FROM stories WHERE id = 'a'").first())
+    .toEqual({ summary_sources: '["Lab"]' });
+});
+
 it('classifies model and transport failures without hiding programming errors', async () => {
   expect(isSummarizerUnavailable(Object.assign(new Error('model unavailable'), { name: 'AiError' }))).toBe(true);
   expect(isSummarizerUnavailable(new Error('Summary deadline exceeded'))).toBe(true);

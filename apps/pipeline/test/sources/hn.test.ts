@@ -34,6 +34,11 @@ describe('HnSource', () => {
     expect(result.removals).toEqual(['4', '5']);
   });
 
+  it('reports deletions encountered in the top list even outside active Stories', async () => {
+    const result = await new HnSource().fetch(context(fakeHttp(routes())));
+    expect(result.removals).toEqual(['4', '5']);
+  });
+
   it('never exposes HN usernames', async () => {
     const result = await new HnSource().fetch(context(fakeHttp(routes())));
     expect(JSON.stringify(result)).not.toContain('private');

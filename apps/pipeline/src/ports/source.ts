@@ -11,6 +11,7 @@ export interface RawItem {
   readonly repo?: string;
   readonly hfModel?: string;
   readonly publisher?: string;
+  readonly trackedOnly?: boolean;
 }
 
 export interface FetchResult {

@@ -149,7 +149,7 @@ tools/
   6. Load the engine input: active Stories, the 72h vectors, baseline samples and references.
   7. Run `storyEngine.advance`.
   8. Persist its decisions.
-  9. Summarize up to 40 Stories through the budget-chosen summarizer.
+  9. Summarize up to 40 Stories through the budget-chosen summarizer, with a six-minute wall-clock budget to keep the run within its 15-minute limit. Deferred Stories are summarized in the next run (FR-037, SC-005).
   10. Update Source health and send alerts.
   11. Mark the run completed and release the lease.
 - **Commits and resume**: each stage after fetching commits with `db.batch()` and records `runs.stage`.

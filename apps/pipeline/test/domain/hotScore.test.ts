@@ -37,6 +37,17 @@ it('low-baseline Sources beat high-baseline Sources and independent Sources add'
   expect(score([item(), item({ id: 'duplicate' })]).hot).toBeCloseTo(0.35);
 });
 
+it('tracked-only repo activity can strengthen existing evidence without adding a corroborating Source', () => {
+  const hn = item({ repo: 'o/r' });
+  const tracked = item({ id: 'tracked', sourceId: 'github', repo: 'o/r', trackedOnly: true,
+    observations: [{ at: now - hour, activity: 0 }, { at: now, activity: Math.expm1(5) }] });
+  const result = score([hn, tracked]);
+  expect(result.hot).toBeCloseTo(1.4);
+  expect(result.breakdown).toEqual({ hn: expect.closeTo(1.4) });
+  expect(score([{ ...tracked, observations: [] }, hn]).hot).toBeCloseTo(0.35);
+  expect(score([hn, { ...tracked, trackedOnly: false }]).hot).toBeCloseTo(1.75);
+});
+
 it('decays the strongest evidence independently without a later tiny delta refreshing it', () => {
   const original = item();
   const bumped = item({ observations: [...original.observations, { at: now + 6 * hour, activity: Math.expm1(2) + 0.01 }] });
@@ -104,6 +115,23 @@ it('X uses engagement per hour since publication with a 30 minute minimum and ac
 });
 
 describe('baseline fitting', () => {
+  it('uses configurable Source defaults for both unseen scoring and sparse baseline fitting, with account overrides for X', () => {
+    const configured = { ...cfg, hot: { ...cfg.hot, defaults: {
+      hn: { median: 0, mad: 1 / 1.4826 }, github: { median: 2, mad: 0.5 },
+      x: { median: 1, mad: 0.5 }, 'x:lab': { median: 3, mad: 0.5 },
+    } } };
+    expect(hotScore([item()], new Map(), now, configured).hot).toBeCloseTo(0.35);
+    expect(hotScore([item({ sourceId: 'github', normKey: 'github' })], new Map(), now, configured).hot).toBe(0);
+    const fitted = fitBaselines([
+      { normKey: 'github', at: now - 2 * day, velocity: Math.expm1(4) },
+      { normKey: 'x:lab', at: now - 2 * day, velocity: Math.expm1(4) },
+      { normKey: 'x:other', at: now - 2 * day, velocity: Math.expm1(4) },
+    ], [], now, configured);
+    expect(fitted.find(b => b.normKey === 'github')?.median).toBeCloseTo(24 / 11);
+    expect(fitted.find(b => b.normKey === 'x:lab')?.median).toBeCloseTo(34 / 11);
+    expect(fitted.find(b => b.normKey === 'x:other')?.median).toBeCloseTo(14 / 11);
+  });
+
   const prior = { ...baseline, median: 1, mad: 0.5 };
   const sample = (logVelocity: number, at = now - 2 * day, normKey = 'hn'): VelocitySample => ({ normKey, at, velocity: Math.expm1(logVelocity) });
 

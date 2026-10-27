@@ -9,8 +9,6 @@ import type { Baseline, Config, ItemFacts, Ms, NormKey, SourceId, VelocitySample
 export const FIRST_SIGHT_MIN_AGE_HOURS = 0.5;
 export const BASELINE_PRIOR_COUNT = 10;
 export const MAD_FLOOR = 0.1;
-export const COLD_START_MEDIAN = 0;
-export const COLD_START_MAD = 1;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const MAD_NORMAL_SCALE = 1.4826;
@@ -21,10 +19,14 @@ function median(values: readonly number[]): number {
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-function fit(normKey: NormKey, values: readonly number[], prior: Baseline | undefined, now: Ms): Baseline {
+function coldStart(normKey: NormKey, cfg: Config): { readonly median: number; readonly mad: number } {
+  return cfg.hot.defaults[normKey] ?? cfg.hot.defaults[normKey.split(':')[0]!] ?? { median: 0, mad: 1 };
+}
+
+function fit(normKey: NormKey, values: readonly number[], prior: Pick<Baseline, 'median' | 'mad'>, now: Ms): Baseline {
   const n = values.length;
-  const priorMedian = prior?.median ?? COLD_START_MEDIAN;
-  const priorMad = prior?.mad ?? COLD_START_MAD;
+  const priorMedian = prior.median;
+  const priorMad = prior.mad;
   const center = n ? median(values) : priorMedian;
   const dispersion = n ? median(values.map(value => Math.abs(value - center))) : priorMad;
   const weight = n / (n + BASELINE_PRIOR_COUNT);
@@ -32,7 +34,7 @@ function fit(normKey: NormKey, values: readonly number[], prior: Baseline | unde
     mad: Math.max(MAD_FLOOR, weight * dispersion + (1 - weight) * priorMad), n, fittedAt: now };
 }
 
-export function fitBaselines(samples: readonly VelocitySample[], priors: readonly Baseline[], now: Ms, _cfg: Config): Baseline[] {
+export function fitBaselines(samples: readonly VelocitySample[], priors: readonly Baseline[], now: Ms, cfg: Config): Baseline[] {
   const groups = new Map<NormKey, number[]>(priors.map(prior => [prior.normKey, []]));
   for (const sample of samples) {
     if (sample.at < now - 15 * DAY || sample.at >= now - DAY) continue;
@@ -41,7 +43,7 @@ export function fitBaselines(samples: readonly VelocitySample[], priors: readonl
     groups.set(sample.normKey, values);
   }
   const priorByKey = new Map(priors.map(prior => [prior.normKey, prior]));
-  return [...groups].map(([key, values]) => fit(key, values, priorByKey.get(key), now));
+  return [...groups].map(([key, values]) => fit(key, values, priorByKey.get(key) ?? coldStart(key, cfg), now));
 }
 
 function mapped(z: number, cfg: Config): number {
@@ -57,10 +59,10 @@ function mapped(z: number, cfg: Config): number {
   return Math.max(0, Math.min(cfg.hot.cap, value));
 }
 
-function contribution(velocity: number, baseline: Baseline | undefined, cfg: Config): number {
+function contribution(velocity: number, baseline: Pick<Baseline, 'median' | 'mad'>, cfg: Config): number {
   if (velocity <= 0) return 0;
-  const center = baseline?.median ?? COLD_START_MEDIAN;
-  const mad = Math.max(MAD_FLOOR, baseline?.mad ?? COLD_START_MAD);
+  const center = baseline.median;
+  const mad = Math.max(MAD_FLOOR, baseline.mad);
   return mapped((Math.log1p(velocity) - center) / (MAD_NORMAL_SCALE * mad), cfg);
 }
 
@@ -94,7 +96,7 @@ function itemContribution(item: ItemFacts, baseline: Baseline | undefined, now: 
   if (isRss(item)) return item.backfill ? 0 : Math.min(cfg.hot.cap, cfg.hot.rssContribution) * decay(item.firstSeenAt);
   let best = 0;
   for (const evidence of velocityEvidence(item, now)) {
-    best = Math.max(best, contribution(evidence.velocity, baseline, cfg) * decay(evidence.at));
+    best = Math.max(best, contribution(evidence.velocity, baseline ?? coldStart(item.normKey, cfg), cfg) * decay(evidence.at));
   }
   return best;
 }
@@ -102,12 +104,20 @@ function itemContribution(item: ItemFacts, baseline: Baseline | undefined, now: 
 export function hotScore(items: readonly ItemFacts[], baselines: ReadonlyMap<NormKey, Baseline>, now: Ms, cfg: Config): { hot: number; breakdown: Record<SourceId, number> } {
   const best = new Map<string, { sourceId: SourceId; value: number }>();
   for (const item of items) {
+    if (item.trackedOnly) continue;
     const key = isRss(item) ? `publisher:${item.publisher ?? item.sourceId}` : `source:${item.sourceId}`;
     const value = itemContribution(item, baselines.get(item.normKey), now, cfg);
     const previous = best.get(key);
     if (!previous || value > previous.value || (value === previous.value && item.sourceId < previous.sourceId)) {
       best.set(key, { sourceId: item.sourceId, value });
     }
+  }
+  // A tracked repo is activity for the Sources that linked it, not another mention.
+  for (const item of items.filter(item => item.trackedOnly).sort((a, b) => a.id.localeCompare(b.id))) {
+    const linked = items.filter(other => !other.trackedOnly && !other.removed && item.repo && other.repo === item.repo)
+      .map(other => best.get(isRss(other) ? `publisher:${other.publisher ?? other.sourceId}` : `source:${other.sourceId}`)!)
+      .sort((a, b) => b.value - a.value || a.sourceId.localeCompare(b.sourceId))[0];
+    if (linked) linked.value = Math.max(linked.value, itemContribution(item, baselines.get(item.normKey), now, cfg));
   }
   const breakdown: Record<SourceId, number> = {};
   for (const { sourceId, value } of best.values()) breakdown[sourceId] = (breakdown[sourceId] ?? 0) + value;

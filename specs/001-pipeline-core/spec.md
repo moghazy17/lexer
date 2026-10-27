@@ -276,6 +276,7 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 **Operations**
 
 - **FR-037**: Runs MUST be safe to repeat: re-running MUST NOT duplicate Items, Stories, Bumps, summaries or alerts. A run that stops partway MUST leave every stage either fully applied or not applied. The next run for that slot, or the next scheduled run, MUST complete the remaining work, and Items fetched but not yet stored are fetched again.
+  - Summarizing has a six-minute wall-clock budget to keep the run within its 15-minute limit; deferred Stories are summarized in the next run (SC-005).
 - **FR-038**: Two runs MUST NOT process at the same time.
 - **FR-039**: Each run MUST record what it did per Source (Items fetched, new Items, errors) and how many Stories were created, Bumped, Published and summarized. Run records, stored errors and alerts MUST NOT contain secrets.
 - **FR-040**: This feature MUST NOT collect, store or process any reader data. It reads only public Source content. Constitution VII's reader-data rules therefore don't apply here; they apply from Feature 3 onward.

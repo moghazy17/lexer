@@ -79,11 +79,11 @@ async function writeSummary(ctx: RunContext, story: PreparedStory, mode: Mode, s
 
 async function prepareStory(ctx: RunContext, story: StoryNeed): Promise<PreparedStory> {
   const items = await ctx.db.prepare(`SELECT i.title, i.excerpt, i.repo, i.hf_model AS hfModel, i.source_id AS sourceId, i.source_key AS sourceKey,
-    COALESCE(s.publisher, s.id) AS sourceIdentity FROM items i JOIN sources s ON s.id = i.source_id
+    CASE WHEN i.tracked_only = 0 THEN COALESCE(s.publisher, s.id) END AS sourceIdentity FROM items i JOIN sources s ON s.id = i.source_id
     WHERE i.story_id = ? AND i.removed_at IS NULL AND i.text_cleared_at IS NULL ORDER BY i.first_seen_at, i.id`)
-    .bind(story.storyId).all<SummaryInputItem & { sourceIdentity: string }>();
+    .bind(story.storyId).all<SummaryInputItem & { sourceIdentity: string | null }>();
   const { input } = await buildSummaryInput({ items: items.results }, ctx.http, { githubToken: ctx.env.GITHUB_TOKEN, hfToken: ctx.env.HF_TOKEN });
-  return { ...story, input, sources: [...new Set(items.results.map(item => item.sourceIdentity))].sort() };
+  return { ...story, input, sources: [...new Set(items.results.flatMap(item => item.sourceIdentity ? [item.sourceIdentity] : []))].sort() };
 }
 
 interface SummaryRun { options: SummarizeOptions; counts: Counts; ledger: Ledger; clock: () => number; deadline: number }

@@ -30,6 +30,9 @@ describe('XSource', () => {
   it('does not return already known posts', async () => {
     const result = await new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }]).fetch(context(fakeHttp({ [readUrl]: JSON.stringify(tweets) }), { known: (key) => key === '12' }));
     expect(result.items).toEqual([]);
+    expect(result.observations).toEqual([]);
+    expect(result.state).toEqual([{ handle: 'alice', xUserId: '42', sinceId: '12' }]);
+    expect(result.costUsd).toBeCloseTo(0.005);
   });
 
   it('fails loudly when public metrics are missing', async () => {

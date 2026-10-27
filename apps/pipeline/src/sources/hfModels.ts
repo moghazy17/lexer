@@ -1,4 +1,5 @@
 import { toRawItem, type FetchContext, type FetchResult, type Source } from './source.js';
+import { HttpError } from './http.js';
 const url = 'https://huggingface.co/api/models?sort=trendingScore&limit=50&expand[]=likes&expand[]=createdAt';
 
 function date(value: string): number | undefined {
@@ -25,6 +26,20 @@ export class HfModelsSource implements Source {
       headers: { Authorization: `Bearer ${this.#token}` },
     });
     const records = await response.json() as (Model | null)[];
+    const present = new Set(records.flatMap(model => model && typeof model.id === 'string' ? [model.id] : []));
+    const missing = [...new Set(ctx.recheck)].filter(id => !present.has(id));
+    const rechecked = await Promise.allSettled(missing.map(async id => {
+      const response = await ctx.http.fetch(`https://huggingface.co/api/models/${id.split('/').map(encodeURIComponent).join('/')}`, {
+        headers: { Authorization: `Bearer ${this.#token}` },
+      });
+      return response.json() as Promise<Model>;
+    }));
+    const removals: string[] = [];
+    for (const [index, result] of rechecked.entries()) {
+      if (result.status === 'fulfilled') records.push(result.value);
+      else if (result.reason instanceof HttpError && (result.reason.status === 404 || result.reason.status === 410)) removals.push(missing[index]!);
+      else records.push(null);
+    }
     const models = records.filter((model): model is Model => !!model && typeof model.id === 'string' && !!model.id.trim()
       && typeof model.likes === 'number' && Number.isFinite(model.likes) && typeof model.createdAt === 'string');
     return {
@@ -45,9 +60,9 @@ export class HfModelsSource implements Source {
         activity: model.likes,
         raw: { likes: model.likes },
       })),
-      removals: [],
+      removals,
       malformed: records.length - models.length,
-      validRecords: models.length,
+      validRecords: models.length + removals.length,
     };
   }
 }

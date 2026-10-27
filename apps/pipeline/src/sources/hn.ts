@@ -39,7 +39,7 @@ export class HnSource implements Source {
         || (record.type === 'story' && (typeof record.title !== 'string' || !record.title.trim())))) { malformed++; continue; }
       validRecords++;
       const key = String(record.id);
-      if (record.dead || record.deleted) { if (ctx.recheck.includes(key)) removals.push(key); continue; }
+      if (record.dead || record.deleted) { removals.push(key); continue; }
       if (record.type !== 'story' || !record.title) continue;
       const activity = (record.score ?? 0) + 2 * (record.descendants ?? 0);
       if (ctx.recheck.includes(key)) {

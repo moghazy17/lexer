@@ -1,10 +1,25 @@
 import { beforeEach, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { loadEngineInput } from '../../src/store/stories.js';
+import { persistFetchResult } from '../../src/store/items.js';
 import { embedStage } from '../../src/run/stages/embed.js';
 import { context, day, embedder, item, now, reset, story } from '../fixtures/vectors/setup.js';
 
 beforeEach(reset);
+it('persists tracked-only provenance and promotes it permanently when GitHub Search discovers the repo', async () => {
+  const repo = { sourceId: 'github', sourceKey: 'o/r', title: 'Repo', repo: 'o/r', trackedOnly: true };
+  const result = { items: [repo], observations: [{ sourceKey: 'o/r', activity: 5, raw: { stars: 5 } }], removals: [], malformed: 0 };
+  const options = { sourceId: 'github', runId: 'run', now };
+  await persistFetchResult(env.DB, { ...options, result });
+  let loaded = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run' });
+  expect(loaded.arrivals[0]?.trackedOnly).toBe(true);
+  expect(loaded.arrivals[0]?.observations).toEqual([{ at: now, activity: 5 }]);
+  await persistFetchResult(env.DB, { ...options, result: { ...result, items: [{ ...repo, trackedOnly: false }] } });
+  await persistFetchResult(env.DB, { ...options, result });
+  loaded = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run' });
+  expect(loaded.arrivals[0]?.trackedOnly).toBe(false);
+});
+
 it('loads waiting arrivals, ordered observations and current little-endian vectors with normalization keys', async () => {
   await item('a', { source: 'hf_models' });
   await item('b', { source: 'x' });

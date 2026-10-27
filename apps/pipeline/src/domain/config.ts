@@ -7,7 +7,7 @@ export interface SettingRow {
 
 const fields = {
   publish: { bar: 'publish.bar' },
-  hot: { tauHours: 'hot.tau_hours', rssContribution: 'hot.rss_contribution', cap: 'hot.cap', mapKnots: 'hot.map_knots' },
+  hot: { tauHours: 'hot.tau_hours', rssContribution: 'hot.rss_contribution', cap: 'hot.cap', mapKnots: 'hot.map_knots', defaults: 'hot.defaults' },
   match: { tMatch: 'match.t_match', tAnchor: 'match.t_anchor' },
   relevance: { threshold: 'relevance.threshold', version: 'relevance.version' },
   hn: { minPoints: 'hn.min_points' },
@@ -51,6 +51,7 @@ export function configFromSettings(rows: readonly SettingRow[]): Config {
       rssContribution: required(settings, fields.hot.rssContribution) as number,
       cap: required(settings, fields.hot.cap) as number,
       mapKnots: required(settings, fields.hot.mapKnots) as readonly (readonly [number, number])[],
+      defaults: required(settings, fields.hot.defaults) as Config['hot']['defaults'],
     },
     match: { tMatch: required(settings, fields.match.tMatch) as number, tAnchor: required(settings, fields.match.tAnchor) as number },
     relevance: { threshold: required(settings, fields.relevance.threshold) as number, version: required(settings, fields.relevance.version) as string },

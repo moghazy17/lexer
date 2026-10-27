@@ -166,7 +166,7 @@ function publication(stories: readonly EngineStory[], scores: EngineResult['scor
   const summaryNeeds: EngineResult['summaryNeeds'][number][] = [];
   for (const score of [...scores].sort((a, b) => b.hot - a.hot || compareIds(a.storyId, b.storyId))) {
     const story = byId.get(score.storyId)!;
-    const sourcesNow = story.itemFacts.filter(item => !item.removed).map(item => item.publisher ?? item.sourceId);
+    const sourcesNow = story.itemFacts.filter(item => !item.removed && !item.trackedOnly).map(item => item.publisher ?? item.sourceId);
     const decision = decidePublication({ ...story, ...score, active: true, sourcesAtSummary: story.summarySources, sourcesNow }, cfg);
     if (decision.publishNow) publish.push(story.id);
     if (decision.summaryNeed) summaryNeeds.push({ storyId: story.id, need: decision.summaryNeed });

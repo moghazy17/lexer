@@ -43,7 +43,7 @@ it('rechecks only nonremoved Items in active Stories', async () => {
   await env.DB.prepare("INSERT INTO stories (id, anchor_item_id, created_at, last_activity_at) SELECT 'active', id, ?, ? FROM items WHERE source_key = '1'").bind(now, now).run();
   await env.DB.prepare("INSERT INTO stories (id, state, anchor_item_id, created_at, last_activity_at) SELECT 'closed', 'closed', id, ?, ? FROM items WHERE source_key = '2'").bind(now, now).run();
   await env.DB.prepare("UPDATE items SET story_id = CASE source_key WHEN '2' THEN 'closed' ELSE 'active' END").run();
-  expect(await listRecheck(env.DB)).toEqual({ hnIds: ['1'], repos: ['owner/repo1'] });
+  expect(await listRecheck(env.DB)).toEqual({ hnIds: ['1'], hfModelIds: [], hfPaperIds: [], repos: ['owner/repo1'] });
 });
 
 it('compares activity to the latest reading, including a return to the initial value', async () => {
@@ -104,14 +104,39 @@ it('reads only result keys across parameter-limited chunks despite historic Item
   expect(await env.DB.prepare("SELECT removed_at FROM items WHERE source_key = '101'").first()).toEqual({ removed_at: now + 1 });
 });
 
-it('limits known keys to the seven-day read-once window', async () => {
+it('recognizes X Items even when a replay is older than seven days', async () => {
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
   await new Db(env.DB).insertMany('items', ['id', 'source_id', 'source_key', 'title', 'first_seen_at'], [
     ['old', 'x', 'old', 'Old', now - 7 * 86400000 - 1],
     ['boundary', 'x', 'boundary', 'Boundary', now - 7 * 86400000],
     ['recent', 'x', 'recent', 'Recent', now],
   ], 'DO NOTHING');
-  expect(await knownKeys(env.DB, 'x', now)).toEqual(new Set(['boundary', 'recent']));
+  expect(await knownKeys(env.DB, 'x', now)).toEqual(new Set(['old', 'boundary', 'recent']));
+});
+
+it('retains a paper repo link learned on recheck so active-Story tracking can use it', async () => {
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('hf_papers', 'hf_papers', 'Papers')").run();
+  const paper = { sourceId: 'hf_papers', sourceKey: 'paper', title: 'Paper' };
+  const result = { items: [paper], observations: [], malformed: 0, removals: [] };
+  await persistFetchResult(env.DB, { sourceId: 'hf_papers', runId: 'first', now, result });
+  await env.DB.prepare("INSERT INTO stories (id, anchor_item_id, created_at, last_activity_at) SELECT 'paper', id, ?, ? FROM items WHERE source_key = 'paper'").bind(now, now).run();
+  await env.DB.prepare("UPDATE items SET story_id = 'paper' WHERE source_key = 'paper'").run();
+  await persistFetchResult(env.DB, { sourceId: 'hf_papers', runId: 'first', now,
+    result: { ...result, items: [{ ...paper, repo: 'lab/paper' }] } });
+  expect((await listRecheck(env.DB)).repos).toEqual(['lab/paper']);
+  expect((await env.DB.prepare("SELECT kind, key, story_id FROM story_keys WHERE kind = 'repo'").all()).results)
+    .toEqual([{ kind: 'repo', key: 'lab/paper', story_id: 'paper' }]);
+});
+
+it('never stores a second X reading even when a caller replays a known Item with changed engagement', async () => {
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
+  const result = { items: [{ sourceId: 'x', sourceKey: '12', title: 'Release' }],
+    observations: [{ sourceKey: '12', activity: 8, raw: { like_count: 8 } }], malformed: 0, removals: [] };
+  await persistFetchResult(env.DB, { sourceId: 'x', runId: 'first', now, result });
+  await run('second');
+  await persistFetchResult(env.DB, { sourceId: 'x', runId: 'second', now: now + 3600000,
+    result: { ...result, observations: [{ sourceKey: '12', activity: 80, raw: { like_count: 80 } }] } });
+  expect((await env.DB.prepare('SELECT activity FROM observations').all()).results).toEqual([{ activity: 8 }]);
 });
 
 it('keeps first-seen content when an Item is edited', async () => {

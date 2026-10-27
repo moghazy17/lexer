@@ -17,6 +17,48 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
+it('tracks repos linked by active Stories and new arrivals, excluding closed and removed Items', async () => {
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('hn', 'hn', 'HN'), ('github', 'github', 'GitHub')").run();
+  await env.DB.prepare(`INSERT INTO items (id, source_id, source_key, title, first_seen_at, repo, removed_at) VALUES
+    ('active', 'hn', '1', 'Active', ?, 'lab/active', NULL), ('closed', 'hn', '2', 'Closed', ?, 'lab/closed', NULL),
+    ('removed', 'hn', '3', 'Removed', ?, 'lab/removed', 1), ('waiting', 'hn', '4', 'Waiting', ?, 'lab/waiting', NULL)`)
+    .bind(now, now, now, now - 1).run();
+  await env.DB.prepare(`INSERT INTO stories (id, anchor_item_id, created_at, last_activity_at, state) VALUES
+    ('active', 'active', ?, ?, 'active'), ('closed', 'closed', ?, ?, 'closed')`).bind(now, now, now, now).run();
+  await env.DB.prepare("UPDATE items SET story_id = CASE id WHEN 'closed' THEN 'closed' WHEN 'waiting' THEN NULL ELSE 'active' END").run();
+  const repos: string[] = [];
+  const ctx = await context(new Http(async input => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('topstories.json')) return Response.json([5]);
+    if (url.hostname === 'hacker-news.firebaseio.com') return Response.json({ id: Number(url.pathname.split('/').pop()!.split('.')[0]), type: 'story', title: 'Release', score: 30, url: url.pathname.endsWith('/5.json') ? 'https://github.com/lab/new' : undefined });
+    if (url.pathname === '/search/repositories') return Response.json({ items: [] });
+    repos.push(url.pathname.slice('/repos/'.length));
+    return Response.json({ full_name: repos.at(-1), html_url: `https://github.com/${repos.at(-1)}`, created_at: '2026-10-24T00:00:00Z', stargazers_count: 5 });
+  }, { sleep: async () => undefined }));
+  await fetchStage(ctx);
+  expect(repos.sort()).toEqual(['lab/active', 'lab/new']);
+  repos.length = 0;
+  await env.DB.prepare("UPDATE sources SET enabled = 0 WHERE id = 'hn'").run();
+  await fetchStage({ ...ctx, now: now + 1 });
+  expect(repos.sort()).toEqual(['lab/active', 'lab/new']);
+});
+
+it('rechecks HF Items in active Stories after they leave discovery lists', async () => {
+  await env.DB.batch(['hf_models', 'hf_papers'].map(id => env.DB.prepare('INSERT INTO sources (id, kind, name) VALUES (?, ?, ?)').bind(id, id, id)));
+  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('model', 'hf_models', 'Acme/Model', 'Model', ?), ('paper', 'hf_papers', '2510.00001', 'Paper', ?)").bind(now, now).run();
+  await env.DB.prepare("INSERT INTO stories (id, anchor_item_id, created_at, last_activity_at) VALUES ('active', 'model', ?, ?)").bind(now, now).run();
+  await env.DB.prepare("UPDATE items SET story_id = 'active'").run();
+  const ctx = await context(new Http(async input => {
+    const url = new URL(String(input));
+    if (url.pathname === '/api/models/Acme/Model') return Response.json({ id: 'Acme/Model', likes: 25, createdAt: '2026-10-25T00:00:00Z' });
+    if (url.pathname === '/api/papers/2510.00001') return Response.json({ id: '2510.00001', title: 'Paper', upvotes: 15 });
+    return Response.json([]);
+  }));
+  await fetchStage(ctx);
+  expect((await env.DB.prepare('SELECT item_id, activity FROM observations ORDER BY item_id').all()).results)
+    .toEqual([{ item_id: 'model', activity: 25 }, { item_id: 'paper', activity: 15 }]);
+});
+
 it('skips disabled Sources and X cap reads, and redacts an isolated failure', async () => {
   await env.DB.batch(['hf_models', 'x', 'hn'].map(id => env.DB.prepare('INSERT INTO sources (id, kind, name, enabled) VALUES (?, ?, ?, ?)').bind(id, id, id, id === 'hn' ? 0 : 1)));
   await env.DB.prepare("INSERT INTO watchlist (handle, added_at) VALUES ('alice', 0)").run();

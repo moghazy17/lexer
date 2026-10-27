@@ -15,6 +15,8 @@ Tunables that change without a code change [FR-004, FR-005, FR-019, FR-002a].
 
 A run reads all settings once into a frozen `Config` and stores its hash as `runs.config_version` (repeat-safety, FR-037).
 
+`hot.defaults` holds `{ median, mad }` in log1p(activity/hour) units per normalization key (`hn`, `hf-models`, `hf-papers`, `github`, `x`). An `x:<handle>` entry overrides the X default. Seed medians are 1.15, 0.69, 0.29, 0.56 and 0.51 respectively, rounded from fixture activity totals divided by a twelve-hour reference age; MAD starts at 0.5 for each, an initial spread pending launch calibration (research R3).
+
 ### `sources`
 One row per Source. Each lab RSS feed is a row; the X Watchlist is one row [Key Entities].
 
@@ -63,8 +65,11 @@ One row per Item [FR-007].
 | embed_attempts | INTEGER | runs that failed to embed this Item; at 3 it starts its own Story [FR-011a] |
 | removed_at | INTEGER NULL | set when the Source reports it deleted or removed; title/excerpt cleared, no Hot score [FR-007b] |
 | text_cleared_at | INTEGER NULL | X Items: text cleared 30 days after their Story closes [FR-007b] |
+| tracked_only | INTEGER | 1 for GitHub Items discovered only through repo tracking; stars still contribute activity, but the Item adds no distinct Source. A Search result permanently sets it to 0 [FR-014]. Migration 0003 treats earlier GitHub Items as tracking-only until Search establishes their provenance. |
 
 UNIQUE(`source_id`, `source_key`). Index on `canonical_url`, `repo`, `hf_model`, `story_id`. `title` and `excerpt` are capped (title 300, excerpt 1,000 characters) [FR-007a].
+
+A paper recheck may fill a missing `repo` identity and its Story key, including for Items stored before paper repo hints were persisted. First-seen text is preserved.
 
 ### `observations`
 Activity readings [FR-007, FR-008]. PK(`item_id`, `run_id`).
@@ -147,6 +152,8 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
 ### `story_keys`
 Exact-identity index for active Stories [FR-010]. PK(`kind`, `key`, `story_id`): `kind` (`url`\|`repo`\|`model`), `key`, `story_id`. Lookups filter to `state = 'active'`.
 
+Closed Stories retain their keys indefinitely for recurrence back-links [FR-013]. Old closed Stories matching an arrival's keys are loaded without their Items or embeddings.
+
 ### `bumps`
 Bump timeline [FR-027]. PK(`story_id`, `run_id`): `at`, `reason` (`new_item` \| `activity`), `sources` JSON. One Bump per Story per run at most, which also makes repeats safe.
 
@@ -154,6 +161,9 @@ Bump timeline [FR-027]. PK(`story_id`, `run_id`): `at`, `reason` (`new_item` \| 
 Normal level per normalization key [FR-015]. PK(`norm_key`, `run_id`): `norm_key` (`hn`, `hf-models`, `hf-papers`, `github`, `x:<handle>`), `median`, `mad`, `n`, `fitted_at`. Window `[now−15d, now−24h)`, shrunk toward the per-key default when `n` is small.
 
 ## Operations
+
+### `watchdog_state`
+Singleton operational state [FR-035a], created by migration 0003. `id INTEGER PK CHECK (id = 1)`, `first_tick_at INTEGER NOT NULL` (epoch milliseconds). The first watchdog tick inserts the row; later ticks preserve its timestamp. It supplies the nine-hour grace period when no run record exists, independently of pipeline configuration parsing. It is stored outside `settings` so watchdog ticks do not change operator configuration or `Config.version`.
 
 ### `runs`
 [FR-037, FR-038, FR-039]

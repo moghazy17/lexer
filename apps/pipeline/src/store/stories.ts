@@ -14,6 +14,7 @@ interface ItemRow {
   canonical_url: string | null; repo: string | null; hf_model: string | null; published_at: number | null;
   first_seen_at: number; backfill: number; removed_at: number | null; story_id: string | null;
   embed_attempts: number; vector: VectorBlob | null; rel_pos: number | null; rel_neg: number | null;
+  tracked_only: number;
 }
 interface StoryRow {
   id: string; state: 'active' | 'closed'; anchor_item_id: string; previous_story_id: string | null;
@@ -23,6 +24,10 @@ interface StoryRow {
 }
 type Observation = { at: number; activity: number };
 const eligibleStories = "SELECT id FROM stories WHERE state = 'active' OR closed_at >= ?";
+// Old Stories remain linkable by identity after their embeddings have been pruned.
+const matchingArrivalKeys = `SELECT k.story_id FROM story_keys k JOIN items i ON i.story_id IS NULL AND i.removed_at IS NULL
+  AND ((k.kind = 'url' AND k.key = i.canonical_url) OR (k.kind = 'repo' AND k.key = i.repo)
+    OR (k.kind = 'model' AND k.key = i.hf_model))`;
 
 function normKey(row: ItemRow): string {
   return normKeyFor({ kind: row.kind, sourceId: row.source_id, author: row.author });
@@ -32,7 +37,7 @@ function itemFacts(row: ItemRow, observations: readonly Observation[]): EngineIt
   return { id: row.id, sourceId: row.source_id, publisher: row.publisher ?? undefined, normKey: normKey(row),
     canonicalUrl: row.canonical_url ?? undefined, repo: row.repo ?? undefined, hfModel: row.hf_model ?? undefined,
     publishedAt: row.published_at ?? undefined, firstSeenAt: row.first_seen_at, backfill: row.backfill === 1,
-    removed: row.removed_at !== null, observations: observations.map(({ at, activity }) => ({ at, activity })),
+    removed: row.removed_at !== null, trackedOnly: row.tracked_only === 1, observations: observations.map(({ at, activity }) => ({ at, activity })),
     relPos: row.rel_pos ?? undefined, relNeg: row.rel_neg ?? undefined };
 }
 
@@ -53,7 +58,7 @@ function engineStory(row: StoryRow, items: ItemRow[], facts: StoryFacts): Engine
 async function loadRows(db: D1Database, now: number) {
   const cutoff = now - CLOSED_RETENTION_MS;
   return Promise.all([
-    db.prepare(`SELECT * FROM stories WHERE id IN (${eligibleStories}) ORDER BY id`).bind(cutoff).all<StoryRow>(),
+    db.prepare(`SELECT * FROM stories WHERE id IN (${eligibleStories}) OR id IN (${matchingArrivalKeys}) ORDER BY id`).bind(cutoff).all<StoryRow>(),
     db.prepare(`SELECT i.*, s.kind, s.publisher, CASE WHEN i.story_id IS NULL OR i.first_seen_at >= ?
       OR i.id IN (SELECT anchor_item_id FROM stories WHERE state = 'active')
       OR i.story_id IN (SELECT id FROM stories WHERE state = 'closed' AND closed_at >= ?) THEN e.vector END AS vector,
@@ -70,7 +75,7 @@ async function loadRows(db: D1Database, now: number) {
       ORDER BY o.observed_at, o.run_id`).bind(now, cutoff, now - 15 * 86400000, now - 86400000,
         now - 15 * 86400000, now - 86400000, now - 15 * 86400000)
       .all<Observation & { item_id: string }>(),
-    db.prepare(`SELECT k.* FROM story_keys k WHERE story_id IN (${eligibleStories}) ORDER BY kind, key`).bind(cutoff)
+    db.prepare(`SELECT k.* FROM story_keys k WHERE story_id IN (${eligibleStories}) OR story_id IN (${matchingArrivalKeys}) ORDER BY kind, key`).bind(cutoff)
       .all<IdentityKey & { story_id: string }>(),
     db.prepare(`SELECT norm_key AS normKey, median, mad, n, fitted_at AS fittedAt FROM (
       SELECT *, ROW_NUMBER() OVER (PARTITION BY norm_key ORDER BY fitted_at DESC, run_id DESC) AS position FROM baselines)

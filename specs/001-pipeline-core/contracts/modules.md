@@ -122,6 +122,7 @@ Required test properties:
 - `o < T ≤ e ≤ c`
 - No Bump refreshes old evidence.
 - Repeated observations add nothing.
+- Tracking-only GitHub activity can replace a weaker contribution from a Source whose Item links that repo; it never adds another Source contribution or counts toward summary rewrites. Once Search independently finds the repo, GitHub counts as a Source.
 
 ## lifetime
 

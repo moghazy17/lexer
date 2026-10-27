@@ -15,6 +15,19 @@ import rss from '../fixtures/rss/rss.xml?raw';
 import { context, day, embedder, item, now, reset, story, offlineSummarizers } from '../fixtures/vectors/setup.js';
 
 beforeEach(reset);
+it.each(['url', 'repo', 'model'] as const)('links a recurrence by %s to a Story closed over 30 days ago without its embeddings', async kind => {
+  await story('old', { at: now - 50 * day, closed: now - 40 * day });
+  const key = kind === 'url' ? 'https://example.test/old' : 'lab/old';
+  await env.DB.prepare('INSERT INTO story_keys (kind, key, story_id) VALUES (?, ?, ?)').bind(kind, key, 'old').run();
+  await env.DB.prepare("DELETE FROM item_embeddings WHERE item_id = 'old'").run();
+  await item('arrival', { [kind]: key });
+  const ctx = context();
+  await embedStage(ctx, { embedder });
+  await matchStage(ctx);
+  expect(await env.DB.prepare("SELECT previous_story_id FROM stories WHERE id = 's_arrival'").first())
+    .toEqual({ previous_story_id: 'old' });
+});
+
 it.each([
   ['URL', { url: 'https://example.test/model' }],
   ['repo', { repo: 'lab/model' }],

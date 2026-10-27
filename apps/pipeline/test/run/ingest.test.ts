@@ -104,7 +104,8 @@ it('ingests every Source, tracks discovered repos, deduplicates slots and record
   await runPipeline({ scheduledTime: now + 2 * slotMs }, bindings, { clock: () => now + 2 * slotMs, fetchImpl: replay, ...offline });
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM observations').first()).toEqual({ n: observations!.n + 1 });
   expect(await env.DB.prepare("SELECT status FROM run_sources WHERE source_id = 'hf_models' ORDER BY run_id DESC LIMIT 1").first()).toEqual({ status: 'failed' });
-  expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM star_snapshots').first()).toEqual({ n: 9 });
+  // Embedding is offline, so these Items are still waiting rather than in active Stories.
+  expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM star_snapshots').first()).toEqual({ n: 5 });
   const run = await env.DB.prepare('SELECT stats FROM runs ORDER BY id DESC LIMIT 1').first<{ stats: string }>();
   expect(JSON.parse(run!.stats)).toMatchObject({ sources: { hf_models: { status: 'failed' }, hn: { status: 'ok', fetched: 1, newItems: 0 } } });
 });

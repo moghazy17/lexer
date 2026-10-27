@@ -12,6 +12,7 @@ export interface Config {
     readonly rssContribution: number;
     readonly cap: number;
     readonly mapKnots: readonly (readonly [number, number])[];
+    readonly defaults: Readonly<Record<NormKey, { readonly median: number; readonly mad: number }>>;
   };
   readonly match: { readonly tMatch: number; readonly tAnchor: number };
   readonly relevance: { readonly threshold: number; readonly version: string };
@@ -38,6 +39,7 @@ export interface ItemFacts {
   readonly vector: Vector;
   readonly observations: readonly { readonly at: Ms; readonly activity: number }[];
   readonly removed: boolean;
+  readonly trackedOnly?: boolean;
   readonly contributingSourceFailed?: boolean;
 }
 

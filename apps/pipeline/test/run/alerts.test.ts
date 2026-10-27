@@ -4,6 +4,7 @@ import { alertStage } from '../../src/run/stages/alert.js';
 import { watchdog } from '../../src/run/watchdog.js';
 import { DiscordAlerter } from '../../src/ports/alerter.js';
 import { listPending } from '../../src/store/alerts.js';
+import { loadConfig } from '../../src/store/settings.js';
 import { seededConfig } from '../domain/helpers/config.js';
 import settings from '../../seed/settings.json';
 import { WATCHDOG_CRON } from '../../src/env.js';
@@ -21,7 +22,7 @@ const alerter = new DiscordAlerter('https://example.com', async (_url, init) => 
 });
 
 beforeEach(async () => {
-  await env.DB.exec('DELETE FROM alerts; DELETE FROM run_sources; DELETE FROM runs; DELETE FROM sources;');
+  await env.DB.exec('DELETE FROM alerts; DELETE FROM run_sources; DELETE FROM runs; DELETE FROM sources; DELETE FROM watchdog_state;');
   contents.length = 0;
   sendStatus = 204;
   await env.DB.prepare('DELETE FROM settings').run();
@@ -148,6 +149,33 @@ it('watchdog raises no alert before any run has started', async () => {
   await watchdog(env, { clock: () => now, alerter });
   expect(contents).toEqual([]);
   expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM alerts').first()).toEqual({ count: 0 });
+});
+
+it('watchdog ticks preserve operator settings and the Config version', async () => {
+  const before = (await env.DB.prepare('SELECT * FROM settings ORDER BY key').all()).results;
+  const version = (await loadConfig(env.DB)).version;
+  for (const tick of [now, now + 3_600_000]) {
+    await watchdog(env, { clock: () => tick, alerter });
+    expect((await env.DB.prepare('SELECT * FROM settings ORDER BY key').all()).results).toEqual(before);
+    expect((await loadConfig(env.DB)).version).toBe(version);
+  }
+});
+
+it('watchdog detects an empty runs table after nine hours even with broken pipeline settings, then recovers once', async () => {
+  await env.DB.prepare('DELETE FROM settings').run();
+  await watchdog(env, { clock: () => now, alerter });
+  await watchdog(env, { clock: () => now + 9 * 3_600_000 - 1, alerter });
+  expect(contents).toEqual([]);
+  await watchdog(env, { clock: () => now + 9 * 3_600_000, alerter });
+  await watchdog(env, { clock: () => now + 10 * 3_600_000, alerter });
+  expect(contents).toHaveLength(1);
+  expect(contents[0]).toContain('Pipeline stalled:');
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, finished_at, status, lease_until, config_version) VALUES ('recovered', ?, ?, ?, 'completed', 0, 'test')")
+    .bind(now + 10 * 3_600_000, now + 10 * 3_600_000, now + 10 * 3_600_000).run();
+  await watchdog(env, { clock: () => now + 10 * 3_600_000, alerter });
+  await watchdog(env, { clock: () => now + 11 * 3_600_000, alerter });
+  expect(contents).toHaveLength(2);
+  expect(contents[1]).toContain('Pipeline recovered: run recovered completed.');
 });
 
 it('watchdog alerts once for a run started ten hours ago that never completed', async () => {

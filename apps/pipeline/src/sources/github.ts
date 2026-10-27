@@ -47,7 +47,7 @@ export class GithubSource implements Source {
     for (const repo of repos) {
       const sourceKey = repo.full_name.toLowerCase();
       const publishedAt = Date.parse(repo.created_at);
-      const item = toRawItem({ sourceId: this.id, sourceKey, title: repo.full_name, excerpt: repo.description ?? undefined, url: repo.html_url, repo: sourceKey, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
+      const item = toRawItem({ sourceId: this.id, sourceKey, title: repo.full_name, excerpt: repo.description ?? undefined, url: repo.html_url, repo: sourceKey, trackedOnly: !present.has(sourceKey), publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
       if (item) items.push(item);
     }
     return { items, observations: repos.map((repo) => ({ sourceKey: repo.full_name.toLowerCase(), activity: repo.stargazers_count, raw: { stargazers_count: repo.stargazers_count } })), removals, starSnapshots: repos.map((repo) => ({ repo: repo.full_name.toLowerCase(), stars: repo.stargazers_count })), malformed, validRecords: repos.length + removals.length };

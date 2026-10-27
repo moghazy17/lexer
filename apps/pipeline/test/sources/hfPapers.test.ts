@@ -7,6 +7,27 @@ const today = 'https://huggingface.co/api/daily_papers?date=2026-10-25&limit=100
 const yesterday = 'https://huggingface.co/api/daily_papers?date=2026-10-24&limit=100';
 
 describe('HfPapersSource', () => {
+  it.each([404, 410])('reports a %s during an active-paper recheck as a removal, keeping discovery data', async status => {
+    const result = await new HfPapersSource('token').fetch(context(fakeHttp({ [today]: JSON.stringify(papers), [yesterday]: '[]',
+      'https://huggingface.co/api/papers/2510.00002': new Response('', { status }),
+    }), { recheck: ['2510.00002'] }));
+    expect(result.removals).toEqual(['2510.00002']);
+    expect(result.items).toHaveLength(1);
+    expect(result.malformed).toBe(0);
+  });
+
+  it('rechecks papers outside today and yesterday without duplicating papers still in the daily lists', async () => {
+    const requests: { url: string; headers: Headers }[] = [];
+    const result = await new HfPapersSource('secret').fetch(context(fakeHttp({
+      [today]: JSON.stringify(papers), [yesterday]: '[]',
+      'https://huggingface.co/api/papers/2510.00002': JSON.stringify({ ...papers[0]!.paper, id: '2510.00002', upvotes: 15 }),
+    }, requests), { recheck: ['2510.00001', '2510.00002', '2510.00002'] }));
+    expect(result.observations).toContainEqual({ sourceKey: '2510.00002', activity: 15, raw: { upvotes: 15 } });
+    expect(result.observations).toHaveLength(2);
+    expect(requests).toHaveLength(3);
+    expect(requests[2]?.headers.get('authorization')).toBe('Bearer secret');
+  });
+
   it('reads today and yesterday UTC with limit 100', async () => {
     const requests: { url: string; headers: Headers }[] = [];
     await new HfPapersSource('token').fetch(context(fakeHttp({ [today]: JSON.stringify(papers), [yesterday]: '[]' }, requests), { now }));

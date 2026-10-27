@@ -31,6 +31,8 @@ describe('GithubSource', () => {
   it('reads only tracked repositories absent from case-insensitive search results', async () => {
     const result = await new GithubSource('token').fetch(context(fakeHttp({ [searchUrl]: JSON.stringify(search), 'https://api.github.com/repos/Other/Repo': JSON.stringify(repo) }), { trackedRepos: ['ACME/REPO', 'Other/Repo'] }));
     expect(result.starSnapshots).toContainEqual({ repo: 'other/repo', stars: 7 });
+    expect(result.items.find(item => item.sourceKey === 'other/repo')?.trackedOnly).toBe(true);
+    expect(result.items.find(item => item.sourceKey === 'acme/repo')?.trackedOnly).toBe(false);
   });
 
   it('turns GitHub 404s into normalized removals', async () => {

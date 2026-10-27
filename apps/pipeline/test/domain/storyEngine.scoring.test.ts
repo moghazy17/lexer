@@ -5,6 +5,13 @@ import { arrival, cfg, input, now, story } from './helpers/storyEngine.js';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+it('does not count tracked-only GitHub Items as new summary Sources', () => {
+  const result = advance(input({ stories: [story('s', { published: true, summaryMode: 'haiku', summarySources: ['hn'],
+    itemFacts: [arrival('hn'), arrival('hf', { sourceId: 'hf-models' }),
+      arrival('tracked', { sourceId: 'github', trackedOnly: true })] })] }), cfg, now);
+  expect(result.summaryNeeds).toEqual([]);
+});
+
 it('scores assigned arrivals in the same run and publishes relevant Stories above the bar', () => {
   const state = input({ arrivals: [arrival('a')] });
   const before = structuredClone(state);

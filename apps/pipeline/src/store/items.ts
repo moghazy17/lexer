@@ -6,20 +6,20 @@ import { Db } from './db.js';
 interface StoredItem { id: string; source_key: string; activity: number | null }
 interface PersistInput { sourceId: string; runId: string; now: number; result: FetchResult }
 const backfillAgeMs = 72 * 60 * 60_000;
-const knownKeyAgeMs = 7 * 24 * 60 * 60_000;
 
-export async function knownKeys(db: D1Database, sourceId: string, now: number): Promise<ReadonlySet<string>> {
-  // X's read-once check covers recent arrivals; durable upserts still deduplicate older replays.
-  const rows = await db.prepare('SELECT source_key FROM items WHERE source_id = ? AND first_seen_at >= ?')
-    .bind(sourceId, now - knownKeyAgeMs).all<{ source_key: string }>();
+export async function knownKeys(db: D1Database, sourceId: string, _now: number): Promise<ReadonlySet<string>> {
+  const rows = await db.prepare('SELECT source_key FROM items WHERE source_id = ?')
+    .bind(sourceId).all<{ source_key: string }>();
   return new Set(rows.results.map(row => row.source_key));
 }
 
-export async function listRecheck(db: D1Database): Promise<{ hnIds: string[]; repos: string[] }> {
+export async function listRecheck(db: D1Database): Promise<{ hnIds: string[]; hfModelIds: string[]; hfPaperIds: string[]; repos: string[] }> {
   const rows = await db.prepare(`SELECT i.source_id, i.source_key, i.repo FROM items i
     JOIN stories s ON s.id = i.story_id WHERE s.state = 'active' AND i.removed_at IS NULL
     ORDER BY s.last_activity_at DESC, i.source_key`).all<{ source_id: string; source_key: string; repo: string | null }>();
   return { hnIds: rows.results.filter(row => row.source_id === 'hn').map(row => row.source_key),
+    hfModelIds: rows.results.filter(row => row.source_id === 'hf_models').map(row => row.source_key),
+    hfPaperIds: rows.results.filter(row => row.source_id === 'hf_papers').map(row => row.source_key),
     repos: [...new Set(rows.results.flatMap(row => row.repo ? [row.repo] : []))] };
 }
 
@@ -28,7 +28,7 @@ function itemRow(item: RawItem, input: PersistInput, id: string): unknown[] {
   return [id, input.sourceId, item.sourceKey, item.url ?? null, identity.canonicalUrl ?? null,
     item.repo ?? identity.repo ?? null, item.hfModel ?? identity.hfModel ?? null,
     item.title, item.excerpt ?? null, input.sourceId === 'x' ? item.author ?? null : null, item.publishedAt ?? null, input.now,
-    item.publishedAt !== undefined && input.now - item.publishedAt > backfillAgeMs ? 1 : 0];
+    item.publishedAt !== undefined && input.now - item.publishedAt > backfillAgeMs ? 1 : 0, item.trackedOnly ? 1 : 0];
 }
 
 function numericRaw(raw: unknown): string {
@@ -62,7 +62,11 @@ export async function persistFetchResult(db: D1Database, input: PersistInput): P
   const batch = new Db(db);
   await upsertItems(batch, stored, { ...input, result: { ...input.result, items } });
   await persistActivity(batch, stored, input);
-  await batch.runBatch(removalStatements(db, input));
+  const statements = removalStatements(db, input);
+  if (input.sourceId === 'hf_papers') statements.push(db.prepare(`INSERT INTO story_keys (kind, key, story_id)
+    SELECT 'repo', repo, story_id FROM items WHERE source_id = ? AND repo IS NOT NULL AND story_id IS NOT NULL
+      AND removed_at IS NULL ON CONFLICT DO NOTHING`).bind(input.sourceId));
+  await batch.runBatch(statements);
   return { newItems };
 }
 
@@ -73,8 +77,9 @@ async function upsertItems(batch: Db, stored: Map<string, StoredItem>, input: Pe
     if (!stored.has(item.sourceKey)) stored.set(item.sourceKey, { id, source_key: item.sourceKey, activity: null });
     return itemRow(item, input, id);
   });
-  await batch.insertMany('items', ['id', 'source_id', 'source_key', 'url', 'canonical_url', 'repo', 'hf_model', 'title', 'excerpt', 'author', 'published_at', 'first_seen_at', 'backfill'], itemRows,
-    '(source_id, source_key) DO NOTHING');
+  await batch.insertMany('items', ['id', 'source_id', 'source_key', 'url', 'canonical_url', 'repo', 'hf_model', 'title', 'excerpt', 'author', 'published_at', 'first_seen_at', 'backfill', 'tracked_only'], itemRows,
+    `(source_id, source_key) DO UPDATE SET tracked_only = MIN(items.tracked_only, excluded.tracked_only),
+      repo = CASE WHEN items.source_id = 'hf_papers' THEN COALESCE(items.repo, excluded.repo) ELSE items.repo END`);
 }
 
 function removalStatements(db: D1Database, input: PersistInput): D1PreparedStatement[] {
@@ -91,7 +96,7 @@ function removalStatements(db: D1Database, input: PersistInput): D1PreparedState
 async function persistActivity(batch: Db, stored: Map<string, StoredItem>, input: PersistInput): Promise<void> {
   const observations = input.result.observations.flatMap(observation => {
     const item = stored.get(observation.sourceKey);
-    if (!item || item.activity === observation.activity) return [];
+    if (!item || item.activity === observation.activity || (input.sourceId === 'x' && item.activity !== null)) return [];
     item.activity = observation.activity;
     return [[item.id, input.runId, input.now, observation.activity, numericRaw(observation.raw)]];
   });

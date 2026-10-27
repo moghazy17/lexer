@@ -58,7 +58,7 @@ async function saveState(ctx: RunContext, row: SourceRow, result: FetchResult): 
 type Outcome = { sourceId: string; status: 'ok' | 'failed' | 'skipped_cap'; fetched: number; newItems: number; error: string | null; costUsd: number; malformed: number };
 interface FetchInput { row: SourceRow; watchlist: readonly WatchlistState[]; recheck: readonly string[]; repos: readonly string[]; options: FetchOptions }
 
-async function fetchSource(ctx: RunContext, input: FetchInput): Promise<{ outcome: Outcome; repos: string[] }> {
+async function fetchSource(ctx: RunContext, input: FetchInput): Promise<Outcome> {
   const { row } = input;
   // Only X needs read-once filtering; other Sources rely on the Item upsert.
   const known = row.kind === 'x' ? await knownKeys(ctx.db, row.id, ctx.now) : new Set<string>();
@@ -72,14 +72,14 @@ async function fetchSource(ctx: RunContext, input: FetchInput): Promise<{ outcom
     const message = redactSecrets(error instanceof Error ? error.message : String(error), Object.values(ctx.env).filter((value): value is string => typeof value === 'string'));
     if (error instanceof XPartialFetchError) {
       const partial = await persistSource(ctx, row, error.result);
-      return { ...partial, outcome: { ...partial.outcome, status: 'failed', error: message } };
+      return { ...partial, status: 'failed', error: message };
     }
-    return { outcome: { sourceId: row.id, status: 'failed', fetched: 0, newItems: 0, error: message, costUsd: 0, malformed: 0 }, repos: [] };
+    return { sourceId: row.id, status: 'failed', fetched: 0, newItems: 0, error: message, costUsd: 0, malformed: 0 };
   }
   return persistSource(ctx, row, result);
 }
 
-async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResult): Promise<{ outcome: Outcome; repos: string[] }> {
+async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResult): Promise<Outcome> {
   if (row.kind === 'x' && result.costUsd) await addActualCost(ctx.db, {
     period: periodFor('x', ctx.now), service: 'x', cost: result.costUsd, cap: ctx.cfg.budget.xUsd,
   });
@@ -90,16 +90,15 @@ async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResul
   const valid = result.validRecords ?? result.items.length;
   const failed = malformed > 0 && valid === 0;
   const error = failed || malformed > valid ? `${malformed} malformed records` : null;
-  return { outcome: { sourceId: row.id, status: failed ? 'failed' : result.skippedCap ? 'skipped_cap' : 'ok', fetched: result.items.length, newItems, error, costUsd: result.costUsd ?? 0, malformed },
-    repos: [...(result.githubRepos ?? []), ...result.items.flatMap(item => {
-      const repo = item.repo ?? (item.url ? canonicalize(item.url).repo : undefined);
-      return repo ? [repo] : [];
-    })] };
+  return { sourceId: row.id, status: failed ? 'failed' : result.skippedCap ? 'skipped_cap' : 'ok', fetched: result.items.length, newItems, error, costUsd: result.costUsd ?? 0, malformed };
 }
 
-async function trackedRepos(db: D1Database, hints: readonly string[]): Promise<string[]> {
-  const linked = await db.prepare('SELECT DISTINCT repo FROM items WHERE repo IS NOT NULL AND removed_at IS NULL').all<{ repo: string }>();
-  return [...new Set([...hints, ...linked.results.map(row => row.repo)]
+async function trackedRepos(db: D1Database, runId: string): Promise<string[]> {
+  const linked = await db.prepare(`SELECT DISTINCT i.repo FROM items i LEFT JOIN stories s ON s.id = i.story_id
+    WHERE i.repo IS NOT NULL AND i.removed_at IS NULL
+      AND (s.state = 'active' OR (i.story_id IS NULL AND i.first_seen_at >= (SELECT started_at FROM runs WHERE id = ?)))
+    ORDER BY s.last_activity_at DESC, i.repo`).bind(runId).all<{ repo: string }>();
+  return [...new Set(linked.results.map(row => row.repo)
     .map(repo => canonicalize(repo.startsWith('http') ? repo : `https://github.com/${repo}`).repo)
     .filter((repo): repo is string => repo !== undefined))];
 }
@@ -128,12 +127,13 @@ export async function fetchStage(ctx: RunContext, options: FetchOptions = {}): P
     readWatchlistState(ctx.db), listRecheck(ctx.db),
   ]);
   const outcomes = await Promise.all(sources.results.filter(row => row.kind !== 'github').map(row =>
-    fetchSource(ctx, { row, watchlist, recheck: row.kind === 'hn' ? recheck.hnIds : [], repos: [], options: guardedOptions })));
+    fetchSource(ctx, { row, watchlist, recheck: row.kind === 'hn' ? recheck.hnIds
+      : row.kind === 'hf_models' ? recheck.hfModelIds : row.kind === 'hf_papers' ? recheck.hfPaperIds : [], repos: [], options: guardedOptions })));
   if (capReachedNow) await queueCapAlert(ctx, 'x');
   // GitHub needs repository identities discovered by every other Source in this run.
-  const repos = await trackedRepos(ctx.db, [...recheck.repos, ...outcomes.flatMap(result => result.repos)]);
+  const repos = await trackedRepos(ctx.db, ctx.runId);
   outcomes.push(...await Promise.all(sources.results.filter(row => row.kind === 'github').map(row =>
     fetchSource(ctx, { row, watchlist, recheck: [], repos, options }))));
-  await saveOutcomes(ctx, outcomes.map(result => result.outcome));
+  await saveOutcomes(ctx, outcomes);
   await recordSpendStats(ctx);
 }
