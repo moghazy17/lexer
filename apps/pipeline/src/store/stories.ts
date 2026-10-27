@@ -5,14 +5,14 @@ import { velocityEvidence } from '../domain/hotScore.js';
 import { normKeyFor } from '../domain/normKey.js';
 import { checkRelevance } from '../domain/relevance.js';
 import type { Arrival, EngineInput, EngineItem, EngineResult, EngineStory } from '../domain/storyEngine.js';
-import type { Baseline, Config, ItemFacts, VelocitySample } from '../domain/types.js';
+import type { Baseline, Config, ItemFacts, SourceKind, VelocitySample } from '../domain/types.js';
 import type { RunStats } from './runs.js';
 import { decodeVector, loadReferences, MODEL_VERSION, RECIPE_VERSION, VECTOR_VERSION, type VectorBlob } from './embeddings.js';
 
 export const CLOSED_RETENTION_MS = 30 * 86400000;
 interface LoadOptions { now: number; cfg: Config; runId: string }
 interface ItemRow {
-  id: string; source_id: string; kind: string; publisher: string | null; author: string | null;
+  id: string; source_id: string; kind: SourceKind; publisher: string | null; author: string | null;
   canonical_url: string | null; repo: string | null; hf_model: string | null; published_at: number | null;
   first_seen_at: number; backfill: number; removed_at: number | null; story_id: string | null;
   embed_attempts: number; vector: VectorBlob | null; rel_pos: number | null; rel_neg: number | null;

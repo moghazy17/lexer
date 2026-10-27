@@ -42,7 +42,7 @@ lanes run at medium effort.
 | Lane | Implementer | Model | Use for |
 |---|---|---|---|
 | risky | Codex | gpt-6.1-sol | Hot score, Story matching, budget-cap fallback, unsubscribe/privacy, SES signing, auth |
-| feature | Codex | gpt-5.6-terra | Source adapters, D1 queries, Queues consumers, Discord/Telegram senders |
+| feature | Codex | gpt-6.1-terra | Source adapters, D1 queries, Queues consumers, Discord/Telegram senders |
 | ui | agy | gemini-4-argon-medium | Astro pages and components, Digest email layout |
 | mechanical | agy | gemini-3.8-flash-medium | Renames, wiring config, applying a pattern that already exists |
 

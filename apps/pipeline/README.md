@@ -45,6 +45,8 @@ npm run seed:local                           # Sources, Watchlist, settings, Rel
 ```
 
 Secrets for local runs go in `apps/pipeline/.dev.vars`; `.dev.vars.example` lists the names.
+The repo-root `.dev.vars` (written by `scripts/setup-accounts.sh`) holds every account secret under
+the same names the Worker reads, so it is the source for `npx wrangler secret put <NAME>`.
 
 ## Test
 
@@ -97,6 +99,7 @@ npx wrangler d1 execute lexer --remote --command "update settings set value='0.8
 | `hot.rss_contribution` | `0.9` | What one fresh RSS Item adds, once per publisher |
 | `hot.cap` | `1.5` | Highest contribution of one Source |
 | `hot.map_knots` | `[[0,0],[2,0.35],[5,1.4],[6,1.5]]` | Maps a Source's robust z-score to a contribution |
+| `hot.defaults` | per Source, see `seed/settings.json` | Cold-start median and MAD per normalization key until history exists |
 | `match.t_match` | `0.8` | Similarity needed to join a Story |
 | `match.t_anchor` | `0.7` | Similarity to the Story's anchor Item also needed |
 | `relevance.threshold` | `0` | Relevance check pass mark |
@@ -129,4 +132,15 @@ then stops counting toward any Hot score.
 
 ## Deploy
 
-See [`specs/001-pipeline-core/launch.md`](../../specs/001-pipeline-core/launch.md).
+```sh
+npx wrangler d1 migrations apply lexer --remote   # if migrations/ has a new file
+npm run deploy                                    # adds missing settings rows, then wrangler deploy
+```
+
+`npm run deploy` runs `settings:sync` first. It inserts any key from `seed/settings.json` that the
+remote `settings` table lacks, so a new required setting can't reach production without a value;
+keys already there keep their production values. `wrangler.jsonc` pins `account_id`, but
+`wrangler d1 migrations` still needs `CLOUDFLARE_ACCOUNT_ID=b8a13f24807f3238b3139e4384f2f96e` when
+your login sees several accounts.
+
+First launch: see [`specs/001-pipeline-core/launch.md`](../../specs/001-pipeline-core/launch.md).

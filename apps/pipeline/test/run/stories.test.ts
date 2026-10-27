@@ -9,7 +9,7 @@ beforeEach(reset);
 it('persists tracked-only provenance and promotes it permanently when GitHub Search discovers the repo', async () => {
   const repo = { sourceId: 'github', sourceKey: 'o/r', title: 'Repo', repo: 'o/r', trackedOnly: true };
   const result = { items: [repo], observations: [{ sourceKey: 'o/r', activity: 5, raw: { stars: 5 } }], removals: [], malformed: 0 };
-  const options = { sourceId: 'github', sourceKind: 'github', runId: 'run', now };
+  const options = { sourceId: 'github', sourceKind: 'github' as const, runId: 'run', now };
   await persistFetchResult(env.DB, { ...options, result });
   let loaded = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run' });
   expect(loaded.arrivals[0]?.trackedOnly).toBe(true);

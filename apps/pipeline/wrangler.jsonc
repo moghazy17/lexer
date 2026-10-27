@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "lexer-pipeline",
+  "account_id": "b8a13f24807f3238b3139e4384f2f96e",
   "main": "src/index.ts",
   "workers_dev": false,
   "compatibility_date": "2026-10-01",

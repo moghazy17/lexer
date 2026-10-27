@@ -1,4 +1,4 @@
-import type { Ms, SourceId } from '../domain/types.js';
+import type { Ms, SourceId, SourceKind } from '../domain/types.js';
 import type { Http } from './http.js';
 import type { FetchResult, RawItem } from '../ports/source.js';
 export type { FetchResult, RawItem } from '../ports/source.js';
@@ -17,7 +17,7 @@ export interface Source {
 }
 
 export interface RawItemInput extends Omit<RawItem, 'sourceKey' | 'title'> {
-  readonly sourceKind: string;
+  readonly sourceKind: SourceKind;
   readonly sourceKey?: string;
   readonly title?: string;
 }

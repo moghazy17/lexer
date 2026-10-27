@@ -29,6 +29,8 @@ const sql = [
   ...watchlist.map((handle) => insert('watchlist', ['handle', 'added_at'], [handle, now], '(handle) DO NOTHING')),
   ...references.map((reference, index) => insert('relevance_references', ['id', 'polarity', '"group"', 'text'], [`seed-${index + 1}`, reference.polarity, reference.group, reference.text], '(id) DO UPDATE SET polarity = excluded.polarity, "group" = excluded."group", text = excluded.text, vector = CASE WHEN text = excluded.text THEN vector END, model_version = CASE WHEN text = excluded.text THEN model_version END')),
 ];
-// Applied by the seed:local npm script through wrangler.
-const file = join('seed', '.local.sql');
-writeFileSync(file, `${sql.join('\n')}\n`);
+// --missing-settings: only the settings rows production lacks, leaving tuned values alone (settings:sync).
+const missingSettings = Object.entries(settings).map(([key, value]) => insert('settings', ['key', 'value', 'updated_at'], [key, JSON.stringify(value), now], '(key) DO NOTHING'));
+// Applied through wrangler by the seed:local and settings:sync npm scripts.
+const [file, lines] = process.argv.includes('--missing-settings') ? [join('seed', '.settings.sql'), missingSettings] : [join('seed', '.local.sql'), sql];
+writeFileSync(file, `${lines.join('\n')}\n`);

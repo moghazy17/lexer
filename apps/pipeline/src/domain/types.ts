@@ -1,5 +1,7 @@
 export type Ms = number;
 export type SourceId = string;
+/** A Source adapter type, as stored in sources.kind. Compare kinds, never Source ids: ids come from seed/sources.json. */
+export type SourceKind = 'hn' | 'hf_models' | 'hf_papers' | 'rss' | 'x' | 'github';
 export type NormKey = string;
 export type Vector = Float32Array;
 export type Topic = 'Models' | 'Tools' | 'Repos' | 'Industry';
@@ -28,7 +30,7 @@ export interface Config {
 export interface ItemFacts {
   readonly id: string;
   readonly sourceId: SourceId;
-  readonly sourceKind: string;
+  readonly sourceKind: SourceKind;
   readonly publisher?: string;
   readonly normKey: NormKey;
   readonly canonicalUrl?: string;

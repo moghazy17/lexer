@@ -35,6 +35,14 @@ describe('XSource', () => {
     expect(result.costUsd).toBeCloseTo(0.005);
   });
 
+  it('reports a refused request with X\'s reason instead of counting it as malformed', async () => {
+    const refused = new Response(JSON.stringify({ title: 'Client Forbidden', reason: 'client-not-enrolled' }), { status: 403 });
+    const result = await new XSource('token', [{ handle: 'alice' }]).fetch(context(fakeHttp({ [lookupUrl]: refused })));
+    expect(result.malformed).toBe(0);
+    expect(result.requestErrors).toEqual([`HTTP 403: ${lookupUrl} (client-not-enrolled)`]);
+    expect(result.costUsd).toBe(0);
+  });
+
   it('fails loudly when public metrics are missing', async () => {
     await expect(new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }]).fetch(context(fakeHttp({ [readUrl]: JSON.stringify(missingMetrics) })))).rejects.toThrow('public_metrics');
   });
@@ -51,7 +59,8 @@ it('keeps successful accounts and their cost when another account read fails', a
   const result = await source.fetch(context(fakeHttp({ [readUrl]: JSON.stringify(tweets) })));
   expect(result.items.map(item => item.sourceKey)).toEqual(['12']);
   expect(result.costUsd).toBeCloseTo(0.005);
-  expect(result).toMatchObject({ malformed: 1, state: [{ handle: 'alice', xUserId: '42', sinceId: '12' }] });
+  expect(result).toMatchObject({ malformed: 0, state: [{ handle: 'alice', xUserId: '42', sinceId: '12' }] });
+  expect(result.requestErrors).toEqual([expect.stringContaining('HTTP 404')]);
 });
 
 it('skips malformed posts in a response containing valid posts', async () => {

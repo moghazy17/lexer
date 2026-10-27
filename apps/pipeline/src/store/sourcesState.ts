@@ -1,3 +1,4 @@
+import type { SourceKind } from '../domain/types.js';
 export interface RssState {
   readonly etag?: string;
   readonly lastModified?: string;
@@ -42,7 +43,7 @@ export async function writeWatchlistState(db: D1Database, state: WatchlistState)
 }
 
 export interface SourceRow {
-  id: string; kind: string; url: string | null; publisher: string | null;
+  id: string; kind: SourceKind; url: string | null; publisher: string | null;
   etag: string | null; last_modified: string | null;
 }
 

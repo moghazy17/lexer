@@ -17,8 +17,8 @@ export class HttpTimeoutError extends Error {}
 export class HttpError extends Error {
   readonly status: number;
 
-  constructor(status: number, url: string, knownSecrets: readonly string[]) {
-    super(`HTTP ${status}: ${redactSecrets(url, knownSecrets)}`);
+  constructor(status: number, url: string, knownSecrets: readonly string[], detail?: string) {
+    super(redactSecrets(`HTTP ${status}: ${url}${detail ? ` (${detail})` : ''}`, knownSecrets));
     this.status = status;
     this.name = 'HttpError';
   }
@@ -29,6 +29,17 @@ function retryDelay(response: Response): number | undefined {
   if (response.status !== 429) return undefined;
   const seconds = Number(response.headers.get('Retry-After'));
   return Number.isFinite(seconds) && seconds >= 0 && seconds <= 60 ? seconds * 1_000 : undefined;
+}
+
+/** The API's own reason for a failure (e.g. X's `client-not-enrolled`), so alerts name the cause. */
+async function errorDetail(response: Response): Promise<string | undefined> {
+  const body = await response.text().catch(() => '');
+  try {
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    const reason = [parsed.reason, parsed.title, parsed.message, parsed.error].find(value => typeof value === 'string');
+    if (reason) return (reason as string).slice(0, 120);
+  } catch { /* not JSON: fall back to the raw text */ }
+  return body.trim().slice(0, 120) || undefined;
 }
 
 function pause(milliseconds: number): Promise<void> {
@@ -80,7 +91,7 @@ export class Http {
         await this.#sleep(delay);
         continue;
       }
-      throw new HttpError(response.status, url, this.#knownSecrets);
+      throw new HttpError(response.status, url, this.#knownSecrets, await errorDetail(response));
     }
     throw new Error('unreachable');
   }

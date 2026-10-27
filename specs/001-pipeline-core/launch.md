@@ -20,8 +20,7 @@ Do these in order. Tick each box when it is done.
       `ANTHROPIC_API_KEY`, `AI_GATEWAY_TOKEN`, `X_BEARER`, `GITHUB_TOKEN`, `HF_TOKEN`,
       `ADMIN_ALERT_WEBHOOK`. Set the vars `AI_GATEWAY_ACCOUNT` and `AI_GATEWAY_ID` in
       `wrangler.jsonc`.
-      The repo-root `.dev.vars` uses different names for two of these (`X_BEARER_TOKEN`,
-      `ADMIN_DISCORD_WEBHOOK_URL`); use the names above for the Worker.
+      The repo-root `.dev.vars` holds them under these same names.
 
 ## Deploy and record
 
