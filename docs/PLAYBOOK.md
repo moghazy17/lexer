@@ -455,14 +455,22 @@ specify, tasks and implement steps already do that job.
 ### Delegation lanes
 
 `~/.config/delegate-skills/config.json` maps each kind of work to an implementer. All lanes run at
-medium effort.
+medium effort. Models checked with `agy models` and `codex` config on 2026-12-11.
 
 | Lane | Implementer | Model | Use for |
 |---|---|---|---|
 | risky | Codex | gpt-6.1-sol | Hot score, Story matching, budget caps, unsubscribe/privacy, bounce handling, auth |
 | feature | Codex | gpt-6.1-terra | Source adapters, D1 queries, Queues consumers, Discord/Telegram senders |
-| ui | agy | gemini-4-argon-medium | Astro pages and components, Digest email layout |
-| mechanical | agy | gemini-3.8-flash-medium | Renames, wiring config, applying a pattern that already exists |
+| feature-agy | agy | gemini-4-neon-medium | Same as feature, when Codex quota is low |
+| ui | agy | gemini-4-neon-medium | Astro pages and components, Digest email layout |
+| mechanical | agy | gemini-4-hydrogen-medium | Renames, wiring config, applying a pattern that already exists |
+| fallback | agy | gemini-4-neon-medium | Any lane whose implementer is out of quota (never for risky without Claude's extra review) |
+
+Why these agy models: Neon is Google's balanced tier and scores highest of the Gemini 4 models on
+coding-agent benchmarks, with stronger secure-code results than Carbon. Hydrogen is the fast
+tier, fine for mechanical work. Carbon is meant for long, deep tasks and isn't needed for Lexer's
+small, well-specified tasks. agy also offers Claude Opus/Sonnet 5.5, but those share a separate
+quota; check `agy usage` before relying on them.
 
 Rule: Claude reviews every delegated diff and runs the guards before it lands (Constitution IV).
 

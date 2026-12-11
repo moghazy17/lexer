@@ -468,7 +468,7 @@ feature at step 1.</p>
 specify, tasks and implement steps already do that job.</p>
 <h3 id="delegation-lanes">Delegation lanes</h3>
 <p><code>~/.config/delegate-skills/config.json</code> maps each kind of work to an implementer. All lanes run at
-medium effort.</p>
+medium effort. Models checked with <code>agy models</code> and <code>codex</code> config on 2026-12-11.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -491,19 +491,36 @@ medium effort.</p>
 <td>Source adapters, D1 queries, Queues consumers, Discord/Telegram senders</td>
 </tr>
 <tr>
+<td>feature-agy</td>
+<td>agy</td>
+<td>gemini-4-neon-medium</td>
+<td>Same as feature, when Codex quota is low</td>
+</tr>
+<tr>
 <td>ui</td>
 <td>agy</td>
-<td>gemini-4-argon-medium</td>
+<td>gemini-4-neon-medium</td>
 <td>Astro pages and components, Digest email layout</td>
 </tr>
 <tr>
 <td>mechanical</td>
 <td>agy</td>
-<td>gemini-3.8-flash-medium</td>
+<td>gemini-4-hydrogen-medium</td>
 <td>Renames, wiring config, applying a pattern that already exists</td>
 </tr>
+<tr>
+<td>fallback</td>
+<td>agy</td>
+<td>gemini-4-neon-medium</td>
+<td>Any lane whose implementer is out of quota (never for risky without Claude&#39;s extra review)</td>
+</tr>
 </tbody></table>
-</div><p>Rule: Claude reviews every delegated diff and runs the guards before it lands (Constitution IV).</p>
+</div><p>Why these agy models: Neon is Google&#39;s balanced tier and scores highest of the Gemini 4 models on
+coding-agent benchmarks, with stronger secure-code results than Carbon. Hydrogen is the fast
+tier, fine for mechanical work. Carbon is meant for long, deep tasks and isn&#39;t needed for Lexer&#39;s
+small, well-specified tasks. agy also offers Claude Opus/Sonnet 5.5, but those share a separate
+quota; check <code>agy usage</code> before relying on them.</p>
+<p>Rule: Claude reviews every delegated diff and runs the guards before it lands (Constitution IV).</p>
 <h3 id="other-run-books">Other run-books</h3>
 <ul>
 <li><code>specs/001-pipeline-core/launch.md</code>: launch checklist for the pipeline</li>
