@@ -1,5 +1,10 @@
 <!--
-Sync Impact Report
+Sync Impact Report (1.0.1, 2026-12-11)
+- Version change: 1.0.0 → 1.0.1 (PATCH: email provider named in V, VIII and Delivery changed from
+  Amazon SES to Cloudflare Email Service per ADR-0009; no principle added or redefined)
+- Templates: no change needed
+
+Sync Impact Report (1.0.0)
 - Version change: template → 1.0.0 (first ratification)
 - Principles defined: I. Shared Language & Recorded Decisions; II. Test-First Domain Logic;
   III. End-to-End Coverage of Reader Flows; IV. Guarded Changes; V. Budget Is a Hard Limit;
@@ -82,7 +87,7 @@ Rationale: most of the code will be AI-written. The guards catch its typical fai
 - Every paid dependency MUST sit behind an enforced cap:
   - Claude Haiku through AI Gateway: $3/month
   - X API: $5/month
-  - Amazon SES: per-send cost tracked
+  - Cloudflare Email Service: monthly send count tracked, paid sends stopped at a configured limit
 - Hitting a cap MUST degrade gracefully, never fail: Haiku → Workers AI gemma → Headline and
   links only; X skipped until the next month.
 - New paid services or plan upgrades require an ADR with a cost estimate.
@@ -114,8 +119,8 @@ Rationale: readers come here to avoid social-media tracking, so Lexer must not d
 ### VIII. Simplicity on Cloudflare
 
 - Build the simplest thing that meets the spec (YAGNI).
-- Cloudflare primitives come first (ADR-0001). Amazon SES is the only allowed exception
-  (ADR-0004).
+- Cloudflare primitives come first (ADR-0001). Email goes through Cloudflare Email Service
+  (ADR-0009); there are no non-Cloudflare exceptions.
 - Exactly two deployables: `web` and `pipeline`. Adding a third needs a justification in the
   plan's Complexity Tracking table.
 
@@ -136,7 +141,7 @@ Rationale: one person runs this. Every extra moving part costs time and money.
   exposed through `navigator.modelContext`.
 - **Summaries:** Claude Haiku 5.5 (ADR-0002), structured JSON output, English only.
 - **Delivery:**
-  - Amazon SES with SPF, DKIM, DMARC and List-Unsubscribe headers
+  - Cloudflare Email Service (`send_email` binding) with SPF, DKIM, DMARC and List-Unsubscribe headers
   - Discord webhooks
   - Telegram channels
   - Digests daily by default, weekly optional, sent at 07:00 UTC
@@ -172,4 +177,4 @@ Rationale: one person runs this. Every extra moving part costs time and money.
 - Every plan's Constitution Check MUST list each principle as pass or justified violation.
 - Violations go in Complexity Tracking with the simpler alternative that was rejected.
 
-**Version**: 1.0.0 | **Ratified**: 2026-10-24 | **Last Amended**: 2026-10-24
+**Version**: 1.0.1 | **Ratified**: 2026-10-24 | **Last Amended**: 2026-12-11

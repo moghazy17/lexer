@@ -17,5 +17,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run playbook -- --check
       # Offline: fixtures and stand-in models only, no Sources, Workers AI or API keys.
       - run: npm test
