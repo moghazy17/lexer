@@ -136,3 +136,21 @@ it('processes a 300 Item multi-Source fixture through the production defaults in
   const outcomes = await env.DB.prepare('SELECT source_id, status FROM run_sources ORDER BY source_id').all();
   expect(outcomes.results).toEqual(['github', 'hf-models', 'hf-papers', 'hn', 'rss:lab', 'x'].map(source_id => ({ source_id, status: 'ok' })));
 });
+
+it('skips arrivals still unassigned past the 72h match window instead of grouping them', async () => {
+  await item('stale', { at: now - 4 * day });
+  await item('fresh');
+  const ctx = context();
+  await embedStage(ctx, { embedder });
+  await matchStage(ctx);
+  expect((await env.DB.prepare('SELECT id, story_id, skipped_at FROM items ORDER BY id').all()).results)
+    .toEqual([{ id: 'fresh', story_id: 's_fresh', skipped_at: null }, { id: 'stale', story_id: null, skipped_at: now }]);
+  expect(ctx.stats).toMatchObject({ itemsSkipped: 1, storiesCreated: 1 });
+});
+
+it('does not embed a skipped Item', async () => {
+  await item('stale', { at: now - 4 * day });
+  await env.DB.prepare("UPDATE items SET skipped_at = ? WHERE id = 'stale'").bind(now).run();
+  await embedStage(context(), { embedder });
+  expect(await env.DB.prepare('SELECT count(*) AS n FROM item_embeddings').first()).toEqual({ n: 0 });
+});

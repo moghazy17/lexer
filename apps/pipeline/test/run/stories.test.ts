@@ -55,3 +55,9 @@ it('fits bounded historical evidence with its preceding observation and loads on
   expect(input.baselineSamples).toEqual([{ normKey: 'hn', at: now - 14 * day, velocity: 0.5 }]);
   expect(input.priorBaselines).toEqual([{ normKey: 'hn', median: 2, mad: 1, n: 10, fittedAt: now - day }]);
 });
+
+it('loads every arrival when the Items come back in several pages', async () => {
+  for (const id of ['a', 'b', 'c', 'd', 'e']) await item(id, { at: now - 60_000 });
+  const loaded = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run', itemPageSize: 2 });
+  expect(loaded.arrivals.map(arrival => arrival.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+});

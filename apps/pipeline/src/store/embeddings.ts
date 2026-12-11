@@ -78,7 +78,7 @@ export async function listItemsNeedingEmbeddings(db: D1Database, now: number) {
   return db.prepare(`SELECT i.id, i.title, i.excerpt FROM items i
     LEFT JOIN item_embeddings e ON e.item_id = i.id AND e.model_version = ? AND e.recipe_version = ?
     LEFT JOIN stories s ON s.id = i.story_id
-    WHERE e.item_id IS NULL AND i.removed_at IS NULL AND i.text_cleared_at IS NULL AND i.first_seen_at <= ?
+    WHERE e.item_id IS NULL AND i.removed_at IS NULL AND i.skipped_at IS NULL AND i.text_cleared_at IS NULL AND i.first_seen_at <= ?
     AND (s.id IS NULL OR s.state = 'active' OR s.closed_at >= ?) ORDER BY i.first_seen_at, i.id`)
     .bind(MODEL_VERSION, RECIPE_VERSION, now, now - CLOSED_RETENTION_MS).all<{ id: string; title: string; excerpt: string | null }>();
 }

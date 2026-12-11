@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { DiscordAlerter, type AlertMessage } from '../../src/ports/alerter.js';
 
 it('sends all alert kinds as plain content in the contract format', async () => {
@@ -46,4 +46,19 @@ it.each([
   });
   await alerter.send([{ kind: 'pipeline_stalled', subject: 'pipeline', openedAt: 0, stalledSince, hours }]);
   expect(contents).toEqual([`⚠️ Pipeline stalled: no run has completed since ${expected}.`]);
+});
+
+it('calls the global fetch with a valid receiver when no fetch is injected', async () => {
+  // workerd throws "Illegal invocation" when fetch is called as a method of another object.
+  vi.stubGlobal('fetch', function (this: unknown) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    return Promise.resolve(new Response(null, { status: 204 }));
+  });
+  try {
+    await new DiscordAlerter('https://example.com/webhook').send([
+      { kind: 'pipeline_stalled', subject: 'pipeline', openedAt: 0, stalledSince: 0, hours: 9 },
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

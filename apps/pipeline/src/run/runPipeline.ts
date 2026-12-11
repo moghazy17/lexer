@@ -1,4 +1,5 @@
 import { knownSecrets } from './secrets.js';
+import { redactSecrets } from '../domain/redact.js';
 import type { Config } from '../domain/types.js';
 import type { Env } from '../env.js';
 import { acquireRun, checkpointRun, finishRun, RUN_STAGES, type RunStage, type RunStats } from '../store/runs.js';
@@ -50,17 +51,22 @@ export async function runPipeline(event: Pick<ScheduledController, 'scheduledTim
     knownSecrets: knownSecrets(env),
   });
   const ctx: RunContext = { runId: lease.runId, now, env, db: env.DB, cfg, stats: lease.stats, http };
+  let current: RunStage | undefined;
+  delete ctx.stats.error;
   try {
     const remaining = RUN_STAGES.slice(lease.stage === null ? 0 : RUN_STAGES.indexOf(lease.stage) + 1);
     for (const stage of remaining) {
       const execute = options.stages?.[stage] ?? (stage === 'summarized' && options.summarizers
         ? (ctx: RunContext) => summarizeStage(ctx, options.summarizers) : stage === 'embedded' && options.embedder
         ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : defaultStages[stage]) ?? emptyStage;
+      current = stage;
       await execute(ctx);
       await checkpointRun(env.DB, lease, stage, clock());
     }
     await finishRun(env.DB, lease, 'completed', clock());
   } catch (error) {
+    // The thrown error never reaches D1 otherwise; keep it so a failing run can be read from the runs table.
+    ctx.stats.error = redactSecrets(`${current ?? 'start'}: ${String(error)}`, knownSecrets(env, true)).slice(0, 1000);
     await finishRun(env.DB, lease, 'failed', clock());
     throw error;
   }
