@@ -119,6 +119,17 @@ it('records X spend and earlier Items when a later response breaks the field con
   expect(await env.DB.prepare("SELECT status, error FROM run_sources WHERE source_id = 'x'").first()).toMatchObject({ status: 'failed', error: expect.stringContaining('public_metrics') });
 });
 
+it('fails X with the API\'s reason when every request is refused', async () => {
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, added_at) VALUES ('alice', 0), ('bob', 0)").run();
+  const ctx = await context(new Http(async () => Response.json({ reason: 'client-not-enrolled' }, { status: 403 }), { sleep: async () => undefined }));
+  await fetchStage(ctx);
+  const outcome = await env.DB.prepare("SELECT status, error FROM run_sources WHERE source_id = 'x'").first<{ status: string; error: string }>();
+  expect(outcome).toMatchObject({ status: 'failed', error: expect.stringContaining('2 requests failed: HTTP 403') });
+  expect(outcome!.error).toContain('client-not-enrolled');
+  expect(outcome!.error).not.toContain('malformed');
+});
+
 it.each([true, false])('reports malformed HN records without alerting when valid data exists (%s)', async hasValid => {
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('hn', 'hn', 'HN')").run();
   const ctx = await context(new Http(async input => {

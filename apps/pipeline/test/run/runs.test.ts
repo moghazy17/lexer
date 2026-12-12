@@ -112,11 +112,12 @@ describe('scheduled runs with local D1', () => {
       embedded: async ctx => { ctx.stats.attempts = 1; throw error; },
     } })).rejects.toBe(error);
     expect(await row()).toMatchObject({ status: 'failed', lease_until: 0, finished_at: now, stage: 'fetched',
-      stats: '{"items":5,"attempts":1}' });
+      stats: '{"items":5,"attempts":1,"error":"embedded: Error: embedding failed"}' });
     const visited: string[] = [];
     await runPipeline(event, env, { ...options, stages: stages(async name => { visited.push(name); }) });
     expect(visited).toEqual(names.slice(1));
     expect(await row()).toMatchObject({ status: 'completed' });
+    expect(JSON.parse(String((await row())!.stats))).not.toHaveProperty('error');
   });
 
   it('fences an expired invocation after the same slot has been taken over', async () => {

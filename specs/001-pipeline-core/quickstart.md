@@ -31,7 +31,7 @@ curl "http://localhost:8787/__scheduled?cron=17+*+*+*+*"       # the watchdog
 npx wrangler d1 execute lexer --local --command "select id,status,stage,stats from runs order by started_at desc limit 1"
 ```
 
-A local run calls real Sources and Workers AI. Haiku is called only when `ANTHROPIC_VIA_GATEWAY` is `1`: `wrangler.jsonc` sets it for the deployed Worker, and `.dev.vars.example` sets it to `0`, so local runs use the Gemma fallback and cost nothing. Wait for a run to finish before querying the local database: a second `wrangler d1 execute --local` writing or reading mid-run can make the run fail with `SQLITE_BUSY`. A first run on an empty database takes a couple of minutes, because the RSS feeds return their whole history (stored as backfill). If your Cloudflare login can see several accounts, set `CLOUDFLARE_ACCOUNT_ID` before `wrangler dev`, because the Workers AI binding always runs remotely.
+A local run calls real Sources and Workers AI. Haiku is called only when `ANTHROPIC_VIA_GATEWAY` is `1`: `wrangler.jsonc` sets it for the deployed Worker, and `.dev.vars.example` sets it to `0`, so local runs use the Gemma fallback and cost nothing. Wait for a run to finish before querying the local database: a second `wrangler d1 execute --local` writing or reading mid-run can make the run fail with `SQLITE_BUSY`. A first run on an empty database takes a couple of minutes, because the RSS feeds return their whole history (stored as backfill). `wrangler.jsonc` pins `account_id`, so wrangler picks the right account even when your login can see several.
 
 ## Record fixtures
 

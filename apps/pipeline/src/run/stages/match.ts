@@ -1,6 +1,6 @@
 import { advance } from '../../domain/storyEngine.js';
 import { readMatchCheckpoint, RUN_STAGES } from '../../store/runs.js';
-import { loadEngineInput, persistGrouping } from '../../store/stories.js';
+import { loadEngineInput, persistGrouping, skipStaleArrivals } from '../../store/stories.js';
 import type { RunContext } from '../runPipeline.js';
 
 export async function matchStage(ctx: RunContext): Promise<void> {
@@ -12,6 +12,7 @@ export async function matchStage(ctx: RunContext): Promise<void> {
     return;
   }
   const engineContext = { ...ctx, now: checkpoint?.started_at ?? ctx.now };
+  ctx.stats.itemsSkipped = await skipStaleArrivals(ctx.db, engineContext.now);
   const input = await loadEngineInput(ctx.db, engineContext);
   await persistGrouping(ctx.db, advance(input, ctx.cfg, engineContext.now), { ...engineContext, input });
 }

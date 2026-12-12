@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<!-- GENERATED from docs/PLAYBOOK.md by scripts/build-playbook.mjs. Do not edit; run: npm run playbook -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lexer playbook</title>
+<style>
+:root {
+  --bg: #fbfaf7; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e6e3dc;
+  --accent: #c2410c; --accent-soft: #fff1e8; --done: #15803d; --code: #f4f2ec;
+  --when: #eef2ff; --when-ink: #3730a3; --where: #ecfdf5; --where-ink: #065f46; --who: #fdf4ff; --who-ink: #86198f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151513; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9c9a93; --line: #2f2e2b;
+    --accent: #fb923c; --accent-soft: #2a1b12; --done: #4ade80; --code: #252421;
+    --when: #1e1b3a; --when-ink: #c7d2fe; --where: #0f2a22; --where-ink: #a7f3d0; --who: #2a1530; --who-ink: #f5d0fe;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+header.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 12px 24px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+header.bar strong { font-size: 15px; letter-spacing: .01em; }
+.progress { flex: 1; max-width: 360px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.progress > i { display: block; height: 100%; width: 0; background: var(--done); transition: width .25s ease; }
+#progress-label { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+header.bar button { margin-left: auto; font: inherit; font-size: 13px; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+header.bar button:hover { color: var(--ink); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); max-width: 1200px; margin: 0 auto; }
+nav { position: sticky; top: 53px; align-self: start; height: calc(100vh - 53px); overflow-y: auto; padding: 24px 16px 48px 24px; border-right: 1px solid var(--line); font-size: 14px; }
+nav ul { list-style: none; margin: 0; padding: 0; }
+nav a { display: block; color: var(--muted); text-decoration: none; padding: 3px 8px; border-radius: 6px; }
+nav a:hover { color: var(--ink); background: var(--code); }
+.nav-h2 { margin-top: 14px; } .nav-h2 a { color: var(--ink); font-weight: 600; }
+.nav-h3 a { padding-left: 18px; }
+.nav-step a::before { content: "○"; display: inline-block; width: 16px; margin-left: -14px; color: var(--muted); }
+.nav-step a.done { color: var(--done); } .nav-step a.done::before { content: "●"; color: var(--done); }
+main { padding: 32px 48px 120px; max-width: 860px; }
+h1 { font-size: 34px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -.02em; }
+h2 { font-size: 24px; margin: 56px 0 12px; padding-top: 8px; border-top: 2px solid var(--ink); letter-spacing: -.01em; }
+h3 { font-size: 18px; margin: 36px 0 8px; }
+h4 { font-size: 16px; margin: 24px 0 6px; }
+h3.step label { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+h3.step input { width: 18px; height: 18px; accent-color: var(--done); transform: translateY(3px); flex: none; }
+h3.step.done span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--done); }
+hr { display: none; }
+a { color: var(--accent); }
+p, li { max-width: 72ch; }
+code { font: 13.5px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--code); padding: 1px 5px; border-radius: 4px; }
+.code { position: relative; margin: 12px 0 16px; }
+.code pre { margin: 0; padding: 14px 76px 14px 16px; background: var(--code); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
+.code pre code { padding: 0; background: none; }
+.copy { position: absolute; top: 8px; right: 8px; font: 12px ui-sans-serif, system-ui, sans-serif; color: var(--muted); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; cursor: pointer; opacity: .75; }
+.copy:hover, .copy:focus-visible { opacity: 1; color: var(--ink); }
+.copy.ok { color: var(--done); border-color: var(--done); opacity: 1; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.chip { font-size: 13.5px; border-radius: 6px; padding: 3px 10px; line-height: 1.5; }
+.chip b { font-weight: 600; margin-right: 2px; }
+.chip-when { background: var(--when); color: var(--when-ink); }
+.chip-where { background: var(--where); color: var(--where-ink); }
+.chip-who { background: var(--who); color: var(--who-ink); }
+.chip code { background: transparent; padding: 0; }
+.table-wrap { overflow-x: auto; margin: 12px 0 20px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; border-bottom: 2px solid var(--line); }
+td strong { color: var(--accent); }
+.source-note { font-size: 13px; color: var(--muted); }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  main { padding: 24px 20px 80px; }
+}
+@media print { header.bar, nav, .copy { display: none; } .layout { display: block; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <strong>Lexer playbook</strong>
+  <div class="progress" role="progressbar" aria-label="Steps done"><i id="progress-fill"></i></div>
+  <span id="progress-label"></span>
+  <button type="button" id="reset">Reset ticks</button>
+</header>
+<div class="layout">
+<nav aria-label="Contents"><ul>
+<li class="nav-h2"><a href="#where-things-stand-2026-12-11">Where things stand (2026-12-11)</a></li>
+<li class="nav-h2"><a href="#phase-a-finish-feature-1">Phase A: Finish Feature 1</a></li>
+<li class="nav-h3 nav-step"><a href="#a1-fix-the-failing-production-pipeline" data-nav="a1-fix-the-failing-production-pipeline">A1. Fix the failing production pipeline</a></li>
+<li class="nav-h3 nav-step"><a href="#a2-ship-the-retro-fixes" data-nav="a2-ship-the-retro-fixes">A2. Ship the retro fixes</a></li>
+<li class="nav-h3 nav-step"><a href="#a3-launch-checklist-and-calibration" data-nav="a3-launch-checklist-and-calibration">A3. Launch checklist and calibration</a></li>
+<li class="nav-h3 nav-step"><a href="#a4-email-switch-preparation-cloudflare-email-service" data-nav="a4-email-switch-preparation-cloudflare-email-service">A4. Email switch preparation (Cloudflare Email Service)</a></li>
+<li class="nav-h2"><a href="#phase-b-features-2-5">Phase B: Features 2–5</a></li>
+<li class="nav-h3 nav-step"><a href="#feature-2-web-feed" data-nav="feature-2-web-feed">Feature 2: Web feed</a></li>
+<li class="nav-h3 nav-step"><a href="#feature-3-email-digest" data-nav="feature-3-email-digest">Feature 3: Email Digest</a></li>
+<li class="nav-h3 nav-step"><a href="#feature-4-discord-telegram-channels" data-nav="feature-4-discord-telegram-channels">Feature 4: Discord &amp; Telegram Channels</a></li>
+<li class="nav-h3 nav-step"><a href="#feature-5-webmcp-tools" data-nav="feature-5-webmcp-tools">Feature 5: WebMCP tools</a></li>
+<li class="nav-h2"><a href="#phase-c-the-per-feature-cycle">Phase C: The per-feature cycle</a></li>
+<li class="nav-h3 nav-step"><a href="#step-1-specify" data-nav="step-1-specify">Step 1: Specify</a></li>
+<li class="nav-h3 nav-step"><a href="#step-2-clarify" data-nav="step-2-clarify">Step 2: Clarify</a></li>
+<li class="nav-h3 nav-step"><a href="#step-3-plan" data-nav="step-3-plan">Step 3: Plan</a></li>
+<li class="nav-h3 nav-step"><a href="#step-4-checklist" data-nav="step-4-checklist">Step 4: Checklist</a></li>
+<li class="nav-h3 nav-step"><a href="#step-5-tasks" data-nav="step-5-tasks">Step 5: Tasks</a></li>
+<li class="nav-h3 nav-step"><a href="#step-6-analyze" data-nav="step-6-analyze">Step 6: Analyze</a></li>
+<li class="nav-h3 nav-step"><a href="#step-7-phase-boundary" data-nav="step-7-phase-boundary">Step 7: Phase boundary</a></li>
+<li class="nav-h3 nav-step"><a href="#step-8-implement-one-task-at-a-time" data-nav="step-8-implement-one-task-at-a-time">Step 8: Implement, one task at a time</a></li>
+<li class="nav-h3 nav-step"><a href="#step-9-guards-before-every-commit" data-nav="step-9-guards-before-every-commit">Step 9: Guards before every commit</a></li>
+<li class="nav-h3 nav-step"><a href="#step-10-review-and-pr" data-nav="step-10-review-and-pr">Step 10: Review and PR</a></li>
+<li class="nav-h3 nav-step"><a href="#step-11-retro" data-nav="step-11-retro">Step 11: Retro</a></li>
+<li class="nav-h2"><a href="#anytime">Anytime</a></li>
+<li class="nav-h2"><a href="#reference">Reference</a></li>
+<li class="nav-h3"><a href="#tools-at-a-glance" data-nav="tools-at-a-glance">Tools at a glance</a></li>
+<li class="nav-h3"><a href="#delegation-lanes" data-nav="delegation-lanes">Delegation lanes</a></li>
+<li class="nav-h3"><a href="#other-run-books" data-nav="other-run-books">Other run-books</a></li>
+</ul></nav>
+<main>
+<p class="source-note">Generated from <code>docs/PLAYBOOK.md</code>. Edit the markdown, then run <code>npm run playbook</code>. Ticks are saved in this browser only.</p>
+<h1>Lexer playbook</h1>
+<p>Everything left to build and launch Lexer, in order. Each step says <strong>when</strong> to do it, <strong>where</strong>
+to do it, and the exact prompt or command to use.</p>
+<p>This file is the source. <code>docs/playbook.html</code> is generated from it with <code>npm run playbook</code>, and CI
+fails if the HTML is out of date. Edit this file, never the HTML. The HTML adds checkboxes (saved
+in your browser), copy buttons and a progress bar.</p>
+<p>Spec Kit is the backbone. Matt Pocock&#39;s skills, the guard skills, the debate skills, e2e and the
+delegate skills plug into specific steps. Domain vocabulary is in <code>GLOSSARY.md</code>, binding decisions
+are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/constitution.md</code>.</p>
+<h2 id="where-things-stand-2026-12-11">Where things stand (2026-12-11)</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Step 0: accounts, secrets, DNS</td>
+<td>Done 2026-10-25</td>
+</tr>
+<tr>
+<td>Feature 1: Pipeline core</td>
+<td>Merged (PR #1) and deployed</td>
+</tr>
+<tr>
+<td>Production pipeline</td>
+<td><strong>Broken.</strong> Every run since 2026-11-04 09:00 UTC fails after the <code>embedded</code> stage (step A1)</td>
+</tr>
+<tr>
+<td>Retro fixes for Feature 1</td>
+<td>Committed on <code>chore/retro-fixes</code>, not pushed (step A2)</td>
+</tr>
+<tr>
+<td>Launch checklist, calibration</td>
+<td>Not started (step A3)</td>
+</tr>
+<tr>
+<td>Email provider</td>
+<td>Moved from Amazon SES to Cloudflare Email Service (ADR-0009). Onboarding pending (step A4)</td>
+</tr>
+<tr>
+<td>Features 2–5</td>
+<td>Not started</td>
+</tr>
+</tbody></table>
+</div><hr>
+<h2 id="phase-a-finish-feature-1">Phase A: Finish Feature 1</h2>
+<h3 id="a1-fix-the-failing-production-pipeline" class="step"><label><input type="checkbox" data-step="a1-fix-the-failing-production-pipeline"><span>A1. Fix the failing production pipeline</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> now, before anything else</span><span class="chip chip-where"><b>Where</b> Claude Code in this repo</span><span class="chip chip-who"><b>Who</b> Claude, you review</span></div>
+<p>Every scheduled run since 2026-11-04 09:00 UTC is marked <code>failed</code> right after <code>embedded</code>, so
+<code>matchStage</code> throws. No Stories have been created or Published since then. The error isn&#39;t stored
+in <code>runs.stats</code>, so read it from the Worker logs.</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/diagnosing-bugs lexer-pipeline: every scheduled run since 2026-11-04 09:00 UTC fails after the &quot;embedded&quot; stage (299 failed runs, last completed run 2026-11-04T06). Read the exception from `npx wrangler tail lexer-pipeline --format json` at the next 3-hourly run, reproduce it in a failing test, then fix it. Also: store the error message in runs.stats on failure, and make sure the Admin gets an alert when runs keep failing.</code></pre></div>
+<p>Check it worked:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! cd apps/pipeline &amp;&amp; npx wrangler d1 execute lexer --remote --command &quot;select id, status, stage from runs order by started_at desc limit 5&quot;</code></pre></div>
+<h3 id="a2-ship-the-retro-fixes" class="step"><label><input type="checkbox" data-step="a2-ship-the-retro-fixes"><span>A2. Ship the retro fixes</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after A1</span><span class="chip chip-where"><b>Where</b> Claude Code, on branch <code>chore/retro-fixes</code></span><span class="chip chip-who"><b>Who</b> you type it</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/ship</code></pre></div>
+<p>CI runs the type check, lint and tests (plus the playbook HTML check). Merge when it is green.</p>
+<h3 id="a3-launch-checklist-and-calibration" class="step"><label><input type="checkbox" data-step="a3-launch-checklist-and-calibration"><span>A3. Launch checklist and calibration</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after A1 is deployed, then wait 3–5 days</span><span class="chip chip-where"><b>Where</b> terminal + <code>specs/001-pipeline-core/launch.md</code></span><span class="chip chip-who"><b>Who</b> you, Claude helps with labels</span></div>
+<p>Work through the unchecked boxes in <code>specs/001-pipeline-core/launch.md</code>:</p>
+<ol>
+<li><p><strong>Check the first runs.</strong> Read the latest <code>runs</code> and <code>run_sources</code> rows. Confirm the hourly
+watchdog cron (<code>17 * * * *</code>) runs.</p>
+</li>
+<li><p><strong>Wait 3–5 days</strong> so real Items, observations and Star snapshots build up.</p>
+</li>
+<li><p><strong>Export</strong> the data:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npx wrangler d1 export lexer --remote --output=tools/calibrate/data/dump.sql</code></pre></div>
+</li>
+<li><p><strong>Label</strong> 100+ real Items, including boundary pairs:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Help me label 100+ Items from tools/calibrate/data/dump.sql into tools/calibrate/labels.jsonl per tools/calibrate/README.md. Show me boundary pairs first; I decide each label.</code></pre></div>
+</li>
+<li><p><strong>Run calibration</strong> and pick settings that meet SC-003, SC-007a and SC-009:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npm run calibrate -- --labels tools/calibrate/labels.jsonl</code></pre></div>
+</li>
+<li><p><strong>Apply</strong> <code>match.t_match</code>, <code>match.t_anchor</code>, <code>relevance.threshold</code>, <code>hot.map_knots</code> and
+<code>publish.bar</code> with <code>wrangler d1 execute lexer --remote --command &quot;update settings ...&quot;</code>.</p>
+</li>
+<li><p><strong>Copied-text spot check.</strong> Read 20 Published Stories and confirm none contains copied article
+text (SC-008). Repeat before every release.</p>
+</li>
+</ol>
+<h3 id="a4-email-switch-preparation-cloudflare-email-service" class="step"><label><input type="checkbox" data-step="a4-email-switch-preparation-cloudflare-email-service"><span>A4. Email switch preparation (Cloudflare Email Service)</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> any time before Feature 3</span><span class="chip chip-where"><b>Where</b> Cloudflare dashboard + terminal</span><span class="chip chip-who"><b>Who</b> you</span></div>
+<p>See ADR-0009. Lexer now sends email through Cloudflare Email Service, not Amazon SES.</p>
+<ol>
+<li><p><strong>Onboard the sending subdomain.</strong> Run the wizard&#39;s Email Sending stage, or:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npx wrangler email sending enable digest.lexer.news</code></pre></div>
+<p>This adds MX, SPF and DKIM only on <code>cf-bounce.digest.lexer.news</code>. The Zoho MX on <code>lexer.news</code>
+stays as it is.</p>
+</li>
+<li><p><strong>Ask Cloudflare whether opt-in Digests are allowed.</strong> The Email Service FAQ says &quot;transactional
+only&quot;. Ask Cloudflare support or the Email Service Discord, describing double opt-in, one-click
+unsubscribe and daily/weekly Digests. Record the answer in ADR-0009. If the answer is no, go back
+to SES with a new ADR.</p>
+</li>
+<li><p><strong>Add a budget alert</strong> in the Cloudflare dashboard (Billing → Budget alerts) as a backstop for
+paid sends.</p>
+</li>
+<li><p><strong>Retire SES</strong> after Feature 3 ships: delete the <code>lexer-ses</code> IAM access key, the SES identity,
+its DKIM and MAIL FROM DNS records, and the <code>SES_*</code> lines in <code>.dev.vars</code>.</p>
+</li>
+</ol>
+<hr>
+<h2 id="phase-b-features-2-5">Phase B: Features 2–5</h2>
+<p>Run the full cycle (Phase C, steps 1–11) once for each feature, in this order. Use a fresh Claude
+Code session for each feature, and run steps 1–7 in one unbroken context.</p>
+<h3 id="feature-2-web-feed" class="step"><label><input type="checkbox" data-step="feature-2-web-feed"><span>Feature 2: Web feed</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after Phase A</span><span class="chip chip-where"><b>Where</b> new Claude Code session in this repo</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
+<p>Step 1 prompt:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-specify Feature 2 &quot;Web feed&quot; for Lexer. Use GLOSSARY.md terms exactly and respect docs/adr/*. Build on the Published Stories from Feature 1. Home page shows the Hot feed (sorted by Hot score, Hot Stories get a badge) with a Latest tab and Topic chips (Models, Tools, Repos, Industry). Pagination is a &quot;Load more&quot; button backed by crawlable /page/N URLs. Each Story has a Story page with its Headline, summary, Topic, every Item's link and its Bump timeline, plus a &quot;previously&quot; link when a Story replaced an older one. The Archive lets readers browse every Story by date and Topic. Admin page at /admin, behind Cloudflare Access, lets the Admin Pin, Hide and Merge Stories. Server-rendered Astro on Workers, English only, no tracking cookies (Cloudflare Web Analytics only), never show copied article text. Out of scope: search, email, Channels, WebMCP.</code></pre></div>
+<p>Extra for this feature: fix <code>e2e.config.ts</code> first. <code>APP_URL</code> defaults to port 3000, but Astro dev
+runs on 4321. Reader-flow e2e tests (step 8):</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use the e2e skill: write tests/feed.e2e.ts covering the Hot feed, Topic chip filtering and /page/2 pagination, with locator assertions on the outcome. Agent steps only where the UI is fuzzy.</code></pre></div>
+<h3 id="feature-3-email-digest" class="step"><label><input type="checkbox" data-step="feature-3-email-digest"><span>Feature 3: Email Digest</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after Feature 2 is merged, and after A4</span><span class="chip chip-where"><b>Where</b> new Claude Code session</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
+<p>Step 1 prompt:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-specify Feature 3 &quot;Email Digest&quot; for Lexer. Use GLOSSARY.md terms exactly and respect docs/adr/* (Cloudflare Email Service per ADR-0009). Readers create an email Subscription with no account: email address, chosen Topics, Cadence daily (default) or weekly. The sign-up form is protected by Turnstile and rate limits. Double opt-in: nothing is sent until the confirmation link is clicked. The Digest holds the top 10 Stories from the last 24h (last 7 days for weekly), grouped by Topic, skipping empty Topics, each with Headline, 1–2 line summary and a link to the Story page. Daily sends at 07:00 UTC, weekly on Mondays at 07:00 UTC, fanned out through Queues. Emails go out through the Worker's send_email binding from digest.lexer.news, with HTML and plain-text parts. Every email carries RFC 8058 one-click unsubscribe headers (List-Unsubscribe with an HTTPS URL, List-Unsubscribe-Post) plus a visible link; unsubscribing deletes the Subscription immediately. A Queues event subscription on the sending domain delivers message.bounced and message.complained events to a consumer that deletes the Subscription on a hard bounce or complaint. A monthly send counter in D1 stops paid sending at a configured limit (Constitution V), and E_DAILY_LIMIT_EXCEEDED is retried later, never dropped silently. Store only the email address, Topics and Cadence; no open or click tracking; reader data never goes to an LLM. Out of scope: Discord, Telegram, per-timezone sending, accounts.</code></pre></div>
+<p>Extra for this feature, at step 3 (Plan):</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/creator-critic Log File: digest-layout. Brief: Design the daily Digest email for Lexer: top 10 Stories grouped by Topic, Headline + 2-line summary + link to the Story page, one-click unsubscribe. Constraints: plain-text-friendly, no tracking, renders in Gmail dark mode.</code></pre></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/research Current Cloudflare Email Service limits (daily quota for new accounts, recipients per send, header allowlist), event subscription payloads for message.bounced/complained, and local dev behaviour of the send_email binding. Cite developers.cloudflare.com.</code></pre></div>
+<h3 id="feature-4-discord-telegram-channels" class="step"><label><input type="checkbox" data-step="feature-4-discord-telegram-channels"><span>Feature 4: Discord &amp; Telegram Channels</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after Feature 3 is merged</span><span class="chip chip-where"><b>Where</b> new Claude Code session</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
+<p>Step 1 prompt:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-specify Feature 4 &quot;Discord &amp; Telegram Channels&quot; for Lexer. Use GLOSSARY.md terms exactly and respect docs/adr/*. Reuse Feature 3's Digest selection and Cadence. Discord: a reader pastes a webhook URL for their own server's channel, chooses Topics and Cadence, and Lexer checks it with a test message before saving the Subscription. The form is protected by Turnstile and rate limits. A webhook that returns &quot;unknown webhook&quot; or keeps failing deletes its Subscription. Lexer also posts every daily Digest to its own server's #daily-digest webhook. Telegram: the bot posts the daily Digest to @lexer_daily and the weekly Digest to @lexer_weekly; Telegram channels always get every Topic. Same send times as email (07:00 UTC, weekly on Mondays), fanned out through Queues so one failing Channel never blocks another. Store only the webhook URL, Topics and Cadence. Out of scope: instant alerts, per-user Telegram bot chats, Discord bot hosting.</code></pre></div>
+<h3 id="feature-5-webmcp-tools" class="step"><label><input type="checkbox" data-step="feature-5-webmcp-tools"><span>Feature 5: WebMCP tools</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after Feature 4 is merged</span><span class="chip chip-where"><b>Where</b> new Claude Code session</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
+<p>Step 1 prompt:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-specify Feature 5 &quot;WebMCP tools&quot; for Lexer. Use GLOSSARY.md terms exactly and respect docs/adr/*. Expose tools on lexer.news through navigator.modelContext so browser agents can use Lexer without scraping: get_hot_stories (optional Topic filter), list_stories (by date range and Topic, paginated), get_story (by id: Headline, summary, Topic, Item links, Bump timeline) and subscribe_email (email, Topics, Cadence; still goes through double opt-in and the same rate limits as the form). Tools return structured JSON matching what the Story pages show, only for Published Stories, never hidden ones. Out of scope: search, write tools other than subscribe_email, authentication.</code></pre></div>
+<p>Extra for this feature, at step 8:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use the e2e skill: write tests/webmcp.e2e.ts that calls each navigator.modelContext tool (get_hot_stories, list_stories, get_story, subscribe_email) and asserts the returned JSON.</code></pre></div>
+<hr>
+<h2 id="phase-c-the-per-feature-cycle">Phase C: The per-feature cycle</h2>
+<p><code>/speckit-specify</code> creates the feature branch automatically. Replace <code>NNN-feature</code> below with the
+feature&#39;s spec folder, for example <code>specs/002-web-feed</code>.</p>
+<h3 id="step-1-specify" class="step"><label><input type="checkbox" data-step="step-1-specify"><span>Step 1: Specify</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> start of each feature</span><span class="chip chip-where"><b>Where</b> fresh Claude Code session</span><span class="chip chip-who"><b>Who</b> Claude</span></div>
+<p>Use the feature&#39;s prompt from Phase B.</p>
+<h3 id="step-2-clarify" class="step"><label><input type="checkbox" data-step="step-2-clarify"><span>Step 2: Clarify</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> right after step 1</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> you answer, Claude records</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-clarify</code></pre></div>
+<p>If a gap turns out to be a real design question rather than a missing detail, run
+<code>/grill-with-docs</code> on just that gap. New terms go into <code>GLOSSARY.md</code>.</p>
+<h3 id="step-3-plan" class="step"><label><input type="checkbox" data-step="step-3-plan"><span>Step 3: Plan</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after clarify</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude, debates with Codex</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-plan Stack per constitution: TypeScript, Cloudflare Workers (web + pipeline), Cron every 3h, D1, Queues, Workers AI bge-m3, AI Gateway → Claude Haiku 5.5, Cloudflare Email Service, Vitest. Design the feature's domain logic as deep modules with small interfaces that can be tested without bindings or network. Fill the Constitution Check for all 8 principles.</code></pre></div>
+<p>When the plan reaches a real fork, run a debate before deciding:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/options-challenge Log File: &lt;topic&gt;. Decision Brief: &lt;the decision&gt;. Options: (A) ..., (B) ..., (C) .... Constraints: &lt;budget, simplicity, testability&gt;.</code></pre></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/strategy-debate Finalizer: Claude. Log File: &lt;topic&gt;. Topic: &lt;question&gt;. Constraints: &lt;...&gt;.</code></pre></div>
+<p>Interface design for a module:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/codebase-design Design the interface for the &lt;Module&gt; module from plan.md.</code></pre></div>
+<p>Facts the plan needs (runs in the background):</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/research &lt;API or platform facts plan.md depends on&gt;. Cite primary sources.</code></pre></div>
+<p>When a question needs running code to answer, <code>/handoff</code> a prototype session, run
+<code>/prototype &lt;the question&gt;</code> there, then <code>/handoff</code> the result back and cite it in <code>plan.md</code>. A
+big decision gets an ADR through <code>/domain-modeling</code>.</p>
+<h3 id="step-4-checklist" class="step"><label><input type="checkbox" data-step="step-4-checklist"><span>Step 4: Checklist</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after plan</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude, you tick</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-checklist Requirements quality for: budget caps and fallbacks, failure handling, privacy (Constitution VII), and Source terms compliance (Constitution VI).</code></pre></div>
+<h3 id="step-5-tasks" class="step"><label><input type="checkbox" data-step="step-5-tasks"><span>Step 5: Tasks</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after checklist</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-tasks Mark each task with a delegation lane: [risky], [feature], [ui], or [mechanical]. Domain-logic tasks start with a failing Vitest test. Reader-flow tasks include an e2e test task.</code></pre></div>
+<h3 id="step-6-analyze" class="step"><label><input type="checkbox" data-step="step-6-analyze"><span>Step 6: Analyze</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after tasks</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude, you approve fixes</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-analyze</code></pre></div>
+<p>Fix every CRITICAL or HIGH finding before writing any code.</p>
+<h3 id="step-7-phase-boundary" class="step"><label><input type="checkbox" data-step="step-7-phase-boundary"><span>Step 7: Phase boundary</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after analyze is clean</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> you</span></div>
+<p>Commit the spec artifacts. Then choose: <code>/clear</code> if tasks.md is self-contained (usual), or
+<code>/compact</code> if the session still holds useful context that isn&#39;t written down.</p>
+<h3 id="step-8-implement-one-task-at-a-time" class="step"><label><input type="checkbox" data-step="step-8-implement-one-task-at-a-time"><span>Step 8: Implement, one task at a time</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after step 7, task by task</span><span class="chip chip-where"><b>Where</b> Claude Code; delegates run Codex or Antigravity</span><span class="chip chip-who"><b>Who</b> Claude or a delegate, Claude reviews</span></div>
+<p>Don&#39;t run all of <code>/speckit-implement</code> blindly. Work through tasks.md task by task, routed by lane.</p>
+<p>A [risky] task with domain logic, done here test-first:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Implement T012 from specs/NNN-feature/tasks.md using /tdd. One red-green slice at a time. Mock only at system boundaries (D1, fetch, AI Gateway, send_email).</code></pre></div>
+<p>A [feature] task, delegated to Codex:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/codex-delegate Lane: feature. Implement T020 from specs/NNN-feature/tasks.md. Read GLOSSARY.md, the constitution and plan.md first. Write tests first. Then I review the diff.</code></pre></div>
+<p>A [ui] or [mechanical] task, delegated to Antigravity:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/agy-delegate Lane: ui. Implement T041 from specs/NNN-feature/tasks.md. Use GLOSSARY.md terms in UI copy. Server-rendered, crawlable.</code></pre></div>
+<p>Check a change in the running app through the e2e MCP:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use the e2e MCP to open http://localhost:4321/stories/&lt;id&gt;, take a screenshot, and check the Story page shows Headline, Topic, all source links and the Bump timeline.</code></pre></div>
+<h3 id="step-9-guards-before-every-commit" class="step"><label><input type="checkbox" data-step="step-9-guards-before-every-commit"><span>Step 9: Guards before every commit</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> before every commit</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use test-guard on the tests changed in this task. Use clean-code-guard on the production diff for this task.</code></pre></div>
+<p>If a README or API doc changed:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use docs-guard on the changed docs.</code></pre></div>
+<p>Then type check, unit tests, e2e if a reader flow changed, and commit:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npm run typecheck &amp;&amp; npm run lint &amp;&amp; npm test</code></pre></div>
+<h3 id="step-10-review-and-pr" class="step"><label><input type="checkbox" data-step="step-10-review-and-pr"><span>Step 10: Review and PR</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> end of each feature</span><span class="chip chip-where"><b>Where</b> same session, then GitHub</span><span class="chip chip-who"><b>Who</b> Claude reviews, you merge</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/code-review against main</code></pre></div>
+<p>Then type <code>/ship</code> to push and open the PR. Merge when CI passes. CI runs model-free e2e tests and
+replays only.</p>
+<h3 id="step-11-retro" class="step"><label><input type="checkbox" data-step="step-11-retro"><span>Step 11: Retro</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after merge, before clearing the session</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude, you decide</span></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/retro</code></pre></div>
+<p>Turn mechanical mistakes into checks (lint rules, hooks) and judgement calls into coding
+standards. If the retro changed this playbook, run <code>npm run playbook</code>. Then start the next
+feature at step 1.</p>
+<hr>
+<h2 id="anytime">Anytime</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Prompt</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hard bug or flaky test</td>
+<td><code>/diagnosing-bugs &lt;symptom&gt;</code></td>
+</tr>
+<tr>
+<td>Didn&#39;t understand an answer</td>
+<td><code>/wait-what</code></td>
+</tr>
+<tr>
+<td>A term feels fuzzy or overloaded</td>
+<td><code>/domain-modeling &lt;term&gt;</code></td>
+</tr>
+<tr>
+<td>Codebase getting tangled (between features)</td>
+<td><code>/improve-codebase-architecture</code></td>
+</tr>
+<tr>
+<td>Moving work to another directory or harness</td>
+<td><code>/handoff &lt;what&#39;s next&gt;</code></td>
+</tr>
+<tr>
+<td>New credentials or a manual console procedure</td>
+<td><code>/wizard &lt;procedure&gt;</code></td>
+</tr>
+<tr>
+<td>Big new idea after v1 (e.g. breaking alerts, search)</td>
+<td><code>/grill-with-docs &lt;idea&gt;</code>, then step 1</td>
+</tr>
+<tr>
+<td>This playbook changed</td>
+<td><code>! npm run playbook</code></td>
+</tr>
+</tbody></table>
+</div><hr>
+<h2 id="reference">Reference</h2>
+<h3 id="tools-at-a-glance">Tools at a glance</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Where it runs</th>
+<th>Used in</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Spec Kit <code>/speckit-*</code></td>
+<td>Claude</td>
+<td>Every feature, steps 1–7</td>
+</tr>
+<tr>
+<td><code>/grill-with-docs</code> (Matt)</td>
+<td>Claude</td>
+<td>Done for v1. Reuse when a new big idea appears</td>
+</tr>
+<tr>
+<td><code>/domain-modeling</code> (Matt)</td>
+<td>Claude</td>
+<td>Any step where a term is new or fuzzy</td>
+</tr>
+<tr>
+<td><code>/prototype</code> + <code>/handoff</code> (Matt)</td>
+<td>Claude</td>
+<td>Step 3, when a question needs running code to answer</td>
+</tr>
+<tr>
+<td><code>/codebase-design</code> (Matt)</td>
+<td>Claude</td>
+<td>Step 3, designing module interfaces and seams</td>
+</tr>
+<tr>
+<td><code>/research</code> (Matt)</td>
+<td>Claude, background</td>
+<td>Step 3, API and docs facts</td>
+</tr>
+<tr>
+<td>Debate skills (<code>strategy-debate</code>, <code>options-challenge</code>, <code>creator-critic</code>)</td>
+<td>Claude + Codex</td>
+<td>Step 3, decisions with real uncertainty</td>
+</tr>
+<tr>
+<td><code>/wizard</code> (Matt)</td>
+<td>You, in a terminal</td>
+<td>Accounts, secrets, DNS, console procedures</td>
+</tr>
+<tr>
+<td><code>/tdd</code> (Matt)</td>
+<td>Claude, or a delegate</td>
+<td>Step 8, all domain logic</td>
+</tr>
+<tr>
+<td><code>codex-delegate</code> / <code>agy-delegate</code></td>
+<td>Codex / Antigravity</td>
+<td>Step 8, well-specified tasks</td>
+</tr>
+<tr>
+<td><code>e2e</code> skill + e2e MCP</td>
+<td>Claude</td>
+<td>Step 8, reader flows; checking a change in the running app</td>
+</tr>
+<tr>
+<td><code>test-guard</code>, <code>clean-code-guard</code>, <code>docs-guard</code></td>
+<td>Claude, Codex, Antigravity</td>
+<td>Step 9, before every commit</td>
+</tr>
+<tr>
+<td><code>/code-review</code> (Matt)</td>
+<td>Claude</td>
+<td>Step 10, end of each feature</td>
+</tr>
+<tr>
+<td><code>/ship</code>, <code>/pr</code></td>
+<td>Claude</td>
+<td>Step 10, push and PR body</td>
+</tr>
+<tr>
+<td><code>/retro</code> (Matt)</td>
+<td>Claude</td>
+<td>Step 11, after each feature</td>
+</tr>
+<tr>
+<td><code>/diagnosing-bugs</code> (Matt)</td>
+<td>Claude</td>
+<td>Whenever something breaks in a way that&#39;s hard to explain</td>
+</tr>
+<tr>
+<td><code>/improve-codebase-architecture</code> (Matt)</td>
+<td>Claude</td>
+<td>Between features, as upkeep</td>
+</tr>
+<tr>
+<td><code>/wait-what</code> (Matt)</td>
+<td>Claude</td>
+<td>Any time an answer was unclear</td>
+</tr>
+</tbody></table>
+</div><p>Not used: Matt&#39;s <code>/to-spec</code>, <code>/to-tickets</code>, <code>/implement-spec</code> and <code>/triage</code>. Spec Kit&#39;s
+specify, tasks and implement steps already do that job.</p>
+<h3 id="delegation-lanes">Delegation lanes</h3>
+<p><code>~/.config/delegate-skills/config.json</code> maps each kind of work to an implementer. All lanes run at
+medium effort. Models checked with <code>agy models</code> and <code>codex</code> config on 2026-12-11.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Lane</th>
+<th>Implementer</th>
+<th>Model</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>risky</td>
+<td>Codex</td>
+<td>gpt-6.1-sol</td>
+<td>Hot score, Story matching, budget caps, unsubscribe/privacy, bounce handling, auth</td>
+</tr>
+<tr>
+<td>feature</td>
+<td>Codex</td>
+<td>gpt-6.1-terra</td>
+<td>Source adapters, D1 queries, Queues consumers, Discord/Telegram senders</td>
+</tr>
+<tr>
+<td>feature-agy</td>
+<td>agy</td>
+<td>gemini-4-neon-medium</td>
+<td>Same as feature, when Codex quota is low</td>
+</tr>
+<tr>
+<td>ui</td>
+<td>agy</td>
+<td>gemini-4-neon-medium</td>
+<td>Astro pages and components, Digest email layout</td>
+</tr>
+<tr>
+<td>mechanical</td>
+<td>agy</td>
+<td>gemini-4-hydrogen-medium</td>
+<td>Renames, wiring config, applying a pattern that already exists</td>
+</tr>
+<tr>
+<td>fallback</td>
+<td>agy</td>
+<td>gemini-4-neon-medium</td>
+<td>Any lane whose implementer is out of quota (never for risky without Claude&#39;s extra review)</td>
+</tr>
+</tbody></table>
+</div><p>Why these agy models: Neon is Google&#39;s balanced tier and scores highest of the Gemini 4 models on
+coding-agent benchmarks, with stronger secure-code results than Carbon. Hydrogen is the fast
+tier, fine for mechanical work. Carbon is meant for long, deep tasks and isn&#39;t needed for Lexer&#39;s
+small, well-specified tasks. agy also offers Claude Opus/Sonnet 5.5, but those share a separate
+quota; check <code>agy usage</code> before relying on them.</p>
+<p>Rule: Claude reviews every delegated diff and runs the guards before it lands (Constitution IV).</p>
+<h3 id="other-run-books">Other run-books</h3>
+<ul>
+<li><code>specs/001-pipeline-core/launch.md</code>: launch checklist for the pipeline</li>
+<li><code>apps/pipeline/README.md</code>: run, test, record fixtures, change settings, deploy</li>
+<li><code>tools/calibrate/README.md</code>: calibration</li>
+<li><code>scripts/setup-accounts.sh</code>: accounts and secrets wizard (<code>bash scripts/setup-accounts.sh</code>)</li>
+</ul>
+
+</main>
+</div>
+<script>
+(() => {
+  const KEY = 'lexer-playbook:';
+  const boxes = [...document.querySelectorAll('input[data-step]')];
+  const fill = document.getElementById('progress-fill');
+  const label = document.getElementById('progress-label');
+  const paint = () => {
+    let done = 0;
+    for (const box of boxes) {
+      box.closest('h3').classList.toggle('done', box.checked);
+      document.querySelector('[data-nav="' + box.dataset.step + '"]')?.classList.toggle('done', box.checked);
+      if (box.checked) done++;
+    }
+    fill.style.width = (boxes.length ? (100 * done) / boxes.length : 0) + '%';
+    label.textContent = done + ' / ' + boxes.length + ' steps';
+  };
+  for (const box of boxes) {
+    box.checked = localStorage.getItem(KEY + box.dataset.step) === '1';
+    box.addEventListener('change', () => {
+      if (box.checked) localStorage.setItem(KEY + box.dataset.step, '1');
+      else localStorage.removeItem(KEY + box.dataset.step);
+      paint();
+    });
+  }
+  document.getElementById('reset').addEventListener('click', () => {
+    for (const box of boxes) { box.checked = false; localStorage.removeItem(KEY + box.dataset.step); }
+    paint();
+  });
+  for (const button of document.querySelectorAll('.copy')) {
+    button.addEventListener('click', async () => {
+      const text = button.nextElementSibling.textContent;
+      try { await navigator.clipboard.writeText(text); } catch {
+        const area = Object.assign(document.createElement('textarea'), { value: text });
+        document.body.append(area); area.select(); document.execCommand('copy'); area.remove();
+      }
+      button.textContent = 'Copied'; button.classList.add('ok');
+      setTimeout(() => { button.textContent = 'Copy'; button.classList.remove('ok'); }, 1400);
+    });
+  }
+  paint();
+})();
+</script>
+</body>
+</html>

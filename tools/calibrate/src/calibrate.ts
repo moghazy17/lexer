@@ -10,7 +10,7 @@ import { normKeyFor } from '../../../apps/pipeline/src/domain/normKey.js';
 
 const DAY_MS = 86_400_000;
 const BASELINE_WINDOW_DAYS = 15;
-import type { Baseline, Config, ItemFacts, ReferenceSet, SourceId, Vector, VelocitySample } from '../../../apps/pipeline/src/domain/types.js';
+import type { Baseline, Config, ItemFacts, ReferenceSet, SourceId, SourceKind, Vector, VelocitySample } from '../../../apps/pipeline/src/domain/types.js';
 
 type Label = { readonly itemId: string; readonly storyLabel: string; readonly onTopic: boolean; readonly boundaryPair?: string };
 type SqlRow = Record<string, unknown>;
@@ -132,7 +132,7 @@ function itemFacts(db: DatabaseSync, itemId: string, now: number): StoredFacts {
   if (!row) throw new Error(`missing item: ${itemId}`);
   const observations = query(db, 'SELECT observed_at, activity FROM observations WHERE item_id = ? AND observed_at <= ? ORDER BY observed_at, run_id', itemId, now).map(observation => ({ at: number(observation, 'observed_at'), activity: number(observation, 'activity') }));
   const embedding = vector(row);
-  return { id: text(row, 'id')!, sourceId: text(row, 'source_id')!, sourceKind: text(row, 'kind') ?? '', publisher: text(row, 'publisher'), normKey: normKeyFor({ kind: text(row, 'kind') ?? '', sourceId: text(row, 'source_id')!, author: text(row, 'author') }), canonicalUrl: text(row, 'canonical_url'), repo: text(row, 'repo'), hfModel: text(row, 'hf_model'), publishedAt: text(row, 'published_at') === undefined ? undefined : number(row, 'published_at'), firstSeenAt: number(row, 'first_seen_at'), backfill: boolean(row, 'backfill'), vector: embedding ?? new Float32Array(0), vectorVersion: text(row, 'model_version') ?? 'missing', observations, removed: text(row, 'removed_at') !== undefined, relPos: number(row, 'rel_pos'), relNeg: number(row, 'rel_neg'), embedAttempts: number(row, 'embed_attempts') };
+  return { id: text(row, 'id')!, sourceId: text(row, 'source_id')!, sourceKind: text(row, 'kind') as SourceKind, publisher: text(row, 'publisher'), normKey: normKeyFor({ kind: text(row, 'kind') ?? '', sourceId: text(row, 'source_id')!, author: text(row, 'author') }), canonicalUrl: text(row, 'canonical_url'), repo: text(row, 'repo'), hfModel: text(row, 'hf_model'), publishedAt: text(row, 'published_at') === undefined ? undefined : number(row, 'published_at'), firstSeenAt: number(row, 'first_seen_at'), backfill: boolean(row, 'backfill'), vector: embedding ?? new Float32Array(0), vectorVersion: text(row, 'model_version') ?? 'missing', observations, removed: text(row, 'removed_at') !== undefined, relPos: number(row, 'rel_pos'), relNeg: number(row, 'rel_neg'), embedAttempts: number(row, 'embed_attempts') };
 }
 
 function references(db: DatabaseSync, modelVersion: string): ReferenceSet {

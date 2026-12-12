@@ -1,4 +1,5 @@
 import type { SummaryInput } from '../domain/summary.js';
+import type { SourceKind } from '../domain/types.js';
 import { SourceDeadlineError } from './errors.js';
 import { Http, HttpError, HttpRequestError, HttpTimeoutError } from '../sources/http.js';
 
@@ -10,7 +11,7 @@ export interface SummaryInputItem {
   readonly excerpt?: string | null;
   readonly repo?: string | null;
   readonly hfModel?: string | null;
-  readonly sourceKind?: string;
+  readonly sourceKind?: SourceKind;
   readonly sourceKey?: string;
 }
 

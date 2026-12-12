@@ -11,6 +11,19 @@ export default tseslint.config(
     },
   },
   {
+    // Source ids come from seed/sources.json ('hf-models'); behaviour branches on the Source kind ('hf_models').
+    files: ['apps/pipeline/src/**/*.ts', 'tools/calibrate/src/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "BinaryExpression[operator=/^[!=]==?$/]:matches([left.name=/^(sourceId|source_id)$/], [left.property.name=/^(sourceId|source_id)$/], [right.name=/^(sourceId|source_id)$/], [right.property.name=/^(sourceId|source_id)$/]):matches([left.type='Literal'], [right.type='Literal'])",
+          message: 'Compare the Source kind (sourceKind / kind), not a hard-coded Source id.',
+        },
+      ],
+    },
+  },
+  {
     // D1 access layer: may use domain/ and type-only ports/, never the orchestrator or Source adapters.
     files: ['apps/pipeline/src/store/**/*.ts'],
     rules: {

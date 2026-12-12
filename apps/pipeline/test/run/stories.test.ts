@@ -9,7 +9,7 @@ beforeEach(reset);
 it('persists tracked-only provenance and promotes it permanently when GitHub Search discovers the repo', async () => {
   const repo = { sourceId: 'github', sourceKey: 'o/r', title: 'Repo', repo: 'o/r', trackedOnly: true };
   const result = { items: [repo], observations: [{ sourceKey: 'o/r', activity: 5, raw: { stars: 5 } }], removals: [], malformed: 0 };
-  const options = { sourceId: 'github', sourceKind: 'github', runId: 'run', now };
+  const options = { sourceId: 'github', sourceKind: 'github' as const, runId: 'run', now };
   await persistFetchResult(env.DB, { ...options, result });
   let loaded = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run' });
   expect(loaded.arrivals[0]?.trackedOnly).toBe(true);
@@ -54,4 +54,10 @@ it('fits bounded historical evidence with its preceding observation and loads on
   expect(input.stories).toEqual([]);
   expect(input.baselineSamples).toEqual([{ normKey: 'hn', at: now - 14 * day, velocity: 0.5 }]);
   expect(input.priorBaselines).toEqual([{ normKey: 'hn', median: 2, mad: 1, n: 10, fittedAt: now - day }]);
+});
+
+it('loads every arrival when the Items come back in several pages', async () => {
+  for (const id of ['a', 'b', 'c', 'd', 'e']) await item(id, { at: now - 60_000 });
+  const loaded = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run', itemPageSize: 2 });
+  expect(loaded.arrivals.map(arrival => arrival.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
 });

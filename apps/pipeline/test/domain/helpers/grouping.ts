@@ -16,6 +16,6 @@ export function vector(x = 1, y = 0): Vector {
   return result;
 }
 export function item(id: string, overrides: Partial<ItemFacts> = {}) {
-  return { id, sourceId: 'hn', sourceKind: 'hn', normKey: 'hn', firstSeenAt: now, backfill: false,
+  return { id, sourceId: 'hn', sourceKind: 'hn' as const, normKey: 'hn', firstSeenAt: now, backfill: false,
     vector: vector(), vectorVersion: version, observations: [], removed: false, ...overrides };
 }

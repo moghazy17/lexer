@@ -24,3 +24,4 @@ dist/
 *.tsbuildinfo
 *.log
 apps/pipeline/seed/.local.sql
+apps/pipeline/seed/.settings.sql

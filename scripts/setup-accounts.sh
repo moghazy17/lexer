@@ -200,12 +200,11 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=9
+TOTAL_STAGES=7
 
 # Run from the repo root; secrets go to .dev.vars (gitignored, read by wrangler dev).
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 [[ "$ENV_FILE" == ".env" ]] && ENV_FILE=".dev.vars"
-SES_REGION=$(_existing SES_REGION || true)
 
 # done_already "what": true when the human says this step is already done.
 done_already() { confirm "Already done: $1? (y = skip)"; }
@@ -213,7 +212,7 @@ done_already() { confirm "Already done: $1? (y = skip)"; }
 banner "Lexer accounts & secrets (remaining)"
 
 stage "Cloudflare: add lexer.news as a zone"
-say "lexer.news is registered at Spaceship. Cloudflare must run its DNS so Workers, SES"
+say "lexer.news is registered at Spaceship. Cloudflare must run its DNS so Workers, Email"
 say "records and Access can use it. The domain stays registered at Spaceship."
 if ! done_already "lexer.news added to Cloudflare"; then
   open_url "https://dash.cloudflare.com/?to=/:account/add-site"
@@ -237,53 +236,30 @@ stage "Cloudflare: API token"
 say "One token for wrangler and for the agent's Cloudflare API calls."
 open_url "https://dash.cloudflare.com/profile/api-tokens"
 step "Create Token -> Create Custom Token. Name it: lexer-dev."
-step "Account permissions (Edit): Workers Scripts, D1, Queues, Workers AI, AI Gateway, Turnstile, Access: Apps and Policies."
+step "Account permissions (Edit): Workers Scripts, D1, Queues, Workers AI, AI Gateway, Turnstile, Access: Apps and Policies, Email Sending."
 step "Zone permissions (Edit): DNS, Workers Routes. Zone resources: Specific zone -> lexer.news."
 step "Continue to summary -> Create Token -> copy it (shown only once)."
 ask_secret CLOUDFLARE_API_TOKEN "Paste the Cloudflare API token:"
 write_env CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
 
-stage "Amazon SES: DNS records in Cloudflare"
-if ! done_already "SES identity shows Verified"; then
-  open_url "https://console.aws.amazon.com/ses/home?region=${SES_REGION:-us-east-1}#/identities"
-  step "Open the lexer.news identity. If it doesn't exist: Create identity -> Domain -> lexer.news,"
-  step "Easy DKIM RSA 2048, custom MAIL FROM domain mail.lexer.news."
-  pause
-  open_url "https://dash.cloudflare.com/?to=/:account/:zone/dns"
-  step "Pick lexer.news. Add the 3 DKIM CNAME records SES shows, Proxy status OFF (DNS only)."
-  step "Add the MAIL FROM records SES shows for mail.lexer.news (one MX, one SPF TXT)."
-  step "Add TXT  _dmarc  ->  v=DMARC1; p=none;"
-  step "SES verifies after the zone is Active (minutes up to hours). No need to wait here."
+stage "Cloudflare Email Sending: onboard the Digest sending domain"
+say "Digests send through Cloudflare Email Service (ADR-0009). No API keys: the Worker uses a send_email binding."
+say "Onboarding only adds records on cf-bounce.<domain>; the Zoho MX on lexer.news is untouched."
+if ! done_already "digest.lexer.news shows as onboarded in Email Sending"; then
+  open_url "https://dash.cloudflare.com/?to=/:account/email-service/sending"
+  step "Onboard Domain -> pick digest.lexer.news (a subdomain keeps Digest reputation apart from Zoho mail)."
+  step "Review the cf-bounce MX, SPF and DKIM records -> Done. The existing _dmarc record is kept."
+  note "Or from a terminal: npx wrangler email sending enable digest.lexer.news"
+  step "Verification usually takes 5-15 minutes. No need to wait here."
   pause
 fi
-
-stage "Amazon SES: request production access"
-if ! done_already "production access requested"; then
-  open_url "https://console.aws.amazon.com/ses/home?region=${SES_REGION:-us-east-1}#/account"
-  step "Request production access -> Mail type: Marketing -> Website: https://lexer.news"
-  step "These are not options to tick: TYPE the following into the Use case description text box:"
-  note "Opt-in daily/weekly Digest of AI and dev-tools news; double opt-in;"
-  step "one-click unsubscribe (RFC 8058) that deletes the subscription; no purchased lists; bounces and complaints suppressed."
-  note "AWS usually answers within about 24h."
-  pause
-fi
-
-stage "Amazon SES: sending key"
-open_url "https://console.aws.amazon.com/iam/home#/users"
-step "Create user lexer-ses (no console access)."
-step "Permissions -> Create inline policy -> allow ses:SendEmail and ses:SendRawEmail on the lexer.news identity ARN."
-step "User -> Security credentials -> Create access key -> Application running outside AWS -> copy both values."
-ask SES_ACCESS_KEY_ID "Paste the access key ID:"
-ask_secret SES_SECRET_ACCESS_KEY "Paste the secret access key:"
-write_env SES_ACCESS_KEY_ID "$SES_ACCESS_KEY_ID"
-write_env SES_SECRET_ACCESS_KEY "$SES_SECRET_ACCESS_KEY"
 
 stage "Discord: private Admin alerts webhook"
 say "Source failures and budget-cap alerts land here. Use a private server only you can see."
 step "In Discord: create or open a private server -> make a channel #lexer-alerts."
 step "Channel settings (gear) -> Integrations -> Webhooks -> New Webhook -> Copy Webhook URL."
-ask_secret ADMIN_DISCORD_WEBHOOK_URL "Paste the Admin alerts webhook URL:"
-write_env ADMIN_DISCORD_WEBHOOK_URL "$ADMIN_DISCORD_WEBHOOK_URL"
+ask_secret ADMIN_ALERT_WEBHOOK "Paste the Admin alerts webhook URL:"
+write_env ADMIN_ALERT_WEBHOOK "$ADMIN_ALERT_WEBHOOK"
 
 stage "Discord: Lexer public server Digest webhook"
 step "Create a server named Lexer -> add a channel #daily-digest (read-only for @everyone)."

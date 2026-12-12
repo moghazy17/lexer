@@ -22,6 +22,8 @@ export interface FetchResult {
   readonly githubRepos?: readonly string[];
   readonly costUsd?: number;
   readonly malformed: number;
+  /** Requests that failed outright (HTTP error, timeout, network), kept apart from malformed records. */
+  readonly requestErrors?: readonly string[];
   readonly validRecords?: number;
   readonly skippedCap?: boolean;
   readonly state?: unknown;

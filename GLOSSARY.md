@@ -9,7 +9,7 @@ A place Lexer pulls content from, such as Hacker News, GitHub Trending or a lab'
 _Avoid_: Feed, provider, origin
 
 **Item**:
-One raw post or link fetched from a Source.
+One raw post or link fetched from a Source. An Item not grouped into a Story within the 72h match window is skipped: it never becomes a Story, so stale news can't resurface as new.
 _Avoid_: Article, post, entry, news
 
 **Story**:

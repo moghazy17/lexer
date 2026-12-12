@@ -77,6 +77,14 @@ async function fetchSource(ctx: RunContext, input: FetchInput): Promise<Outcome>
   return persistSource(ctx, row, result);
 }
 
+/** Names failed requests by their first distinct cause, so an alert says why (e.g. HTTP 403 client-not-enrolled). */
+function sourceError(malformed: number, requestErrors: readonly string[], report: boolean): string | null {
+  if (!report) return null;
+  const parts = requestErrors.length ? [`${requestErrors.length} requests failed: ${[...new Set(requestErrors)].slice(0, 2).join('; ')}`] : [];
+  if (malformed) parts.push(`${malformed} malformed records`);
+  return parts.join('; ') || null;
+}
+
 async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResult): Promise<Outcome> {
   if (row.kind === 'x' && result.costUsd) await addActualCost(ctx.db, {
     period: periodFor('x', ctx.now), service: 'x', cost: result.costUsd, cap: ctx.cfg.budget.xUsd,
@@ -85,9 +93,10 @@ async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResul
   // Save cursors after Items are durable, so a retry cannot skip an unpersisted Item.
   await saveState(ctx, row, result);
   const malformed = result.malformed;
+  const requestErrors = result.requestErrors ?? [];
   const valid = result.validRecords ?? result.items.length;
-  const failed = malformed > 0 && valid === 0;
-  const error = failed || malformed > valid ? `${malformed} malformed records` : null;
+  const failed = malformed + requestErrors.length > 0 && valid === 0;
+  const error = sourceError(malformed, requestErrors, failed || malformed > valid || requestErrors.length > valid);
   return { sourceId: row.id, status: failed ? 'failed' : result.skippedCap ? 'skipped_cap' : 'ok', fetched: result.items.length, newItems, error, costUsd: result.costUsd ?? 0, malformed };
 }
 

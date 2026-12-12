@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "wrangler dev --test-scheduled",
     "clear-item": "tsx scripts/clear-item.ts",
-    "deploy": "wrangler deploy",
+    "deploy": "npm run settings:sync && wrangler deploy",
+    "settings:sync": "tsx scripts/seed.ts --missing-settings && wrangler d1 execute lexer --remote --file=seed/.settings.sql",
     "test": "vitest run",
     "test:domain": "vitest run --project domain",
     "bench": "vitest bench --run --project 'domain*'",

@@ -40,7 +40,7 @@ function messages(alerts: readonly AlertMessage[]): string[] {
 }
 
 export class DiscordAlerter implements Alerter {
-  constructor(private readonly webhook: string | undefined, private readonly fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = fetch) {}
+  constructor(private readonly webhook: string | undefined, private readonly fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init)) {}
 
   async send(alerts: readonly AlertMessage[]): Promise<void> {
     if (alerts.length === 0) return;

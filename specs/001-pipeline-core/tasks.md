@@ -16,7 +16,7 @@ description: "Task list for Feature 1: Pipeline core"
 
 - **[P]**: can run in parallel (different files, no dependency on an unfinished task)
 - **[USn]**: the user story from spec.md
-- **Lane** (`docs/WORKFLOW.md` delegation lanes):
+- **Lane** (`docs/PLAYBOOK.md` delegation lanes):
   - `[risky]`: Codex `gpt-6.1-sol`. Hot score, Story matching, Relevance check, budget-cap fallback, secrets, run locking.
   - `[feature]`: Codex `gpt-5.6-terra`. Source adapters, D1 queries, ports, stages.
   - `[ui]`: agy. None in this feature.
@@ -454,4 +454,4 @@ Setup → Foundational → US1 ─┬→ US2 → US3 ─┬→ US4 → US5
 - `[mechanical]`: 12
 - `[ui]`: 0
 
-Route each lane through its delegate per `docs/WORKFLOW.md` step 8.
+Route each lane through its delegate per `docs/PLAYBOOK.md` step 8.

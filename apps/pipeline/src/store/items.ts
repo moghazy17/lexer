@@ -1,10 +1,11 @@
 import { ulid } from 'ulid';
 import { canonicalize } from '../domain/canonicalUrl.js';
 import type { FetchResult, RawItem } from '../ports/source.js';
+import type { SourceKind } from '../domain/types.js';
 import { Db } from './db.js';
 
 interface StoredItem { id: string; source_key: string; activity: number | null }
-interface PersistInput { sourceId: string; sourceKind: string; runId: string; now: number; result: FetchResult }
+interface PersistInput { sourceId: string; sourceKind: SourceKind; runId: string; now: number; result: FetchResult }
 const backfillAgeMs = 72 * 60 * 60_000;
 
 export async function knownKeys(db: D1Database, sourceId: string, _now: number): Promise<ReadonlySet<string>> {
