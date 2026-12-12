@@ -185,3 +185,35 @@ it('watchdog alerts once for a run started ten hours ago that never completed', 
   expect(contents).toEqual(['⚠️ Pipeline stalled: no run has completed since 2026-10-25T02:00:00.000Z (10h).']);
   expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM alerts').first()).toEqual({ count: 1 });
 });
+
+it('watchdog marks expired running runs as failed with lease-expiry error and keeps other stats', async () => {
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, stage, config_version, stats) VALUES ('expired-matched', 0, ?, 'running', ?, 'matched', 'test', ?)")
+    .bind(now - 3_600_000, now - 1, JSON.stringify({ fetched: 42 })).run();
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, stage, config_version) VALUES ('expired-start', 0, ?, 'running', ?, NULL, 'test')")
+    .bind(now - 3_600_000, now).run();
+  await watchdog(env, { clock: () => now, alerter });
+  const matched = await env.DB.prepare("SELECT status, finished_at, lease_until, stats FROM runs WHERE id = 'expired-matched'")
+    .first<{ status: string; finished_at: number | null; lease_until: number; stats: string }>();
+  expect(matched).toMatchObject({ status: 'failed', finished_at: now, lease_until: 0 });
+  expect(JSON.parse(matched!.stats)).toEqual({ fetched: 42, error: 'lease expired at matched' });
+  const atStart = await env.DB.prepare("SELECT status, finished_at, lease_until, stats FROM runs WHERE id = 'expired-start'")
+    .first<{ status: string; finished_at: number | null; lease_until: number; stats: string }>();
+  expect(atStart).toMatchObject({ status: 'failed', finished_at: now, lease_until: 0 });
+  expect(JSON.parse(atStart!.stats)).toEqual({ error: 'lease expired at start' });
+});
+
+it('watchdog leaves active running, completed, and failed runs untouched', async () => {
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, stage, config_version, stats) VALUES ('active', 0, ?, 'running', ?, 'fetched', 'test', ?)")
+    .bind(now - 60_000, now + 1, JSON.stringify({ fetched: 5 })).run();
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, finished_at, status, lease_until, stage, config_version, stats) VALUES ('done', 0, ?, ?, 'completed', 0, 'alerted', 'test', ?)")
+    .bind(now - 3_600_000, now - 100, JSON.stringify({ storiesPublished: 3 })).run();
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, finished_at, status, lease_until, stage, config_version, stats) VALUES ('errored', 0, ?, ?, 'failed', 0, 'scored', 'test', ?)")
+    .bind(now - 3_600_000, now - 200, JSON.stringify({ error: 'scored: boom' })).run();
+  await watchdog(env, { clock: () => now, alerter });
+  expect(await env.DB.prepare("SELECT status, finished_at, lease_until, stats FROM runs WHERE id = 'active'").first())
+    .toEqual({ status: 'running', finished_at: null, lease_until: now + 1, stats: JSON.stringify({ fetched: 5 }) });
+  expect(await env.DB.prepare("SELECT status, finished_at, lease_until, stats FROM runs WHERE id = 'done'").first())
+    .toEqual({ status: 'completed', finished_at: now - 100, lease_until: 0, stats: JSON.stringify({ storiesPublished: 3 }) });
+  expect(await env.DB.prepare("SELECT status, finished_at, lease_until, stats FROM runs WHERE id = 'errored'").first())
+    .toEqual({ status: 'failed', finished_at: now - 200, lease_until: 0, stats: JSON.stringify({ error: 'scored: boom' }) });
+});

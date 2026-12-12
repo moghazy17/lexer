@@ -68,3 +68,11 @@ export async function watchdogLastRun(db: D1Database, now: number) {
 export async function earliestRunStart(db: D1Database) {
   return db.prepare('SELECT started_at FROM runs ORDER BY started_at LIMIT 1').first<{ started_at: number }>();
 }
+
+export async function expireStaleRuns(db: D1Database, now: number): Promise<void> {
+  await db.prepare(`UPDATE runs
+    SET status = 'failed', finished_at = ?, lease_until = 0,
+        stats = json_set(stats, '$.error', 'lease expired at ' || COALESCE(stage, 'start'))
+    WHERE status = 'running' AND lease_until <= ?`)
+    .bind(now, now).run();
+}

@@ -21,52 +21,40 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Retro fixes for Feature 1 | Merged (PR #2, step A2 done) |
 | Launch checklist, calibration | Waiting for 3–5 days of runs (step A3) |
 | Email provider | Cloudflare Email Service (ADR-0009). `digest.lexer.news` onboarded and $1 budget alert in place 2026-12-12; Digest question asked in support case #02485557, answer pending (step A4) |
-| Features 2–5 | Not started |
+| Run clean-up | Watchdog marks dead runs `failed` (step A5 done) |
+| Features 2–5 | Not started; Feature 2 spec can start during the A3 wait |
 
 ---
 
 ## Phase A: Finish Feature 1
 
-### A1. Fix the failing production pipeline
+### A1. Fix the failing production pipeline (done 2026-12-11)
 
-**When:** now, before anything else · **Where:** Claude Code in this repo · **Who:** Claude, you review
+**When:** done · **Where:** PR #2 · **Who:** Claude
 
-Every scheduled run since 2026-11-04 09:00 UTC is marked `failed` right after `embedded`, so
-`matchStage` throws. No Stories have been created or Published since then. The error isn't stored
-in `runs.stats`, so read it from the Worker logs.
+Every run from 2026-11-04 09:00 UTC failed in `matchStage`: loading Items with their vectors went
+over D1's 50 MB result limit. Fixed by loading Items in pages, skipping Items still unassigned after
+the 72h match window (migration 0004), saving the error in `runs.stats`, and fixing the watchdog's
+Discord call so stall alerts are sent. Runs complete again from 2026-12-12 03:00 UTC.
 
-```
-/diagnosing-bugs lexer-pipeline: every scheduled run since 2026-11-04 09:00 UTC fails after the
-"embedded" stage (299 failed runs, last completed run 2026-11-04T06). Read the exception from
-`npx wrangler tail lexer-pipeline --format json` at the next 3-hourly run, reproduce it in a
-failing test, then fix it. Also: store the error message in runs.stats on failure, and make sure
-the Admin gets an alert when runs keep failing.
-```
-
-Check it worked:
+Check runs any time:
 
 ```
-! cd apps/pipeline && npx wrangler d1 execute lexer --remote --command "select id, status, stage from runs order by started_at desc limit 5"
+! cd apps/pipeline && npx wrangler d1 execute lexer --remote --command "select id, status, stage, json_extract(stats,'$.error') err from runs order by started_at desc limit 5"
 ```
 
-### A2. Ship the retro fixes
+### A2. Ship the retro fixes (done 2026-12-12)
 
-**When:** after A1 · **Where:** Claude Code, on branch `chore/retro-fixes` · **Who:** you type it
-
-```
-/ship
-```
-
-CI runs the type check, lint and tests (plus the playbook HTML check). Merge when it is green.
+**When:** done · **Where:** PR #2, PR #3 · **Who:** Claude, merged on your go
 
 ### A3. Launch checklist and calibration
 
-**When:** after A1 is deployed, then wait 3–5 days · **Where:** terminal + `specs/001-pipeline-core/launch.md` · **Who:** you, Claude helps with labels
+**When:** from about 2026-12-15 (3–5 days of good runs after the fix) · **Where:** Claude Code + `specs/001-pipeline-core/launch.md` · **Who:** Claude prepares, you decide labels
 
 Work through the unchecked boxes in `specs/001-pipeline-core/launch.md`:
 
-1. **Check the first runs.** Read the latest `runs` and `run_sources` rows. Confirm the hourly
-   watchdog cron (`17 * * * *`) runs.
+1. **Check the first runs.** Done 2026-12-12: runs complete, the hourly watchdog runs and alerts
+   reach Discord.
 2. **Wait 3–5 days** so real Items, observations and Star snapshots build up.
 3. **Export** the data:
 
@@ -94,11 +82,11 @@ Work through the unchecked boxes in `specs/001-pipeline-core/launch.md`:
 
 ### A4. Email switch preparation (Cloudflare Email Service)
 
-**When:** any time before Feature 3 · **Where:** Cloudflare dashboard + terminal · **Who:** you
+**When:** before Feature 3; only the Cloudflare answer is left · **Where:** Cloudflare dashboard + terminal · **Who:** Claude, you relay the answer
 
 See ADR-0009. Lexer now sends email through Cloudflare Email Service, not Amazon SES.
 
-1. **Onboard the sending subdomain.** Run the wizard's Email Sending stage, or:
+1. **Onboard the sending subdomain.** Done 2026-12-12 with:
 
    ```
    ! npx wrangler email sending enable digest.lexer.news
@@ -106,14 +94,21 @@ See ADR-0009. Lexer now sends email through Cloudflare Email Service, not Amazon
 
    This adds MX, SPF and DKIM only on `cf-bounce.digest.lexer.news`. The Zoho MX on `lexer.news`
    stays as it is.
-2. **Ask Cloudflare whether opt-in Digests are allowed.** The Email Service FAQ says "transactional
-   only". Ask Cloudflare support or the Email Service Discord, describing double opt-in, one-click
-   unsubscribe and daily/weekly Digests. Record the answer in ADR-0009. If the answer is no, go back
-   to SES with a new ADR.
-3. **Add a budget alert** in the Cloudflare dashboard (Billing → Budget alerts) as a backstop for
-   paid sends.
-4. **Retire SES** after Feature 3 ships: delete the `lexer-ses` IAM access key, the SES identity,
+2. **Ask Cloudflare whether opt-in Digests are allowed.** Asked 2026-12-12 in support case
+   #02485557 (the FAQ says "transactional only"). **Waiting for the answer.** When it arrives,
+   record it in ADR-0009. If the answer is no, go back to SES with a new ADR.
+3. **Budget alert.** Done: a $1.00 account budget alert already exists (Billing → Billable Usage).
+4. **Retire SES** after Feature 3 ships and Cloudflare says yes: delete the `lexer-ses` IAM access key, the SES identity,
    its DKIM and MAIL FROM DNS records, and the `SES_*` lines in `.dev.vars`.
+
+### A5. Clean up runs that die without an error (done 2026-12-12)
+
+**When:** done · **Where:** delegated to agy (gemini-4-neon-medium), reviewed by Claude · **Who:** Claude
+
+A run killed mid-way (for example at the Worker's time limit) used to stay `running` forever. The
+hourly watchdog now marks any `running` run whose lease has expired as `failed`, with
+`stats.error = "lease expired at <stage>"`. The two stuck production rows (2026-11-11 and
+2026-12-12 00:00) are cleaned up by the first watchdog tick after deploy.
 
 ---
 
