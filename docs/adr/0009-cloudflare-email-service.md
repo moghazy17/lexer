@@ -35,7 +35,8 @@ constitution's ceiling, write a new ADR for that change.
 - **Transactional-only risk.** The Email Service FAQ says it isn't for marketing email. A Digest is
   opt-in content the reader asked for, with double opt-in and one-click unsubscribe, but it's still
   sent to a list. Before Feature 3 ships, ask Cloudflare (support or the Email Service Discord)
-  whether opt-in Digests are allowed, and record the answer here. If not, fall back to SES
+  whether opt-in Digests are allowed, and record the answer here. Asked 2026-12-12 in Cloudflare
+  support case #02485557; answer pending. If not, fall back to SES
   (ADR-0004's setup still works) and record that in a new ADR.
 - **No built-in spend cap.** Constitution V needs an enforced cap, so Feature 3 counts sends per
   month in D1 and stops paid sending at a configured limit. A Cloudflare budget alert is a second

@@ -20,7 +20,7 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Production pipeline | Fixed and deployed 2026-12-11; runs complete again from 2026-12-12 03:00 UTC (step A1 done) |
 | Retro fixes for Feature 1 | Merged (PR #2, step A2 done) |
 | Launch checklist, calibration | Waiting for 3–5 days of runs (step A3) |
-| Email provider | Cloudflare Email Service (ADR-0009). `digest.lexer.news` onboarded 2026-12-12; Cloudflare's answer on Digests pending (step A4) |
+| Email provider | Cloudflare Email Service (ADR-0009). `digest.lexer.news` onboarded and $1 budget alert in place 2026-12-12; Digest question asked in support case #02485557, answer pending (step A4) |
 | Features 2–5 | Not started |
 
 ---
