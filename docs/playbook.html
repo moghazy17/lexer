@@ -89,10 +89,11 @@ td strong { color: var(--accent); }
 <nav aria-label="Contents"><ul>
 <li class="nav-h2"><a href="#where-things-stand-2026-12-12">Where things stand (2026-12-12)</a></li>
 <li class="nav-h2"><a href="#phase-a-finish-feature-1">Phase A: Finish Feature 1</a></li>
-<li class="nav-h3 nav-step"><a href="#a1-fix-the-failing-production-pipeline" data-nav="a1-fix-the-failing-production-pipeline">A1. Fix the failing production pipeline</a></li>
-<li class="nav-h3 nav-step"><a href="#a2-ship-the-retro-fixes" data-nav="a2-ship-the-retro-fixes">A2. Ship the retro fixes</a></li>
+<li class="nav-h3 nav-step"><a href="#a1-fix-the-failing-production-pipeline-done-2026-12-11" data-nav="a1-fix-the-failing-production-pipeline-done-2026-12-11">A1. Fix the failing production pipeline (done 2026-12-11)</a></li>
+<li class="nav-h3 nav-step"><a href="#a2-ship-the-retro-fixes-done-2026-12-12" data-nav="a2-ship-the-retro-fixes-done-2026-12-12">A2. Ship the retro fixes (done 2026-12-12)</a></li>
 <li class="nav-h3 nav-step"><a href="#a3-launch-checklist-and-calibration" data-nav="a3-launch-checklist-and-calibration">A3. Launch checklist and calibration</a></li>
 <li class="nav-h3 nav-step"><a href="#a4-email-switch-preparation-cloudflare-email-service" data-nav="a4-email-switch-preparation-cloudflare-email-service">A4. Email switch preparation (Cloudflare Email Service)</a></li>
+<li class="nav-h3 nav-step"><a href="#a5-clean-up-runs-that-die-without-an-error" data-nav="a5-clean-up-runs-that-die-without-an-error">A5. Clean up runs that die without an error</a></li>
 <li class="nav-h2"><a href="#phase-b-features-2-5">Phase B: Features 2–5</a></li>
 <li class="nav-h3 nav-step"><a href="#feature-2-web-feed" data-nav="feature-2-web-feed">Feature 2: Web feed</a></li>
 <li class="nav-h3 nav-step"><a href="#feature-3-email-digest" data-nav="feature-3-email-digest">Feature 3: Email Digest</a></li>
@@ -160,30 +161,32 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 <td>Cloudflare Email Service (ADR-0009). <code>digest.lexer.news</code> onboarded and $1 budget alert in place 2026-12-12; Digest question asked in support case #02485557, answer pending (step A4)</td>
 </tr>
 <tr>
+<td>Run clean-up</td>
+<td>Two runs stuck as <code>running</code> (step A5)</td>
+</tr>
+<tr>
 <td>Features 2–5</td>
-<td>Not started</td>
+<td>Not started; Feature 2 spec can start during the A3 wait</td>
 </tr>
 </tbody></table>
 </div><hr>
 <h2 id="phase-a-finish-feature-1">Phase A: Finish Feature 1</h2>
-<h3 id="a1-fix-the-failing-production-pipeline" class="step"><label><input type="checkbox" data-step="a1-fix-the-failing-production-pipeline"><span>A1. Fix the failing production pipeline</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> now, before anything else</span><span class="chip chip-where"><b>Where</b> Claude Code in this repo</span><span class="chip chip-who"><b>Who</b> Claude, you review</span></div>
-<p>Every scheduled run since 2026-11-04 09:00 UTC is marked <code>failed</code> right after <code>embedded</code>, so
-<code>matchStage</code> throws. No Stories have been created or Published since then. The error isn&#39;t stored
-in <code>runs.stats</code>, so read it from the Worker logs.</p>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/diagnosing-bugs lexer-pipeline: every scheduled run since 2026-11-04 09:00 UTC fails after the &quot;embedded&quot; stage (299 failed runs, last completed run 2026-11-04T06). Read the exception from `npx wrangler tail lexer-pipeline --format json` at the next 3-hourly run, reproduce it in a failing test, then fix it. Also: store the error message in runs.stats on failure, and make sure the Admin gets an alert when runs keep failing.</code></pre></div>
-<p>Check it worked:</p>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! cd apps/pipeline &amp;&amp; npx wrangler d1 execute lexer --remote --command &quot;select id, status, stage from runs order by started_at desc limit 5&quot;</code></pre></div>
-<h3 id="a2-ship-the-retro-fixes" class="step"><label><input type="checkbox" data-step="a2-ship-the-retro-fixes"><span>A2. Ship the retro fixes</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after A1</span><span class="chip chip-where"><b>Where</b> Claude Code, on branch <code>chore/retro-fixes</code></span><span class="chip chip-who"><b>Who</b> you type it</span></div>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/ship</code></pre></div>
-<p>CI runs the type check, lint and tests (plus the playbook HTML check). Merge when it is green.</p>
+<h3 id="a1-fix-the-failing-production-pipeline-done-2026-12-11" class="step"><label><input type="checkbox" data-step="a1-fix-the-failing-production-pipeline-done-2026-12-11"><span>A1. Fix the failing production pipeline (done 2026-12-11)</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> done</span><span class="chip chip-where"><b>Where</b> PR #2</span><span class="chip chip-who"><b>Who</b> Claude</span></div>
+<p>Every run from 2026-11-04 09:00 UTC failed in <code>matchStage</code>: loading Items with their vectors went
+over D1&#39;s 50 MB result limit. Fixed by loading Items in pages, skipping Items still unassigned after
+the 72h match window (migration 0004), saving the error in <code>runs.stats</code>, and fixing the watchdog&#39;s
+Discord call so stall alerts are sent. Runs complete again from 2026-12-12 03:00 UTC.</p>
+<p>Check runs any time:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! cd apps/pipeline &amp;&amp; npx wrangler d1 execute lexer --remote --command &quot;select id, status, stage, json_extract(stats,'$.error') err from runs order by started_at desc limit 5&quot;</code></pre></div>
+<h3 id="a2-ship-the-retro-fixes-done-2026-12-12" class="step"><label><input type="checkbox" data-step="a2-ship-the-retro-fixes-done-2026-12-12"><span>A2. Ship the retro fixes (done 2026-12-12)</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> done</span><span class="chip chip-where"><b>Where</b> PR #2, PR #3</span><span class="chip chip-who"><b>Who</b> Claude, merged on your go</span></div>
 <h3 id="a3-launch-checklist-and-calibration" class="step"><label><input type="checkbox" data-step="a3-launch-checklist-and-calibration"><span>A3. Launch checklist and calibration</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after A1 is deployed, then wait 3–5 days</span><span class="chip chip-where"><b>Where</b> terminal + <code>specs/001-pipeline-core/launch.md</code></span><span class="chip chip-who"><b>Who</b> you, Claude helps with labels</span></div>
+<div class="meta"><span class="chip chip-when"><b>When</b> from about 2026-12-15 (3–5 days of good runs after the fix)</span><span class="chip chip-where"><b>Where</b> Claude Code + <code>specs/001-pipeline-core/launch.md</code></span><span class="chip chip-who"><b>Who</b> Claude prepares, you decide labels</span></div>
 <p>Work through the unchecked boxes in <code>specs/001-pipeline-core/launch.md</code>:</p>
 <ol>
-<li><p><strong>Check the first runs.</strong> Read the latest <code>runs</code> and <code>run_sources</code> rows. Confirm the hourly
-watchdog cron (<code>17 * * * *</code>) runs.</p>
+<li><p><strong>Check the first runs.</strong> Done 2026-12-12: runs complete, the hourly watchdog runs and alerts
+reach Discord.</p>
 </li>
 <li><p><strong>Wait 3–5 days</strong> so real Items, observations and Star snapshots build up.</p>
 </li>
@@ -204,26 +207,30 @@ text (SC-008). Repeat before every release.</p>
 </li>
 </ol>
 <h3 id="a4-email-switch-preparation-cloudflare-email-service" class="step"><label><input type="checkbox" data-step="a4-email-switch-preparation-cloudflare-email-service"><span>A4. Email switch preparation (Cloudflare Email Service)</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> any time before Feature 3</span><span class="chip chip-where"><b>Where</b> Cloudflare dashboard + terminal</span><span class="chip chip-who"><b>Who</b> you</span></div>
+<div class="meta"><span class="chip chip-when"><b>When</b> before Feature 3; only the Cloudflare answer is left</span><span class="chip chip-where"><b>Where</b> Cloudflare dashboard + terminal</span><span class="chip chip-who"><b>Who</b> Claude, you relay the answer</span></div>
 <p>See ADR-0009. Lexer now sends email through Cloudflare Email Service, not Amazon SES.</p>
 <ol>
-<li><p><strong>Onboard the sending subdomain.</strong> Run the wizard&#39;s Email Sending stage, or:</p>
+<li><p><strong>Onboard the sending subdomain.</strong> Done 2026-12-12 with:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npx wrangler email sending enable digest.lexer.news</code></pre></div>
 <p>This adds MX, SPF and DKIM only on <code>cf-bounce.digest.lexer.news</code>. The Zoho MX on <code>lexer.news</code>
 stays as it is.</p>
 </li>
-<li><p><strong>Ask Cloudflare whether opt-in Digests are allowed.</strong> The Email Service FAQ says &quot;transactional
-only&quot;. Ask Cloudflare support or the Email Service Discord, describing double opt-in, one-click
-unsubscribe and daily/weekly Digests. Record the answer in ADR-0009. If the answer is no, go back
-to SES with a new ADR.</p>
+<li><p><strong>Ask Cloudflare whether opt-in Digests are allowed.</strong> Asked 2026-12-12 in support case
+#02485557 (the FAQ says &quot;transactional only&quot;). <strong>Waiting for the answer.</strong> When it arrives,
+record it in ADR-0009. If the answer is no, go back to SES with a new ADR.</p>
 </li>
-<li><p><strong>Add a budget alert</strong> in the Cloudflare dashboard (Billing → Budget alerts) as a backstop for
-paid sends.</p>
+<li><p><strong>Budget alert.</strong> Done: a $1.00 account budget alert already exists (Billing → Billable Usage).</p>
 </li>
-<li><p><strong>Retire SES</strong> after Feature 3 ships: delete the <code>lexer-ses</code> IAM access key, the SES identity,
+<li><p><strong>Retire SES</strong> after Feature 3 ships and Cloudflare says yes: delete the <code>lexer-ses</code> IAM access key, the SES identity,
 its DKIM and MAIL FROM DNS records, and the <code>SES_*</code> lines in <code>.dev.vars</code>.</p>
 </li>
 </ol>
+<h3 id="a5-clean-up-runs-that-die-without-an-error" class="step"><label><input type="checkbox" data-step="a5-clean-up-runs-that-die-without-an-error"><span>A5. Clean up runs that die without an error</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> any time, small</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude (<code>/tdd</code>), you review</span></div>
+<p>The 2026-12-12 00:00 run (the big catch-up batch) stopped after <code>matched</code> without recording an
+error, probably at the Worker&#39;s time limit. It and a 2026-11-11 run are still marked <code>running</code>
+forever. They block nothing, but they make the run history misleading.</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Implement in apps/pipeline using /tdd: when a run's lease has expired and it is still 'running', mark it 'failed' with stats.error = &quot;lease expired at &lt;stage&gt;&quot; (in acquireRun or the watchdog). Then fix the two stuck rows in production.</code></pre></div>
 <hr>
 <h2 id="phase-b-features-2-5">Phase B: Features 2–5</h2>
 <p>Run the full cycle (Phase C, steps 1–11) once for each feature, in this order. Use a fresh Claude
