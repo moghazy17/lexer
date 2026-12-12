@@ -87,7 +87,7 @@ td strong { color: var(--accent); }
 </header>
 <div class="layout">
 <nav aria-label="Contents"><ul>
-<li class="nav-h2"><a href="#where-things-stand-2026-12-11">Where things stand (2026-12-11)</a></li>
+<li class="nav-h2"><a href="#where-things-stand-2026-12-12">Where things stand (2026-12-12)</a></li>
 <li class="nav-h2"><a href="#phase-a-finish-feature-1">Phase A: Finish Feature 1</a></li>
 <li class="nav-h3 nav-step"><a href="#a1-fix-the-failing-production-pipeline" data-nav="a1-fix-the-failing-production-pipeline">A1. Fix the failing production pipeline</a></li>
 <li class="nav-h3 nav-step"><a href="#a2-ship-the-retro-fixes" data-nav="a2-ship-the-retro-fixes">A2. Ship the retro fixes</a></li>
@@ -127,7 +127,7 @@ in your browser), copy buttons and a progress bar.</p>
 <p>Spec Kit is the backbone. Matt Pocock&#39;s skills, the guard skills, the debate skills, e2e and the
 delegate skills plug into specific steps. Domain vocabulary is in <code>GLOSSARY.md</code>, binding decisions
 are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/constitution.md</code>.</p>
-<h2 id="where-things-stand-2026-12-11">Where things stand (2026-12-11)</h2>
+<h2 id="where-things-stand-2026-12-12">Where things stand (2026-12-12)</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -145,19 +145,19 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Production pipeline</td>
-<td><strong>Broken.</strong> Every run since 2026-11-04 09:00 UTC fails after the <code>embedded</code> stage (step A1)</td>
+<td>Fixed and deployed 2026-12-11; runs complete again from 2026-12-12 03:00 UTC (step A1 done)</td>
 </tr>
 <tr>
 <td>Retro fixes for Feature 1</td>
-<td>Committed on <code>chore/retro-fixes</code>, not pushed (step A2)</td>
+<td>Merged (PR #2, step A2 done)</td>
 </tr>
 <tr>
 <td>Launch checklist, calibration</td>
-<td>Not started (step A3)</td>
+<td>Waiting for 3–5 days of runs (step A3)</td>
 </tr>
 <tr>
 <td>Email provider</td>
-<td>Moved from Amazon SES to Cloudflare Email Service (ADR-0009). Onboarding pending (step A4)</td>
+<td>Cloudflare Email Service (ADR-0009). <code>digest.lexer.news</code> onboarded 2026-12-12; Cloudflare&#39;s answer on Digests pending (step A4)</td>
 </tr>
 <tr>
 <td>Features 2–5</td>

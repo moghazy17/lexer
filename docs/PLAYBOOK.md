@@ -11,16 +11,16 @@ Spec Kit is the backbone. Matt Pocock's skills, the guard skills, the debate ski
 delegate skills plug into specific steps. Domain vocabulary is in `GLOSSARY.md`, binding decisions
 are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 
-## Where things stand (2026-12-11)
+## Where things stand (2026-12-12)
 
 | Item | State |
 |---|---|
 | Step 0: accounts, secrets, DNS | Done 2026-10-25 |
 | Feature 1: Pipeline core | Merged (PR #1) and deployed |
-| Production pipeline | **Broken.** Every run since 2026-11-04 09:00 UTC fails after the `embedded` stage (step A1) |
-| Retro fixes for Feature 1 | Committed on `chore/retro-fixes`, not pushed (step A2) |
-| Launch checklist, calibration | Not started (step A3) |
-| Email provider | Moved from Amazon SES to Cloudflare Email Service (ADR-0009). Onboarding pending (step A4) |
+| Production pipeline | Fixed and deployed 2026-12-11; runs complete again from 2026-12-12 03:00 UTC (step A1 done) |
+| Retro fixes for Feature 1 | Merged (PR #2, step A2 done) |
+| Launch checklist, calibration | Waiting for 3–5 days of runs (step A3) |
+| Email provider | Cloudflare Email Service (ADR-0009). `digest.lexer.news` onboarded 2026-12-12; Cloudflare's answer on Digests pending (step A4) |
 | Features 2–5 | Not started |
 
 ---
