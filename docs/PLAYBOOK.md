@@ -21,7 +21,7 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Retro fixes for Feature 1 | Merged (PR #2, step A2 done) |
 | Launch checklist, calibration | Waiting for 3–5 days of runs (step A3) |
 | Email provider | Cloudflare Email Service (ADR-0009). `digest.lexer.news` onboarded and $1 budget alert in place 2026-12-12; Digest question asked in support case #02485557, answer pending (step A4) |
-| Run clean-up | Two runs stuck as `running` (step A5) |
+| Run clean-up | Watchdog marks dead runs `failed` (step A5 done) |
 | Features 2–5 | Not started; Feature 2 spec can start during the A3 wait |
 
 ---
@@ -101,19 +101,14 @@ See ADR-0009. Lexer now sends email through Cloudflare Email Service, not Amazon
 4. **Retire SES** after Feature 3 ships and Cloudflare says yes: delete the `lexer-ses` IAM access key, the SES identity,
    its DKIM and MAIL FROM DNS records, and the `SES_*` lines in `.dev.vars`.
 
-### A5. Clean up runs that die without an error
+### A5. Clean up runs that die without an error (done 2026-12-12)
 
-**When:** any time, small · **Where:** Claude Code · **Who:** Claude (`/tdd`), you review
+**When:** done · **Where:** delegated to agy (gemini-4-neon-medium), reviewed by Claude · **Who:** Claude
 
-The 2026-12-12 00:00 run (the big catch-up batch) stopped after `matched` without recording an
-error, probably at the Worker's time limit. It and a 2026-11-11 run are still marked `running`
-forever. They block nothing, but they make the run history misleading.
-
-```
-Implement in apps/pipeline using /tdd: when a run's lease has expired and it is still 'running',
-mark it 'failed' with stats.error = "lease expired at <stage>" (in acquireRun or the watchdog).
-Then fix the two stuck rows in production.
-```
+A run killed mid-way (for example at the Worker's time limit) used to stay `running` forever. The
+hourly watchdog now marks any `running` run whose lease has expired as `failed`, with
+`stats.error = "lease expired at <stage>"`. The two stuck production rows (2026-11-11 and
+2026-12-12 00:00) are cleaned up by the first watchdog tick after deploy.
 
 ---
 

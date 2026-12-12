@@ -93,7 +93,7 @@ td strong { color: var(--accent); }
 <li class="nav-h3 nav-step"><a href="#a2-ship-the-retro-fixes-done-2026-12-12" data-nav="a2-ship-the-retro-fixes-done-2026-12-12">A2. Ship the retro fixes (done 2026-12-12)</a></li>
 <li class="nav-h3 nav-step"><a href="#a3-launch-checklist-and-calibration" data-nav="a3-launch-checklist-and-calibration">A3. Launch checklist and calibration</a></li>
 <li class="nav-h3 nav-step"><a href="#a4-email-switch-preparation-cloudflare-email-service" data-nav="a4-email-switch-preparation-cloudflare-email-service">A4. Email switch preparation (Cloudflare Email Service)</a></li>
-<li class="nav-h3 nav-step"><a href="#a5-clean-up-runs-that-die-without-an-error" data-nav="a5-clean-up-runs-that-die-without-an-error">A5. Clean up runs that die without an error</a></li>
+<li class="nav-h3 nav-step"><a href="#a5-clean-up-runs-that-die-without-an-error-done-2026-12-12" data-nav="a5-clean-up-runs-that-die-without-an-error-done-2026-12-12">A5. Clean up runs that die without an error (done 2026-12-12)</a></li>
 <li class="nav-h2"><a href="#phase-b-features-2-5">Phase B: Features 2–5</a></li>
 <li class="nav-h3 nav-step"><a href="#feature-2-web-feed" data-nav="feature-2-web-feed">Feature 2: Web feed</a></li>
 <li class="nav-h3 nav-step"><a href="#feature-3-email-digest" data-nav="feature-3-email-digest">Feature 3: Email Digest</a></li>
@@ -162,7 +162,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Run clean-up</td>
-<td>Two runs stuck as <code>running</code> (step A5)</td>
+<td>Watchdog marks dead runs <code>failed</code> (step A5 done)</td>
 </tr>
 <tr>
 <td>Features 2–5</td>
@@ -225,12 +225,12 @@ record it in ADR-0009. If the answer is no, go back to SES with a new ADR.</p>
 its DKIM and MAIL FROM DNS records, and the <code>SES_*</code> lines in <code>.dev.vars</code>.</p>
 </li>
 </ol>
-<h3 id="a5-clean-up-runs-that-die-without-an-error" class="step"><label><input type="checkbox" data-step="a5-clean-up-runs-that-die-without-an-error"><span>A5. Clean up runs that die without an error</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> any time, small</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude (<code>/tdd</code>), you review</span></div>
-<p>The 2026-12-12 00:00 run (the big catch-up batch) stopped after <code>matched</code> without recording an
-error, probably at the Worker&#39;s time limit. It and a 2026-11-11 run are still marked <code>running</code>
-forever. They block nothing, but they make the run history misleading.</p>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Implement in apps/pipeline using /tdd: when a run's lease has expired and it is still 'running', mark it 'failed' with stats.error = &quot;lease expired at &lt;stage&gt;&quot; (in acquireRun or the watchdog). Then fix the two stuck rows in production.</code></pre></div>
+<h3 id="a5-clean-up-runs-that-die-without-an-error-done-2026-12-12" class="step"><label><input type="checkbox" data-step="a5-clean-up-runs-that-die-without-an-error-done-2026-12-12"><span>A5. Clean up runs that die without an error (done 2026-12-12)</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> done</span><span class="chip chip-where"><b>Where</b> delegated to agy (gemini-4-neon-medium), reviewed by Claude</span><span class="chip chip-who"><b>Who</b> Claude</span></div>
+<p>A run killed mid-way (for example at the Worker&#39;s time limit) used to stay <code>running</code> forever. The
+hourly watchdog now marks any <code>running</code> run whose lease has expired as <code>failed</code>, with
+<code>stats.error = &quot;lease expired at &lt;stage&gt;&quot;</code>. The two stuck production rows (2026-11-11 and
+2026-12-12 00:00) are cleaned up by the first watchdog tick after deploy.</p>
 <hr>
 <h2 id="phase-b-features-2-5">Phase B: Features 2–5</h2>
 <p>Run the full cycle (Phase C, steps 1–11) once for each feature, in this order. Use a fresh Claude
