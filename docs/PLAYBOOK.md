@@ -131,19 +131,16 @@ Still open:
 
 After the deploy, check that a completed run pings the monitor and that `stats.stageMs` is filled.
 
-### A8. Match the scope: relevance examples and the Security Topic
+### A8. Match the scope: the Security Topic and stable baselines
 
-**When:** after A6 · **Where:** branch `feat/a8-scope` · **Who:** Gemini and Claude; you approve the examples
+**When:** after A6 · **Where:** branch `feat/a8-scope` · **Who:** Gemini, reviewed by Claude
 
-Built, waiting for your approval of `seed/relevance_references.json`, then merge and deploy:
+Built, waiting for merge and deploy:
 
-- 46 on-topic and 43 off-topic examples. Most new ones are real Item titles from before 2026-12-13, so
-  the A9 labels stay separate. `relevance.version` is 2.
+- A balanced set of 89 relevance examples was tried and dropped: on the A9 labels it was no better than
+  the old one. The old examples stay until a model check replaces them.
 - `Security` is a Topic in the types, summary schema, prompt and D1 (migration 0006).
 - Hot score baselines shrink towards `hot.defaults`, not the previous run's baseline.
-
-The deploy must also load the new examples and `relevance.version` into production. Don't run the full
-seed there: it overwrites Source settings.
 
 ### A9. Label and calibrate
 
@@ -180,12 +177,11 @@ pipeline had already joined, so read that as an upper bound. The Relevance check
 |---|---|---|
 | Target (SC-007a) | 90% | 5% |
 | Old examples, threshold 0 (production today) | 40.7% | 1.1% |
-| New examples (step A8), threshold -0.02 | 39.3% | 5.7% |
+| 89 new examples (dropped), threshold -0.02 | 39.3% | 5.7% |
 | Claude Haiku, title, link and excerpt, held-out halves | 73-75% | 2% |
 
-The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: test Gemini
-Decision 2 (`gemini-decision-2`) on the same labels. It returns a probability, and needs a paid Google key;
-using it in production also needs an ADR and its own cap. Then spec a model check before Publishing.
+The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: spec
+a Haiku on-topic check before Publishing. Testing Gemini Decision 2 was skipped (2026-12-25).
 
 Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn't; opinion posts
 about AI aren't; maths, retro computing and hardware hobby posts aren't, unless they are about software or

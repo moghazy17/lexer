@@ -96,7 +96,7 @@ td strong { color: var(--accent); }
 <li class="nav-h3 nav-step"><a href="#a5-amazon-ses-approval" data-nav="a5-amazon-ses-approval">A5. Amazon SES approval</a></li>
 <li class="nav-h3 nav-step"><a href="#a6-repair-the-calibration-tool-done-2026-12-25" data-nav="a6-repair-the-calibration-tool-done-2026-12-25">A6. Repair the calibration tool (done 2026-12-25)</a></li>
 <li class="nav-h3 nav-step"><a href="#a7-alerts-outside-monitor-and-pre-push-check" data-nav="a7-alerts-outside-monitor-and-pre-push-check">A7. Alerts, outside monitor and pre-push check</a></li>
-<li class="nav-h3 nav-step"><a href="#a8-match-the-scope-relevance-examples-and-the-security-topic" data-nav="a8-match-the-scope-relevance-examples-and-the-security-topic">A8. Match the scope: relevance examples and the Security Topic</a></li>
+<li class="nav-h3 nav-step"><a href="#a8-match-the-scope-the-security-topic-and-stable-baselines" data-nav="a8-match-the-scope-the-security-topic-and-stable-baselines">A8. Match the scope: the Security Topic and stable baselines</a></li>
 <li class="nav-h3 nav-step"><a href="#a9-label-and-calibrate" data-nav="a9-label-and-calibrate">A9. Label and calibrate</a></li>
 <li class="nav-h3 nav-step"><a href="#a10-test-real-summaries-in-private" data-nav="a10-test-real-summaries-in-private">A10. Test real summaries in private</a></li>
 <li class="nav-h2"><a href="#phase-b-features-2-5">Phase B: Features 2–5</a></li>
@@ -253,17 +253,15 @@ once after 11 seconds, and <code>stats.stageMs</code> records how long every sta
 that part after the budget resets on 2027-01-01.</li>
 </ol>
 <p>After the deploy, check that a completed run pings the monitor and that <code>stats.stageMs</code> is filled.</p>
-<h3 id="a8-match-the-scope-relevance-examples-and-the-security-topic" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-relevance-examples-and-the-security-topic"><span>A8. Match the scope: relevance examples and the Security Topic</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a8-scope</code></span><span class="chip chip-who"><b>Who</b> Gemini and Claude; you approve the examples</span></div>
-<p>Built, waiting for your approval of <code>seed/relevance_references.json</code>, then merge and deploy:</p>
+<h3 id="a8-match-the-scope-the-security-topic-and-stable-baselines" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-the-security-topic-and-stable-baselines"><span>A8. Match the scope: the Security Topic and stable baselines</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a8-scope</code></span><span class="chip chip-who"><b>Who</b> Gemini, reviewed by Claude</span></div>
+<p>Built, waiting for merge and deploy:</p>
 <ul>
-<li>46 on-topic and 43 off-topic examples. Most new ones are real Item titles from before 2026-12-13, so
-the A9 labels stay separate. <code>relevance.version</code> is 2.</li>
+<li>A balanced set of 89 relevance examples was tried and dropped: on the A9 labels it was no better than
+the old one. The old examples stay until a model check replaces them.</li>
 <li><code>Security</code> is a Topic in the types, summary schema, prompt and D1 (migration 0006).</li>
 <li>Hot score baselines shrink towards <code>hot.defaults</code>, not the previous run&#39;s baseline.</li>
 </ul>
-<p>The deploy must also load the new examples and <code>relevance.version</code> into production. Don&#39;t run the full
-seed there: it overwrites Source settings.</p>
 <h3 id="a9-label-and-calibrate" class="step"><label><input type="checkbox" data-step="a9-label-and-calibrate"><span>A9. Label and calibrate</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A6 and A8</span><span class="chip chip-where"><b>Where</b> Claude Code + <code>specs/001-pipeline-core/launch.md</code></span><span class="chip chip-who"><b>Who</b> Claude prepares, you decide labels</span></div>
 <ol>
@@ -303,7 +301,7 @@ pipeline had already joined, so read that as an upper bound. The Relevance check
 <td>1.1%</td>
 </tr>
 <tr>
-<td>New examples (step A8), threshold -0.02</td>
+<td>89 new examples (dropped), threshold -0.02</td>
 <td>39.3%</td>
 <td>5.7%</td>
 </tr>
@@ -313,9 +311,8 @@ pipeline had already joined, so read that as an upper bound. The Relevance check
 <td>2%</td>
 </tr>
 </tbody></table>
-</div><p>The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: test Gemini
-Decision 2 (<code>gemini-decision-2</code>) on the same labels. It returns a probability, and needs a paid Google key;
-using it in production also needs an ADR and its own cap. Then spec a model check before Publishing.</p>
+</div><p>The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: spec
+a Haiku on-topic check before Publishing. Testing Gemini Decision 2 was skipped (2026-12-25).</p>
 <p>Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn&#39;t; opinion posts
 about AI aren&#39;t; maths, retro computing and hardware hobby posts aren&#39;t, unless they are about software or
 AI; privacy and internet law are.</p>
