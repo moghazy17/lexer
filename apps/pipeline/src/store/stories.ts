@@ -12,14 +12,16 @@ import { decodeVector, loadReferences, MODEL_VERSION, RECIPE_VERSION, VECTOR_VER
 export const CLOSED_RETENTION_MS = 30 * 86400000;
 interface LoadOptions { now: number; cfg: Config; runId: string; itemPageSize?: number }
 // D1 caps one result at 50 MB and returns vectors as JSON number arrays, so Items load in pages.
-const ITEM_PAGE_SIZE = 1000;
+const ITEM_PAGE_SIZE = 400;
+const OBSERVATION_PAGE_SIZE = 4000;
 interface ItemRow {
   id: string; source_id: string; kind: SourceKind; publisher: string | null; author: string | null;
   canonical_url: string | null; repo: string | null; hf_model: string | null; published_at: number | null;
   first_seen_at: number; backfill: number; removed_at: number | null; story_id: string | null;
-  embed_attempts: number; vector: VectorBlob | null; rel_pos: number | null; rel_neg: number | null;
+  embed_attempts: number; vector: Float32Array | null; rel_pos: number | null; rel_neg: number | null;
   tracked_only: number; skipped_at: number | null;
 }
+type RawItemRow = Omit<ItemRow, 'vector'> & { vector: VectorBlob | null };
 interface StoryRow {
   id: string; state: 'active' | 'closed'; anchor_item_id: string; previous_story_id: string | null;
   last_activity_at: number; closed_at: number | null; hot_score: number; relevant: number;
@@ -41,7 +43,7 @@ function itemFacts(row: ItemRow, observations: readonly Observation[]): EngineIt
   return { id: row.id, sourceId: row.source_id, sourceKind: row.kind, publisher: row.publisher ?? undefined, normKey: normKey(row),
     canonicalUrl: row.canonical_url ?? undefined, repo: row.repo ?? undefined, hfModel: row.hf_model ?? undefined,
     publishedAt: row.published_at ?? undefined, firstSeenAt: row.first_seen_at, backfill: row.backfill === 1,
-    removed: row.removed_at !== null, trackedOnly: row.tracked_only === 1, observations: observations.map(({ at, activity }) => ({ at, activity })),
+    removed: row.removed_at !== null, trackedOnly: row.tracked_only === 1, observations,
     relPos: row.rel_pos ?? undefined, relNeg: row.rel_neg ?? undefined };
 }
 
@@ -54,9 +56,9 @@ function engineStory(row: StoryRow, items: ItemRow[], facts: StoryFacts): Engine
     publishedAt: row.published_at ?? undefined, pinned: row.pinned === 1, hidden: row.hidden === 1,
     mergedInto: row.merged_into ?? undefined, summaryMode: row.summary_mode, summarySources: JSON.parse(row.summary_sources) as string[],
     keys: facts.keys, itemFacts: items.map(item => itemFacts(item, facts.observations.get(item.id) ?? [])),
-    anchor: anchor?.vector ? { vector: decodeVector(anchor.vector), vectorVersion: VECTOR_VERSION } : undefined,
+    anchor: anchor?.vector ? { vector: anchor.vector, vectorVersion: VECTOR_VERSION } : undefined,
     items: items.flatMap(item => item.vector && (row.state === 'closed' || item.first_seen_at >= facts.now - MATCH_WINDOW_MS)
-      ? [{ itemId: item.id, at: item.first_seen_at, vector: decodeVector(item.vector), vectorVersion: VECTOR_VERSION }] : []) };
+      ? [{ itemId: item.id, at: item.first_seen_at, vector: item.vector, vectorVersion: VECTOR_VERSION }] : []) };
 }
 
 async function loadItemRows(db: D1Database, now: number, pageSize: number): Promise<ItemRow[]> {
@@ -73,27 +75,52 @@ async function loadItemRows(db: D1Database, now: number, pageSize: number): Prom
         AND (i.story_id IN (${eligibleStories}) OR (i.story_id IS NULL AND i.removed_at IS NULL AND i.skipped_at IS NULL)
         OR i.id IN (SELECT item_id FROM observations WHERE observed_at >= ? AND observed_at < ?)) ORDER BY i.first_seen_at, i.id LIMIT ?`)
       .bind(now - MATCH_WINDOW_MS, cutoff, MODEL_VERSION, RECIPE_VERSION, now, after.at, after.id, cutoff,
-        now - BASELINE_WINDOW_START_MS, now - BASELINE_WINDOW_END_MS, pageSize).all<ItemRow>();
-    rows.push(...page.results);
+        now - BASELINE_WINDOW_START_MS, now - BASELINE_WINDOW_END_MS, pageSize).all<RawItemRow>();
+    for (const row of page.results) rows.push({ ...row, vector: row.vector ? decodeVector(row.vector) : null });
     const last = page.results.at(-1);
     if (!last || page.results.length < pageSize) return rows;
     after = { at: last.first_seen_at, id: last.id };
   }
 }
 
-async function loadRows(db: D1Database, now: number, pageSize: number) {
+async function loadObservations(db: D1Database, now: number): Promise<Map<string, Observation[]>> {
+  const start = now - BASELINE_WINDOW_START_MS;
+  const end = now - BASELINE_WINDOW_END_MS;
   const cutoff = now - CLOSED_RETENTION_MS;
-  return Promise.all([
-    db.prepare(`SELECT * FROM stories WHERE id IN (${eligibleStories}) OR id IN (${matchingArrivalKeys}) ORDER BY id`).bind(cutoff).all<StoryRow>(),
-    loadItemRows(db, now, pageSize).then(results => ({ results })),
-    db.prepare(`SELECT o.item_id, o.observed_at AS at, o.activity FROM observations o JOIN items i ON i.id = o.item_id
+  // Start each page at the observed_at index instead of sorting the full eligible set again.
+  const byItem = new Map<string, Observation[]>();
+  let after: { at: number; run_id: string; item_id: string } | undefined;
+  for (;;) {
+    const page = await db.prepare(`SELECT o.item_id, o.run_id, o.observed_at AS at, o.activity
+      FROM observations o CROSS JOIN items i ON i.id = o.item_id
       WHERE o.observed_at <= ? AND (i.story_id IN (${eligibleStories}) OR (i.story_id IS NULL AND i.skipped_at IS NULL)
         OR (i.id IN (SELECT item_id FROM observations WHERE observed_at >= ? AND observed_at < ?)
           AND ((o.observed_at >= ? AND o.observed_at < ?) OR o.observed_at = (
             SELECT MAX(p.observed_at) FROM observations p WHERE p.item_id = o.item_id AND p.observed_at < ?))))
-      ORDER BY o.observed_at, o.run_id`).bind(now, cutoff, now - BASELINE_WINDOW_START_MS, now - BASELINE_WINDOW_END_MS,
-        now - BASELINE_WINDOW_START_MS, now - BASELINE_WINDOW_END_MS, now - BASELINE_WINDOW_START_MS)
-      .all<Observation & { item_id: string }>(),
+        ${after ? 'AND o.observed_at >= ? AND (o.observed_at, o.run_id, o.item_id) > (?, ?, ?)' : ''}
+      ORDER BY o.observed_at, o.run_id, o.item_id LIMIT ?`)
+      .bind(now, cutoff, start, end, start, end, start,
+        ...(after ? [after.at, after.at, after.run_id, after.item_id] : []), OBSERVATION_PAGE_SIZE)
+      .all<Observation & { run_id: string; item_id: string }>();
+    for (const { item_id, at, activity } of page.results) {
+      const observations = byItem.get(item_id) ?? [];
+      observations.push({ at, activity });
+      byItem.set(item_id, observations);
+    }
+    const last = page.results.at(-1);
+    if (!last || page.results.length < OBSERVATION_PAGE_SIZE) return byItem;
+    after = { at: last.at, run_id: last.run_id, item_id: last.item_id };
+  }
+}
+
+async function loadRows(db: D1Database, options: LoadOptions) {
+  const { now, itemPageSize = ITEM_PAGE_SIZE } = options;
+  const cutoff = now - CLOSED_RETENTION_MS;
+  const observations = await loadObservations(db, now);
+  return Promise.all([
+    db.prepare(`SELECT * FROM stories WHERE id IN (${eligibleStories}) OR id IN (${matchingArrivalKeys}) ORDER BY id`).bind(cutoff).all<StoryRow>(),
+    loadItemRows(db, now, itemPageSize).then(results => ({ results })),
+    observations,
     db.prepare(`SELECT k.* FROM story_keys k WHERE story_id IN (${eligibleStories}) OR story_id IN (${matchingArrivalKeys}) ORDER BY kind, key`).bind(cutoff)
       .all<IdentityKey & { story_id: string }>(),
     db.prepare(`SELECT norm_key AS normKey, median, mad, n, fitted_at AS fittedAt FROM (
@@ -109,15 +136,14 @@ function grouped<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
 }
 
 export async function loadEngineInput(db: D1Database, options: LoadOptions): Promise<EngineInput> {
-  const [storyRows, itemRows, observationRows, keyRows, priors] = await loadRows(db, options.now, options.itemPageSize ?? ITEM_PAGE_SIZE);
-  const observations = grouped(observationRows.results, row => row.item_id);
+  const [storyRows, itemRows, observations, keyRows, priors] = await loadRows(db, options);
   const byStory = grouped(itemRows.results.filter(row => row.story_id !== null), row => row.story_id!);
   const keys = grouped(keyRows.results, row => row.story_id);
   const failed = await db.prepare("SELECT source_id FROM run_sources WHERE run_id = ? AND status = 'failed'")
     .bind(options.runId).all<{ source_id: string }>();
   const arrivals: Arrival[] = itemRows.results.filter(row => row.story_id === null && row.removed_at === null && row.skipped_at === null).map(row => ({
     ...itemFacts(row, observations.get(row.id) ?? []), embedAttempts: row.embed_attempts,
-    vector: row.vector ? decodeVector(row.vector) : undefined, vectorVersion: VECTOR_VERSION,
+    vector: row.vector ?? undefined, vectorVersion: VECTOR_VERSION,
     relPos: row.rel_pos ?? 0, relNeg: row.rel_neg ?? 0,
   }));
   const baselineSamples: VelocitySample[] = itemRows.results.filter(row => row.removed_at === null && row.kind !== 'rss').flatMap(row => {
