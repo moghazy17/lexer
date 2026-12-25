@@ -6,13 +6,26 @@ check or Publishing looks off. It never touches D1 or the network.
 
 ## 1. Export the recorded data
 
-After 3–5 days of deployed runs with `publish.bar = 99`, from the repo root:
+With at least 9 days of completed runs and `publish.bar = 99`, from the repo root:
 
 ```sh
 npx wrangler d1 export lexer --remote --output=tools/calibrate/data/dump.sql
 ```
 
-`tools/calibrate/data/` is gitignored. The dump holds real Source content, so keep it local.
+`tools/calibrate/data/` is gitignored. The dump holds real Source content, so keep it local. D1 can't
+answer queries during an export, which takes about 2 minutes, so don't start one near a run (every 3
+hours, on the hour, UTC).
+
+Then prove that the replay still matches production:
+
+```sh
+npm run calibrate -- --check
+```
+
+It replays the recorded runs with the settings in the dump and compares grouping, closed Stories, the
+Relevance check and Hot scores with what production stored. Expect about 100% on all four. Lower
+numbers mean the pipeline changed during the replayed runs, or the replay has a bug: use a later
+`--since`, or fix the tool before trusting it.
 
 ## 2. Label at least 100 real Items
 
@@ -28,6 +41,8 @@ ids; replace them with real Items from the dump.
 
 How to label:
 
+- Pick Items first seen inside the replayed period (see `--since`). Items grouped earlier can't show
+  what new settings would do, so they aren't measured.
 - Pick Items from several days and from every Source, not only the top of one feed.
 - Label by event, not by link: an HN post, a lab blog post and an X post about the same release share
   one `story_label`.
@@ -45,20 +60,33 @@ npm run calibrate -- --labels tools/calibrate/labels.jsonl
 | Flag | Default | Meaning |
 |---|---|---|
 | `--dump` | `tools/calibrate/data/dump.sql` | Path to the D1 export |
-| `--labels` | required | Path to the labelled set |
+| `--labels` | required, except with `--check` | Path to the labelled set |
+| `--check` | off | Compare the replay with production instead of trying settings |
+| `--since` | 14 days before the last run | Replay start, such as `2026-12-13`. The replay begins with the Stories production had then. |
 | `--t-match` | `0.75,0.8,0.85` | Grid for `match.t_match` |
 | `--t-anchor` | `0.65,0.7,0.75` | Grid for `match.t_anchor` |
-| `--relevance` | `-0.1,0,0.1` | Grid for `relevance.threshold` |
+| `--relevance` | `0,0.05,0.1,0.15` | Grid for `relevance.threshold` |
 | `--publish-bar` | `0.8,1,1.2` | Grid for `publish.bar` |
+| `--rss` | `0.7,0.9` | Grid for `hot.rss_contribution` |
 | `--hot-presets` | `baseline,gentle,strict` | Named `hot.map_knots` presets |
 | `--json` | off | Print JSON instead of a table |
 
 The report lists, for each grid point:
 
-- matching precision, recall and F1 (B-cubed over `story_label`) and the duplicate rate of Published
-  Stories, against SC-003;
-- Relevance check precision, recall and boundary-pair accuracy, against SC-007a;
-- Published Stories per day, against SC-009 (10–25).
+- matching F1 (B-cubed over `story_label`), against SC-003 (at least 90%);
+- duplicates: the share of labelled Published Stories whose event also has another Published Story,
+  against SC-003 (under 5%);
+- off-topic Items rejected and on-topic Items lost, against SC-007a (at least 90% and at most 5%), and
+  boundary-pair accuracy;
+- the lowest and highest daily average of Published Stories over any 7 days, against SC-009 (10–25).
+  The first replayed day is left out, because it Publishes the backlog;
+- the targets it misses. Fewer than 100 measured labels also counts as a miss.
+
+Points that miss the fewest targets come first. If every point misses one, the tool says so: don't
+apply any of them.
+
+Each pair of match settings takes about 30 seconds, so the default grid takes about 5 minutes. The
+other flags add little time.
 
 ## 4. Apply
 

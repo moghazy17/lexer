@@ -94,7 +94,7 @@ td strong { color: var(--accent); }
 <li class="nav-h3 nav-step"><a href="#a3-clean-up-runs-that-die-without-an-error-done-2026-12-12" data-nav="a3-clean-up-runs-that-die-without-an-error-done-2026-12-12">A3. Clean up runs that die without an error (done 2026-12-12)</a></li>
 <li class="nav-h3 nav-step"><a href="#a4-prove-the-x-fix" data-nav="a4-prove-the-x-fix">A4. Prove the X fix</a></li>
 <li class="nav-h3 nav-step"><a href="#a5-amazon-ses-approval" data-nav="a5-amazon-ses-approval">A5. Amazon SES approval</a></li>
-<li class="nav-h3 nav-step"><a href="#a6-repair-the-calibration-tool" data-nav="a6-repair-the-calibration-tool">A6. Repair the calibration tool</a></li>
+<li class="nav-h3 nav-step"><a href="#a6-repair-the-calibration-tool-done-2026-12-25" data-nav="a6-repair-the-calibration-tool-done-2026-12-25">A6. Repair the calibration tool (done 2026-12-25)</a></li>
 <li class="nav-h3 nav-step"><a href="#a7-alerts-outside-monitor-and-pre-push-check" data-nav="a7-alerts-outside-monitor-and-pre-push-check">A7. Alerts, outside monitor and pre-push check</a></li>
 <li class="nav-h3 nav-step"><a href="#a8-match-the-scope-relevance-examples-and-the-security-topic" data-nav="a8-match-the-scope-relevance-examples-and-the-security-topic">A8. Match the scope: relevance examples and the Security Topic</a></li>
 <li class="nav-h3 nav-step"><a href="#a9-label-and-calibrate" data-nav="a9-label-and-calibrate">A9. Label and calibrate</a></li>
@@ -156,7 +156,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Calibration</td>
-<td>Blocked: the tool gives wrong numbers (step A6). Don&#39;t label yet</td>
+<td>Tool repaired: its replay matches production (step A6). Label after step A8</td>
 </tr>
 <tr>
 <td>Summaries</td>
@@ -212,9 +212,12 @@ are almost none, disable it and save $5 a month.</p>
 <div class="meta"><span class="chip chip-when"><b>When</b> now, because AWS can take time</span><span class="chip chip-where"><b>Where</b> AWS console</span><span class="chip chip-who"><b>Who</b> you</span></div>
 <p>Check that the account has production access. If the support case has an open question, answer it.
 Nothing else is needed until Feature 4. See ADR-0010.</p>
-<h3 id="a6-repair-the-calibration-tool" class="step"><label><input type="checkbox" data-step="a6-repair-the-calibration-tool"><span>A6. Repair the calibration tool</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> next</span><span class="chip chip-where"><b>Where</b> own branch and PR</span><span class="chip chip-who"><b>Who</b> Claude, test-first</span></div>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Fix tools/calibrate using /tdd. The replay must match production: read integer timestamps (published_at, removed_at), keep a Story's real lastActivityAt, keep closed Stories closed, handle missing embeddings, skip stale arrivals and tracked-only repos as production does. Report off-topic rejection and on-topic loss (SC-007a), count a duplicate only when both Stories are Published, and reject any point that misses a target. Add hot.rss_contribution to the grid. Load each Item once, not once per point. Prove it by comparing a replay with real runs since 2026-12-12.</code></pre></div>
+<h3 id="a6-repair-the-calibration-tool-done-2026-12-25" class="step"><label><input type="checkbox" data-step="a6-repair-the-calibration-tool-done-2026-12-25"><span>A6. Repair the calibration tool (done 2026-12-25)</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> done</span><span class="chip chip-where"><b>Where</b> own PR</span><span class="chip chip-who"><b>Who</b> Claude, test-first</span></div>
+<p>The replay lost every publish date, never closed a Story and ignored runs that failed after matching.
+It now starts from the Stories production had on a date and replays each run from there.
+<code>npm run calibrate -- --check</code> compares it with production: grouping, closed Stories, the Relevance
+check and Hot scores all matched for 2026-12-13 to 2026-12-25.</p>
 <h3 id="a7-alerts-outside-monitor-and-pre-push-check" class="step"><label><input type="checkbox" data-step="a7-alerts-outside-monitor-and-pre-push-check"><span>A7. Alerts, outside monitor and pre-push check</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> own branch and PR</span><span class="chip chip-who"><b>Who</b> Claude; you fix GitHub billing and create the monitor account</span></div>
 <ol>
@@ -250,7 +253,7 @@ previous run&#39;s baseline today, so changing the defaults has almost no effect
 <li><p><strong>Label</strong> 100+ real Items from after 2026-12-12, including boundary pairs:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Help me label 100+ Items from tools/calibrate/data/dump.sql into tools/calibrate/labels.jsonl per tools/calibrate/README.md. Show me boundary pairs first; I decide each label.</code></pre></div>
 </li>
-<li><p><strong>Run calibration</strong> and pick settings that meet SC-003, SC-007a and SC-009:</p>
+<li><p><strong>Run calibration</strong> and pick settings that miss no target. Run it with <code>--check</code> first:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npm run calibrate -- --labels tools/calibrate/labels.jsonl</code></pre></div>
 </li>
 <li><p><strong>Apply</strong> everything except <code>publish.bar</code> with

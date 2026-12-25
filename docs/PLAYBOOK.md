@@ -18,7 +18,7 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99, so nothing is Published |
 | Production runs | Completing since 2026-12-12; 3 died with an expired lease, cause unknown (step A7) |
 | X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
-| Calibration | Blocked: the tool gives wrong numbers (step A6). Don't label yet |
+| Calibration | Tool repaired: its replay matches production (step A6). Label after step A8 |
 | Summaries | Never run in production (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
 | CI | GitHub Actions doesn't start: account billing problem (step A7) |
@@ -88,18 +88,14 @@ are almost none, disable it and save $5 a month.
 Check that the account has production access. If the support case has an open question, answer it.
 Nothing else is needed until Feature 4. See ADR-0010.
 
-### A6. Repair the calibration tool
+### A6. Repair the calibration tool (done 2026-12-25)
 
-**When:** next · **Where:** own branch and PR · **Who:** Claude, test-first
+**When:** done · **Where:** own PR · **Who:** Claude, test-first
 
-```
-Fix tools/calibrate using /tdd. The replay must match production: read integer timestamps
-(published_at, removed_at), keep a Story's real lastActivityAt, keep closed Stories closed, handle
-missing embeddings, skip stale arrivals and tracked-only repos as production does. Report off-topic
-rejection and on-topic loss (SC-007a), count a duplicate only when both Stories are Published, and
-reject any point that misses a target. Add hot.rss_contribution to the grid. Load each Item once,
-not once per point. Prove it by comparing a replay with real runs since 2026-12-12.
-```
+The replay lost every publish date, never closed a Story and ignored runs that failed after matching.
+It now starts from the Stories production had on a date and replays each run from there.
+`npm run calibrate -- --check` compares it with production: grouping, closed Stories, the Relevance
+check and Hot scores all matched for 2026-12-13 to 2026-12-25.
 
 ### A7. Alerts, outside monitor and pre-push check
 
@@ -149,7 +145,7 @@ previous run's baseline today, so changing the defaults has almost no effect on 
    per tools/calibrate/README.md. Show me boundary pairs first; I decide each label.
    ```
 
-3. **Run calibration** and pick settings that meet SC-003, SC-007a and SC-009:
+3. **Run calibration** and pick settings that miss no target. Run it with `--check` first:
 
    ```
    ! npm run calibrate -- --labels tools/calibrate/labels.jsonl
