@@ -16,12 +16,12 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Item | State |
 |---|---|
 | Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99, so nothing is Published |
-| Production runs | Completing since 2026-12-12; 3 died with an expired lease, cause unknown (step A7) |
+| Production runs | Completing since 2026-12-12; 3 died with an expired lease; cause not proven, memory use cut (step A7) |
 | X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
 | Calibration | Tool repaired: its replay matches production (step A6). Label after step A8 |
 | Summaries | Never run in production (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
-| CI | GitHub Actions doesn't start: account billing problem (step A7) |
+| CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
 | Features 2–5 | Not started. New order: web feed, own Discord and Telegram, email, WebMCP experiment |
 
 **Who Lexer is for:** tech readers. It is a feed and a notifier for AI, dev tools, open source and
@@ -99,34 +99,48 @@ check and Hot scores all matched for 2026-12-13 to 2026-12-25.
 
 ### A7. Alerts, outside monitor and pre-push check
 
-**When:** after A6 · **Where:** own branch and PR · **Who:** Claude; you fix GitHub billing and create the monitor account
+**When:** after A6 · **Where:** branch `feat/a7-alerts` · **Who:** Cursor, Codex and GLM, reviewed by Claude; you create the monitor account
 
-1. Alert on every failed run, including an expired lease, and repeat while the problem lasts.
-2. Alert when a paid Source spends money and stores 0 new Items.
-3. Ping a free outside monitor after each completed run, so silence raises an alarm.
-4. Find out why the 3 runs died. Measure time and memory of a real run first. The main suspect is the
-   match stage: it holds every page of raw vectors, including Stories closed up to 30 days ago,
-   before decoding them. Likely fixes: decode each page as it arrives, load only anchors for closed
-   Stories, and index `items(first_seen_at, id)` and `observations(observed_at)`.
-5. Record an estimated cost before each paid call and correct it afterwards.
-6. Add a pre-push hook: type check, lint, unit tests.
-7. Replace handwritten Source fixtures with real, sanitized responses.
-8. Fetch tracked GitHub repos in parallel. They load one by one today, inside a 3-minute limit.
-9. Fix GitHub Actions billing so CI runs again.
+Built, waiting for merge and deploy:
+
+1. Every failed run raises an Admin alert, including an expired lease. A stalled pipeline repeats its
+   alert every 9 hours.
+2. An alert when a paid Source spends money and stores 0 new Items.
+3. A ping to an outside monitor after each completed run. Create a free check (every 3 hours, 1 hour of
+   grace), then store its URL from `apps/pipeline`:
+
+   ```
+   ! npx wrangler secret put HEARTBEAT_URL
+   ```
+
+4. The match stage decodes vectors page by page, which cuts its peak memory. Each run records how long
+   every stage took in `stats.stageMs`. The cause of the 3 dead runs is **not proven**: if a run dies
+   again, compare `stageMs` with the Worker's logs for that hour.
+5. The estimated cost is in the ledger before each paid call and corrected afterwards.
+6. A pre-push hook: type check, lint, fast domain tests.
+8. Tracked GitHub repos load four at a time.
+9. CI runs again, since the repo is public.
+
+Still open:
+
+7. Replace handwritten Source fixtures with real, sanitized responses. X costs money to record, so do
+   that part after the budget resets on 2027-01-01.
+
+After the deploy, check that a completed run pings the monitor and that `stats.stageMs` is filled.
 
 ### A8. Match the scope: relevance examples and the Security Topic
 
-**When:** after A6 · **Where:** own branch and PR · **Who:** Claude drafts, you approve the examples
+**When:** after A6 · **Where:** branch `feat/a8-scope` · **Who:** Gemini and Claude; you approve the examples
 
-Rewrite `seed/relevance_references.json`: AI, dev tools, open source and security are on-topic;
-general news, science, gadgets and startup business are off-topic. Today there are 30 on-topic
-examples and only 10 off-topic ones, which tilts the check towards passing. Balance them, using real
-off-topic Items from production. Bump `relevance.version`. Add
-`Security` to the Topic type, the summary schema and prompt, and the D1 check constraint. The
-glossary already has five Topics; the code still has four.
+Built, waiting for your approval of `seed/relevance_references.json`, then merge and deploy:
 
-In the same PR, make each Hot score baseline shrink towards `hot.defaults`. It shrinks towards the
-previous run's baseline today, so changing the defaults has almost no effect on existing Sources.
+- 46 on-topic and 43 off-topic examples. Most new ones are real Item titles from before 2026-12-13, so
+  the A9 labels stay separate. `relevance.version` is 2.
+- `Security` is a Topic in the types, summary schema, prompt and D1 (migration 0006).
+- Hot score baselines shrink towards `hot.defaults`, not the previous run's baseline.
+
+The deploy must also load the new examples and `relevance.version` into production. Don't run the full
+seed there: it overwrites Source settings.
 
 ### A9. Label and calibrate
 
@@ -155,7 +169,20 @@ previous run's baseline today, so changing the defaults has almost no effect on 
    `wrangler d1 execute lexer --remote --command "update settings ..."`. The bar stays at 99 until
    A10 passes.
 
-If no relevance threshold meets SC-007a, spec a Haiku on-topic check before Publishing. New match
+**Expect no relevance threshold to meet SC-007a.** On about 200 draft labels (2026-12-25), keeping about
+95% of on-topic Items, the old examples rejected 52% of off-topic ones, the new examples 55% and a small
+classifier on the same vectors 62-80%. The target is 90%. So compare two model checks on the final labels
+before choosing one:
+
+- Claude Haiku with a written scope rule (already a dependency, same $3 cap).
+- Gemini Decision 2 (`gemini-decision-2`), which returns a probability instead of text. It needs a paid
+  Google key, an ADR and its own cap. Don't use the free tier: Google may use that data.
+
+Add Gemini only if it clearly wins. Scope rules for labels (2026-12-25): AI company funding, policy and
+lawsuits are on-topic, gossip isn't; opinion posts about AI aren't; maths, retro computing and hardware
+hobby posts aren't, unless they are about software or AI; privacy and internet law are.
+
+New match
 settings only affect new Items: existing Stories stay as they are and stay unpublished.
 
 ### A10. Test real summaries in private

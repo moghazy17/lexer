@@ -28,7 +28,7 @@ Design decisions come from [research.md](research.md), two debates (`.claude/deb
 **Performance Goals**:
 - A run finishes in under 5 min wall time (15 min limit).
 - Engine step under 10 s CPU for 300 arrivals against 7,200 candidate vectors.
-- Under 200 D1 queries per run (1,000 limit).
+- Under 200 D1 queries for the 300-Item fixture run. A production run needs more, because Items and observations load in pages and each X account reserves its cost; stay well under the 1,000 limit.
 **Constraints**:
 - 128 MB memory. 6 concurrent outbound connections.
 - Haiku ≤ $3/month and X ≤ $5/month, each enforced by our own ledger.

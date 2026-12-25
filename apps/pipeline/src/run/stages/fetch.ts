@@ -2,7 +2,7 @@ import { SourceDeadlineError } from '../errors.js';
 import { knownSecrets } from '../secrets.js';
 import { redactSecrets } from '../../domain/redact.js';
 import { decide, periodFor } from '../../domain/budget.js';
-import { addActualCost, readLedger } from '../../store/spend.js';
+import { readLedger, reconcilePaidCost, reservePaidCost } from '../../store/spend.js';
 import { queueCapAlert, recordSpendStats } from '../budgetAlerts.js';
 import { canonicalize } from '../../domain/canonicalUrl.js';
 import { GithubSource } from '../../sources/github.js';
@@ -10,7 +10,7 @@ import { HfModelsSource } from '../../sources/hfModels.js';
 import { HfPapersSource } from '../../sources/hfPapers.js';
 import { HnSource } from '../../sources/hn.js';
 import { RssSource } from '../../sources/rss.js';
-import { XPartialFetchError, XSource } from '../../sources/x.js';
+import { XPartialFetchError, XSource, type ReserveXAccount } from '../../sources/x.js';
 import type { FetchResult, Source } from '../../sources/source.js';
 import { knownKeys, listRecheck, listTrackedRepos, persistFetchResult } from '../../store/items.js';
 import { Db } from '../../store/db.js';
@@ -18,14 +18,15 @@ import { readWatchlistState, writeRssState, writeWatchlistState, type RssState, 
 import type { RunContext } from '../runPipeline.js';
 
 export const SOURCE_DEADLINE_MS = 3 * 60_000;
-interface FetchOptions { allowRead?: (estimateUsd: number) => boolean; onSpend?: (usd: number) => Promise<void> }
+interface FetchOptions { allowRead?: (estimateUsd: number) => boolean }
+interface SourceOptions extends FetchOptions { reserve?: ReserveXAccount }
 
-function buildSource(row: SourceRow, ctx: RunContext, watchlist: readonly WatchlistState[], options: FetchOptions): Source {
+function buildSource(row: SourceRow, ctx: RunContext, watchlist: readonly WatchlistState[], options: SourceOptions): Source {
   switch (row.kind) {
     case 'hn': return new HnSource(ctx.cfg.hn.minPoints);
     case 'hf_models': return new HfModelsSource(ctx.env.HF_TOKEN ?? '');
     case 'hf_papers': return new HfPapersSource(ctx.env.HF_TOKEN ?? '');
-    case 'x': return new XSource(ctx.env.X_BEARER ?? '', watchlist, options.allowRead, options.onSpend);
+    case 'x': return new XSource(ctx.env.X_BEARER ?? '', watchlist, options.allowRead, options.reserve);
     case 'github': return new GithubSource(ctx.env.GITHUB_TOKEN ?? '');
     case 'rss': {
       if (!row.url) throw new Error(`RSS Source has no URL: ${row.id}`);
@@ -36,12 +37,16 @@ function buildSource(row: SourceRow, ctx: RunContext, watchlist: readonly Watchl
   }
 }
 
-async function deadline<T>(operation: () => Promise<T>): Promise<T> {
+async function deadline<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
+  const controller = new AbortController();
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new SourceDeadlineError('Source deadline exceeded after 3 minutes')), SOURCE_DEADLINE_MS);
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new SourceDeadlineError('Source deadline exceeded after 3 minutes'));
+    }, SOURCE_DEADLINE_MS);
   });
-  try { return await Promise.race([operation(), timeout]); }
+  try { return await Promise.race([operation(controller.signal), timeout]); }
   finally { clearTimeout(timer!); }
 }
 
@@ -54,7 +59,7 @@ async function saveState(ctx: RunContext, row: SourceRow, result: FetchResult): 
 }
 
 type Outcome = { sourceId: string; status: 'ok' | 'failed' | 'skipped_cap'; fetched: number; newItems: number; error: string | null; costUsd: number; malformed: number };
-interface FetchInput { row: SourceRow; watchlist: readonly WatchlistState[]; recheck: readonly string[]; repos: readonly string[]; options: FetchOptions }
+interface FetchInput { row: SourceRow; watchlist: readonly WatchlistState[]; recheck: readonly string[]; repos: readonly string[]; options: SourceOptions }
 
 async function fetchSource(ctx: RunContext, input: FetchInput): Promise<Outcome> {
   const { row } = input;
@@ -62,8 +67,8 @@ async function fetchSource(ctx: RunContext, input: FetchInput): Promise<Outcome>
   const known = row.kind === 'x' ? await knownKeys(ctx.db, row.id, ctx.now) : new Set<string>();
   let result: FetchResult;
   try {
-    result = await deadline(() => buildSource(row, ctx, input.watchlist, input.options).fetch({
-      now: ctx.now, known: key => known.has(key), recheck: input.recheck, trackedRepos: input.repos, http: ctx.http,
+    result = await deadline(signal => buildSource(row, ctx, input.watchlist, input.options).fetch({
+      now: ctx.now, signal, known: key => known.has(key), recheck: input.recheck, trackedRepos: input.repos, http: ctx.http,
     }));
   } catch (error) {
     // A Source failure is isolated; persistence failures must fail the run so it can resume.
@@ -86,9 +91,6 @@ function sourceError(malformed: number, requestErrors: readonly string[], report
 }
 
 async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResult): Promise<Outcome> {
-  if (row.kind === 'x' && result.costUsd) await addActualCost(ctx.db, {
-    period: periodFor('x', ctx.now), service: 'x', cost: result.costUsd, cap: ctx.cfg.budget.xUsd,
-  });
   const { newItems } = await persistFetchResult(ctx.db, { sourceId: row.id, sourceKind: row.kind, runId: ctx.runId, now: ctx.now, result });
   // Save cursors after Items are durable, so a retry cannot skip an unpersisted Item.
   await saveState(ctx, row, result);
@@ -128,28 +130,35 @@ async function saveOutcomes(ctx: RunContext, outcomes: readonly Outcome[]): Prom
     '(run_id, source_id) DO UPDATE SET status = excluded.status, fetched = excluded.fetched, new_items = excluded.new_items, error = excluded.error');
 }
 
+function xAccountBudget(ctx: RunContext, sourceId: string, onRefused: () => void): ReserveXAccount {
+  const call = { period: periodFor('x', ctx.now), service: 'x' as const, cap: ctx.cfg.budget.xUsd };
+  return async estimate => {
+    if (!await reservePaidCost(ctx.db, { ...call, estimate })) {
+      onRefused();
+      return undefined;
+    }
+    return async (adjustment, costUsd) => {
+      await reconcilePaidCost(ctx.db, { ...call, adjustment }, { runId: ctx.runId, sourceId, costUsd });
+      if (costUsd === 0) return;
+      const spent = paidSpend(ctx.stats);
+      spent[sourceId] = (spent[sourceId] ?? 0) + costUsd;
+      ctx.stats.paidSpend = spent;
+    };
+  };
+}
+
 export async function fetchStage(ctx: RunContext, options: FetchOptions = {}): Promise<void> {
   const ledger = await readLedger(ctx.db, periodFor('x', ctx.now));
-  let reserved = 0;
-  let capReachedNow = false;
-  const guardedOptions: FetchOptions = { allowRead: estimate => {
-    const decision = decide(ledger, { service: 'x', estimate: reserved + estimate }, ctx.cfg, ctx.now);
-    if (capReachedNow || !decision.allow) { capReachedNow ||= decision.capReachedNow; return false; }
-    if (options.allowRead && !options.allowRead(estimate)) return false;
-    // X returns actual cost only after the Source completes; reserve each read meanwhile.
-    reserved += estimate;
-    return true;
-  } };
+  const stopped = !decide(ledger, { service: 'x', estimate: 0 }, ctx.cfg, ctx.now).allow;
+  let capReachedNow = stopped && !ledger.find(row => row.service === 'x')?.capAlerted;
   const [sources, watchlist, recheck] = await Promise.all([
     listEnabledSources(ctx.db),
     readWatchlistState(ctx.db), listRecheck(ctx.db),
   ]);
   const outcomes = await Promise.all(sources.results.filter(row => row.kind !== 'github').map(async row => {
-    const sourceOptions: FetchOptions = row.kind !== 'x' ? guardedOptions : { ...guardedOptions, onSpend: async usd => {
-      const spent = paidSpend(ctx.stats);
-      spent[row.id] = (spent[row.id] ?? 0) + usd;
-      ctx.stats.paidSpend = spent;
-    } };
+    const sourceOptions: SourceOptions = row.kind === 'x' ? { ...options,
+      reserve: stopped ? async () => undefined : xAccountBudget(ctx, row.id, () => { capReachedNow = true; }),
+    } : options;
     const outcome = await fetchSource(ctx, { row, watchlist, recheck: row.kind === 'hn' ? recheck.hnIds
       : row.kind === 'hf_models' ? recheck.hfModelIds : row.kind === 'hf_papers' ? recheck.hfPaperIds : [], repos: [], options: sourceOptions });
     if (row.kind !== 'x') return outcome;

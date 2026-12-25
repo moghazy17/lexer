@@ -148,7 +148,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Production runs</td>
-<td>Completing since 2026-12-12; 3 died with an expired lease, cause unknown (step A7)</td>
+<td>Completing since 2026-12-12; 3 died with an expired lease; cause not proven, memory use cut (step A7)</td>
 </tr>
 <tr>
 <td>X Source</td>
@@ -168,7 +168,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>CI</td>
-<td>GitHub Actions doesn&#39;t start: account billing problem (step A7)</td>
+<td>Runs on GitHub Actions since the repo went public (2026-12-25)</td>
 </tr>
 <tr>
 <td>Features 2–5</td>
@@ -219,31 +219,48 @@ It now starts from the Stories production had on a date and replays each run fro
 <code>npm run calibrate -- --check</code> compares it with production: grouping, closed Stories, the Relevance
 check and Hot scores all matched for 2026-12-13 to 2026-12-25.</p>
 <h3 id="a7-alerts-outside-monitor-and-pre-push-check" class="step"><label><input type="checkbox" data-step="a7-alerts-outside-monitor-and-pre-push-check"><span>A7. Alerts, outside monitor and pre-push check</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> own branch and PR</span><span class="chip chip-who"><b>Who</b> Claude; you fix GitHub billing and create the monitor account</span></div>
+<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a7-alerts</code></span><span class="chip chip-who"><b>Who</b> Cursor, Codex and GLM, reviewed by Claude; you create the monitor account</span></div>
+<p>Built, waiting for merge and deploy:</p>
 <ol>
-<li>Alert on every failed run, including an expired lease, and repeat while the problem lasts.</li>
-<li>Alert when a paid Source spends money and stores 0 new Items.</li>
-<li>Ping a free outside monitor after each completed run, so silence raises an alarm.</li>
-<li>Find out why the 3 runs died. Measure time and memory of a real run first. The main suspect is the
-match stage: it holds every page of raw vectors, including Stories closed up to 30 days ago,
-before decoding them. Likely fixes: decode each page as it arrives, load only anchors for closed
-Stories, and index <code>items(first_seen_at, id)</code> and <code>observations(observed_at)</code>.</li>
-<li>Record an estimated cost before each paid call and correct it afterwards.</li>
-<li>Add a pre-push hook: type check, lint, unit tests.</li>
-<li>Replace handwritten Source fixtures with real, sanitized responses.</li>
-<li>Fetch tracked GitHub repos in parallel. They load one by one today, inside a 3-minute limit.</li>
-<li>Fix GitHub Actions billing so CI runs again.</li>
+<li><p>Every failed run raises an Admin alert, including an expired lease. A stalled pipeline repeats its
+alert every 9 hours.</p>
+</li>
+<li><p>An alert when a paid Source spends money and stores 0 new Items.</p>
+</li>
+<li><p>A ping to an outside monitor after each completed run. Create a free check (every 3 hours, 1 hour of
+grace), then store its URL from <code>apps/pipeline</code>:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npx wrangler secret put HEARTBEAT_URL</code></pre></div>
+</li>
+<li><p>The match stage decodes vectors page by page, which cuts its peak memory. Each run records how long
+every stage took in <code>stats.stageMs</code>. The cause of the 3 dead runs is <strong>not proven</strong>: if a run dies
+again, compare <code>stageMs</code> with the Worker&#39;s logs for that hour.</p>
+</li>
+<li><p>The estimated cost is in the ledger before each paid call and corrected afterwards.</p>
+</li>
+<li><p>A pre-push hook: type check, lint, fast domain tests.</p>
+</li>
+<li><p>Tracked GitHub repos load four at a time.</p>
+</li>
+<li><p>CI runs again, since the repo is public.</p>
+</li>
 </ol>
+<p>Still open:</p>
+<ol start="7">
+<li>Replace handwritten Source fixtures with real, sanitized responses. X costs money to record, so do
+that part after the budget resets on 2027-01-01.</li>
+</ol>
+<p>After the deploy, check that a completed run pings the monitor and that <code>stats.stageMs</code> is filled.</p>
 <h3 id="a8-match-the-scope-relevance-examples-and-the-security-topic" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-relevance-examples-and-the-security-topic"><span>A8. Match the scope: relevance examples and the Security Topic</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> own branch and PR</span><span class="chip chip-who"><b>Who</b> Claude drafts, you approve the examples</span></div>
-<p>Rewrite <code>seed/relevance_references.json</code>: AI, dev tools, open source and security are on-topic;
-general news, science, gadgets and startup business are off-topic. Today there are 30 on-topic
-examples and only 10 off-topic ones, which tilts the check towards passing. Balance them, using real
-off-topic Items from production. Bump <code>relevance.version</code>. Add
-<code>Security</code> to the Topic type, the summary schema and prompt, and the D1 check constraint. The
-glossary already has five Topics; the code still has four.</p>
-<p>In the same PR, make each Hot score baseline shrink towards <code>hot.defaults</code>. It shrinks towards the
-previous run&#39;s baseline today, so changing the defaults has almost no effect on existing Sources.</p>
+<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a8-scope</code></span><span class="chip chip-who"><b>Who</b> Gemini and Claude; you approve the examples</span></div>
+<p>Built, waiting for your approval of <code>seed/relevance_references.json</code>, then merge and deploy:</p>
+<ul>
+<li>46 on-topic and 43 off-topic examples. Most new ones are real Item titles from before 2026-12-13, so
+the A9 labels stay separate. <code>relevance.version</code> is 2.</li>
+<li><code>Security</code> is a Topic in the types, summary schema, prompt and D1 (migration 0006).</li>
+<li>Hot score baselines shrink towards <code>hot.defaults</code>, not the previous run&#39;s baseline.</li>
+</ul>
+<p>The deploy must also load the new examples and <code>relevance.version</code> into production. Don&#39;t run the full
+seed there: it overwrites Source settings.</p>
 <h3 id="a9-label-and-calibrate" class="step"><label><input type="checkbox" data-step="a9-label-and-calibrate"><span>A9. Label and calibrate</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A6 and A8</span><span class="chip chip-where"><b>Where</b> Claude Code + <code>specs/001-pipeline-core/launch.md</code></span><span class="chip chip-who"><b>Who</b> Claude prepares, you decide labels</span></div>
 <ol>
@@ -261,7 +278,19 @@ previous run&#39;s baseline today, so changing the defaults has almost no effect
 A10 passes.</p>
 </li>
 </ol>
-<p>If no relevance threshold meets SC-007a, spec a Haiku on-topic check before Publishing. New match
+<p><strong>Expect no relevance threshold to meet SC-007a.</strong> On about 200 draft labels (2026-12-25), keeping about
+95% of on-topic Items, the old examples rejected 52% of off-topic ones, the new examples 55% and a small
+classifier on the same vectors 62-80%. The target is 90%. So compare two model checks on the final labels
+before choosing one:</p>
+<ul>
+<li>Claude Haiku with a written scope rule (already a dependency, same $3 cap).</li>
+<li>Gemini Decision 2 (<code>gemini-decision-2</code>), which returns a probability instead of text. It needs a paid
+Google key, an ADR and its own cap. Don&#39;t use the free tier: Google may use that data.</li>
+</ul>
+<p>Add Gemini only if it clearly wins. Scope rules for labels (2026-12-25): AI company funding, policy and
+lawsuits are on-topic, gossip isn&#39;t; opinion posts about AI aren&#39;t; maths, retro computing and hardware
+hobby posts aren&#39;t, unless they are about software or AI; privacy and internet law are.</p>
+<p>New match
 settings only affect new Items: existing Stories stay as they are and stay unpublished.</p>
 <h3 id="a10-test-real-summaries-in-private" class="step"><label><input type="checkbox" data-step="a10-test-real-summaries-in-private"><span>A10. Test real summaries in private</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A9</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude runs, you read the results</span></div>

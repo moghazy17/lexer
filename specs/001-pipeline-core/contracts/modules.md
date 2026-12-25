@@ -159,7 +159,7 @@ function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackAllowed: 
   'haiku' | 'fallback' | 'links_only';
 ```
 
-Haiku and X are capped per calendar month (UTC); Workers AI per UTC day, in Neurons. Workers AI fallback summaries stop at 80% of the daily allowance and embeddings at 95% [FR-031a]. A call is allowed only if `spent + estimate ≤ cap` [FR-029, FR-031]. Actual cost is written back after each call, so the estimate never drifts from real spend. `capReachedNow` is true the first time a call is refused in a month; it drives the one alert [FR-033].
+Haiku and X are capped per calendar month (UTC); Workers AI per UTC day, in Neurons. Workers AI fallback summaries stop at 80% of the daily allowance and embeddings at 95% [FR-031a]. A call is allowed only if `spent + estimate ≤ cap` [FR-029, FR-031]. D1 checks and records paid estimates in the same write before sending the request. One X reservation covers an account's lookup and post read. Each correction replaces the known portion with actual cost, including zero for confirmed free requests, and keeps estimates for unknown outcomes. Paid requests use one HTTP attempt per reservation. `capReachedNow` drives the monthly cap alert [FR-033].
 
 ## health
 
