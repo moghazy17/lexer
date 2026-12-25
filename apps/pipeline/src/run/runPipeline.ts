@@ -37,9 +37,13 @@ export interface RunOptions {
   clock?: () => number;
   stages?: Partial<Record<RunStage, Stage>>;
   alerter?: Alerter;
+  sleep?: (milliseconds: number) => Promise<void>;
 }
 
 const HEARTBEAT_TIMEOUT_MS = 5_000;
+/** An overloaded D1 refuses every query, including this one, for a 10-second window. */
+const SAVE_RETRY_MS = 11_000;
+const pause = (milliseconds: number) => new Promise<void>(resolve => { setTimeout(resolve, milliseconds); });
 
 async function pingHeartbeat(env: Env, fetchImpl: FetchImplementation): Promise<void> {
   const url = env.HEARTBEAT_URL;
@@ -93,9 +97,11 @@ export async function runPipeline(event: Pick<ScheduledController, 'scheduledTim
     const failedAt = clock();
     // Nothing here may replace the original error. If the save fails, the watchdog expires the run and alerts.
     try {
-      const failed = await failRun(env.DB, lease, failedAt, runFailedAlert(
-        lease.runId, current ?? 'start', String(ctx.stats.error), failedAt, knownSecrets(env, true),
-      ));
+      const alert = runFailedAlert(lease.runId, current ?? 'start', String(ctx.stats.error), failedAt, knownSecrets(env, true));
+      const failed = await failRun(env.DB, lease, failedAt, alert).catch(async () => {
+        await (options.sleep ?? pause)(SAVE_RETRY_MS);
+        return failRun(env.DB, lease, failedAt, alert);
+      });
       if (failed) await flushAlerts(env, failedAt, options.alerter ?? new DiscordAlerter(env.ADMIN_ALERT_WEBHOOK, ctx.http.fetch.bind(ctx.http)));
     } catch (alertError) {
       console.error('Recording the failed run failed:', redactSecrets(String(alertError), knownSecrets(env, true)));

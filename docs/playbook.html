@@ -148,7 +148,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Production runs</td>
-<td>Completing since 2026-12-12; 3 died with an expired lease; cause not proven, memory use cut (step A7)</td>
+<td>Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fix in step A7</td>
 </tr>
 <tr>
 <td>X Source</td>
@@ -231,9 +231,12 @@ alert every 9 hours.</p>
 grace), then store its URL from <code>apps/pipeline</code>:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npx wrangler secret put HEARTBEAT_URL</code></pre></div>
 </li>
-<li><p>The match stage decodes vectors page by page, which cuts its peak memory. Each run records how long
-every stage took in <code>stats.stageMs</code>. The cause of the 3 dead runs is <strong>not proven</strong>: if a run dies
-again, compare <code>stageMs</code> with the Worker&#39;s logs for that hour.</p>
+<li><p>The dead runs: the Worker&#39;s logs for 2026-12-21 09:00 and 12-22 15:00 say &quot;D1 DB is overloaded. Too
+many resources consumed within a 10 second window&quot;. Saving the failure was refused too, so the runs
+looked like silent deaths. The match stage now needs about 63% less database time (0.98 s against
+2.66 s on the export, in local SQLite) and decodes vectors page by page. Saving a failure is retried
+once after 11 seconds, and <code>stats.stageMs</code> records how long every stage took. The logs for the
+2026-12-14 run had expired, so its cause is unknown.</p>
 </li>
 <li><p>The estimated cost is in the ledger before each paid call and corrected afterwards.</p>
 </li>
