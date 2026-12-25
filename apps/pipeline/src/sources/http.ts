@@ -88,6 +88,9 @@ export class Http {
       if (response.ok || response.status === 304) return response;
       const delay = retryDelay(response);
       if (attempt === 0 && delay !== undefined) {
+        // Free the body before the retry: an unread one stays in memory until it is collected.
+        // A body that cannot be freed (its stream already failed) must not stop the retry.
+        await response.body?.cancel().catch(() => undefined);
         await this.#sleep(delay);
         continue;
       }

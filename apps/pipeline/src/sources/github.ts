@@ -4,6 +4,14 @@ import { toRawItem, type FetchContext, type FetchResult, type RawItem, type Sour
 interface Repo { readonly full_name: string; readonly html_url: string; readonly description?: string | null; readonly created_at: string; readonly stargazers_count: number }
 interface SearchResponse { readonly items: readonly Repo[] }
 
+/**
+ * How many tracked repos are read at once. A Worker can have six connections waiting for response
+ * headers at a time, and other Sources may be fetching too, so this leaves them two. GitHub's
+ * secondary rate limits allow 100 concurrent requests and 900 points a minute per endpoint (a GET
+ * costs one), so the Worker limit is the one that binds.
+ */
+const REPO_CONCURRENCY = 4;
+
 function validRepo(repo: Repo | null): repo is Repo {
   return !!repo && typeof repo.full_name === 'string' && !!repo.full_name.trim() && typeof repo.html_url === 'string'
     && typeof repo.created_at === 'string' && typeof repo.stargazers_count === 'number' && Number.isFinite(repo.stargazers_count);
@@ -11,6 +19,23 @@ function validRepo(repo: Repo | null): repo is Repo {
 
 function headers(token: string): HeadersInit {
   return { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2026-03-10' };
+}
+
+/** Reads every repo with at most REPO_CONCURRENCY requests in flight. Results are settled and in input order. */
+async function readRepos(repos: readonly string[], read: (repo: string) => Promise<Repo | null>): Promise<PromiseSettledResult<Repo | null>[]> {
+  const results = new Array<PromiseSettledResult<Repo | null>>(repos.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < repos.length) {
+      const index = next++;
+      results[index] = await read(repos[index]!).then(
+        (value): PromiseSettledResult<Repo | null> => ({ status: 'fulfilled', value }),
+        (reason: unknown): PromiseSettledResult<Repo | null> => ({ status: 'rejected', reason }),
+      );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(REPO_CONCURRENCY, repos.length) }, worker));
+  return results;
 }
 
 export class GithubSource implements Source {
@@ -32,16 +57,17 @@ export class GithubSource implements Source {
       if (result.items.length < 100) break;
     }
     const present = new Set(repos.map((repo) => repo.full_name.toLowerCase()));
+    const missing = ctx.trackedRepos.filter((repo) => !present.has(repo.toLowerCase())).slice(0, 300);
+    const reads = await readRepos(missing, async (trackedRepo) => {
+      const response = await ctx.http.fetch(`https://api.github.com/repos/${trackedRepo}`, { headers: headers(this.#token) });
+      return response.json() as Promise<Repo | null>;
+    });
     const removals: string[] = [];
-    for (const trackedRepo of ctx.trackedRepos.filter((repo) => !present.has(repo.toLowerCase())).slice(0, 300)) {
-      try {
-        const response = await ctx.http.fetch(`https://api.github.com/repos/${trackedRepo}`, { headers: headers(this.#token) });
-        const repo = await response.json() as Repo | null;
-        if (validRepo(repo)) repos.push(repo); else malformed++;
-      } catch (error) {
-        if (error instanceof HttpError && (error.status === 404 || error.status === 410)) removals.push(trackedRepo.toLowerCase());
-        else malformed++;
-      }
+    for (const [index, read] of reads.entries()) {
+      if (read.status === 'fulfilled') {
+        if (validRepo(read.value)) repos.push(read.value); else malformed++;
+      } else if (read.reason instanceof HttpError && (read.reason.status === 404 || read.reason.status === 410)) removals.push(missing[index]!.toLowerCase());
+      else malformed++;
     }
     const items: RawItem[] = [];
     for (const repo of repos) {
