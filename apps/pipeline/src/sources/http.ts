@@ -24,6 +24,11 @@ export class HttpError extends Error {
   }
 }
 
+/** Explicit request rejections, before a provider could deliver billable output. */
+export function isFreeRejection(status: number): boolean {
+  return [400, 401, 402, 403, 404, 405, 413, 415, 422, 429].includes(status);
+}
+
 function retryDelay(response: Response): number | undefined {
   if (response.status >= 500) return 1_000;
   if (response.status !== 429) return undefined;
@@ -63,22 +68,31 @@ export class Http {
   }
 
   async fetch(url: string, init: RequestInit = {}): Promise<Response> {
+    return this.#fetch(url, init, 2);
+  }
+
+  /** One attempt and no redirects, so one reservation covers one request. Workers don't support redirect: 'error'. */
+  async fetchOnce(url: string, init: RequestInit = {}): Promise<Response> {
+    return this.#fetch(url, { ...init, redirect: 'manual' }, 1);
+  }
+
+  async #fetch(url: string, init: RequestInit, attempts: number): Promise<Response> {
     const host = new URL(url).host;
     await this.#acquire(host);
     try {
-      return await this.#request(url, init);
+      return await this.#request(url, init, attempts);
     } finally {
       this.#release(host);
     }
   }
 
-  async #request(url: string, init: RequestInit): Promise<Response> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+  async #request(url: string, init: RequestInit, attempts: number): Promise<Response> {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       let response: Response;
       try {
         response = await this.#timedFetch(url, init);
       } catch (error) {
-        if (attempt === 0) {
+        if (attempt + 1 < attempts) {
           await this.#sleep(1_000);
           continue;
         }
@@ -87,7 +101,7 @@ export class Http {
       }
       if (response.ok || response.status === 304) return response;
       const delay = retryDelay(response);
-      if (attempt === 0 && delay !== undefined) {
+      if (attempt + 1 < attempts && delay !== undefined) {
         // Free the body before the retry: an unread one stays in memory until it is collected.
         // A body that cannot be freed (its stream already failed) must not stop the retry.
         await response.body?.cancel().catch(() => undefined);

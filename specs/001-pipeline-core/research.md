@@ -63,7 +63,7 @@ Phase 0 decisions. Sourced platform and API facts (with citations, retrieved 202
 
 - **Decision**:
   - Haiku: `claude-haiku-5-5` through AI Gateway (`…/anthropic/v1/messages`), with structured output (`output_config.format: json_schema`) and low effort.
-  - Budget: our own D1 ledger checks `spent + estimate ≤ $3` before each call and records actual cost from `usage` tokens × the published price after it. A gateway spend-limit rule set slightly above $3 is only a backstop.
+  - Budget: D1 checks `spent + estimate ≤ $3` and records the estimate before sending each call. Known `usage` replaces the estimate at the published token rates. Confirmed free failures release the estimate and unknown billing outcomes keep it. A gateway spend-limit rule set slightly above $3 is only a backstop.
   - Fallback: `@cf/google/gemma-4-26b-a4b-it` (Workers AI, free tier), then links-only.
   - Limits: at most 40 summary calls per run; anything left over goes in the next run.
 - **Rationale**:
@@ -77,10 +77,10 @@ Phase 0 decisions. Sourced platform and API facts (with citations, retrieved 202
 
 - **Decision**:
   - Setup: resolve Watchlist handles to user ids once ($0.01 each) and store them.
-  - Polling: each run polls `GET /2/users/{id}/tweets` with `since_id`, `exclude=replies,retweets` and `max_results=5`, and records actual posts returned × $0.005 in the ledger.
+  - Polling: each run polls `GET /2/users/{id}/tweets` with `since_id`, `exclude=replies,retweets` and `max_results=5`, after D1 reserves up to five post reads plus a lookup when needed. X reconciles the account once, using $0.005 per post returned and $0.01 for a returned user lookup. Unknown outcomes keep the corresponding estimates.
   - Cap: before each account read, the read is refused if `spent + 5 × $0.005` (the most one read can return) would exceed the cap. From then on X is skipped for the rest of the month (FR-031).
   - Console: the Developer Console spending limit is set to $5 as the hard cap.
-- **Rationale**: about 1,000 post reads a month, roughly 33 a day. Charging is per post returned, so polls that find nothing are effectively free (unconfirmed; the ledger records actual cost). X Items are read once (spec Q3).
+- **Rationale**: about 1,000 post reads a month, roughly 33 a day. Charging is per post returned, so the ledger releases the post reserve when a readable response confirms zero posts. X Items are read once (spec Q3).
 - **Alternatives**: polling X every other run, if real spend runs above ~$0.17/day. That would be a settings change (`x.every_n_runs`), not code.
 
 ## R8. Source adapters
@@ -134,5 +134,5 @@ All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexe
 ## Open (unconfirmed, low impact)
 
 - bge-m3 max input tokens and batch size: inputs are ≤ ~600 chars and batches of 50 to start; tested.
-- Whether X charges for empty responses: the ledger records actual cost, so it's self-correcting.
+- Whether X invoices match the per-resource prices for empty responses. The ledger treats a confirmed zero-post response as free and retains the estimate when the response cannot establish the count.
 - Whether thinking can be fully disabled on Haiku 5.5: use low effort and record actual usage.
