@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextSourceHealth, pipelineStallCheck as watchdog, type SourceHealth } from '../../src/domain/health.js';
+import { nextSourceHealth, paidSourceEmptyAlert, pipelineStallCheck as watchdog, runFailedAlert, type SourceHealth } from '../../src/domain/health.js';
 import type { Config } from '../../src/domain/types.js';
 
 const cfg: Config = {
@@ -77,7 +77,7 @@ describe('watchdog', () => {
     [9 * hour, true],
     [10 * hour, true],
   ])('after %i ms since completion, raises a stalled alert: %s', (elapsed, stalled) => {
-    const decision = watchdog(hour, false, hour + elapsed, cfg);
+    const decision = watchdog(hour, false, hour + elapsed);
     if (stalled) expect(decision.alert).toEqual({
       kind: 'pipeline_stalled', subject: 'pipeline', openedAt: hour + elapsed,
       stalledSince: hour, hours: elapsed / hour,
@@ -85,19 +85,57 @@ describe('watchdog', () => {
     else expect(decision).toEqual({});
   });
 
-  it('suppresses repeated stalled notices and emits recovery once a run has completed', () => {
-    expect(watchdog(hour, true, 12 * hour, cfg)).toEqual({});
-    expect(watchdog(12 * hour, true, 12 * hour, cfg)).toEqual({ alert: {
+  it('suppresses a stalled notice until nine hours after the last stall alert, then repeats until recovery', () => {
+    expect(watchdog(hour, true, 12 * hour, 10 * hour)).toEqual({});
+    expect(watchdog(hour, true, 19 * hour, 10 * hour)).toEqual({ alert: {
+      kind: 'pipeline_stalled', subject: 'pipeline', openedAt: 19 * hour,
+      stalledSince: hour, hours: 18,
+    } });
+    expect(watchdog(12 * hour, true, 12 * hour, 10 * hour)).toEqual({ alert: {
       kind: 'pipeline_recovered', subject: 'pipeline', openedAt: 12 * hour, lastCompletedAt: 12 * hour,
     } });
-    expect(watchdog(12 * hour, false, 13 * hour, cfg)).toEqual({});
+    expect(watchdog(12 * hour, false, 13 * hour)).toEqual({});
   });
 
   it('alerts once if no run has ever completed without inventing a completion time or elapsed hours', () => {
-    expect(watchdog(undefined, false, 20 * hour, cfg)).toEqual({ alert: {
+    expect(watchdog(undefined, false, 20 * hour)).toEqual({ alert: {
       kind: 'pipeline_stalled', subject: 'pipeline', openedAt: 20 * hour,
       stalledSince: undefined, hours: undefined,
     } });
-    expect(watchdog(undefined, true, 21 * hour, cfg)).toEqual({});
+    expect(watchdog(undefined, true, 21 * hour, 20 * hour)).toEqual({});
+    expect(watchdog(undefined, true, 29 * hour, 20 * hour)).toEqual({ alert: {
+      kind: 'pipeline_stalled', subject: 'pipeline', openedAt: 29 * hour,
+      stalledSince: undefined, hours: undefined,
+    } });
+  });
+});
+
+describe('runFailedAlert', () => {
+  it('names the run, stage and redacted error, capped at 300 characters', () => {
+    expect(runFailedAlert('2026-10-25T09', 'matched', 'matched: timeout', 5, [])).toEqual({
+      kind: 'run_failed', subject: '2026-10-25T09', openedAt: 5,
+      runId: '2026-10-25T09', stage: 'matched', error: 'matched: timeout',
+    });
+    expect(runFailedAlert('2026-10-25T09', 'fetched', 'Bearer abc123 boom', 5, []).error).toBe('[redacted] boom');
+    expect(runFailedAlert('2026-10-25T09', 'start', 'x'.repeat(301), 5, []).error).toBe('x'.repeat(300));
+  });
+});
+
+describe('paidSourceEmptyAlert', () => {
+  const paid = { sourceId: 'x', sourceName: 'X', spentUsd: 0.015, newItems: 0, skipped: false, runId: '2026-10-25T09', now: 5 };
+
+  it('alerts when a paid Source spent money and stored 0 new Items', () => {
+    expect(paidSourceEmptyAlert(paid)).toEqual({
+      kind: 'paid_source_empty', subject: 'x', openedAt: 5,
+      sourceName: 'X', spentUsd: 0.015, runId: '2026-10-25T09',
+    });
+  });
+
+  it.each([
+    ['nothing was spent', { spentUsd: 0 }],
+    ['the Source was skipped', { skipped: true }],
+    ['at least one Item was new', { newItems: 1 }],
+  ] as const)('does not alert when %s', (_reason, patch) => {
+    expect(paidSourceEmptyAlert({ ...paid, ...patch })).toBeUndefined();
   });
 });

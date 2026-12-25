@@ -14,8 +14,10 @@ it('sends all alert kinds as plain content in the contract format', async () => 
     { kind: 'pipeline_recovered', subject: 'pipeline', openedAt: 0, lastCompletedAt: 0, runId: 'run-1' },
     { kind: 'cap_reached', subject: 'x', openedAt: 0, service: 'x', cap: 5, period: '2026-10' },
     { kind: 'cap_reached', subject: 'haiku', openedAt: 0, service: 'haiku', cap: 3, period: '2026-10' },
+    { kind: 'run_failed', subject: '2026-10-25T09', openedAt: 0, runId: '2026-10-25T09', stage: 'matched', error: 'matched: boom' },
+    { kind: 'paid_source_empty', subject: 'x', openedAt: 0, sourceName: 'X', spentUsd: 0.015, runId: '2026-10-25T09' },
   ]);
-  expect(bodies).toEqual([{ content: '⚠️ Source failing: HN has failed 3 runs in a row. Last error: timeout. Last success: never.\n✅ Source recovered: HN succeeded after 4 failed runs.\n⚠️ Pipeline stalled: no run has completed since 1970-01-01T00:00:00.000Z (9h).\n✅ Pipeline recovered: run run-1 completed.\n💸 Budget cap reached: X reads hit $5 for 2026-10. X skipped until next month.\n💸 Budget cap reached: Haiku summaries hit $3 for 2026-10. Falling back to the fallback model.' }]);
+  expect(bodies).toEqual([{ content: '⚠️ Source failing: HN has failed 3 runs in a row. Last error: timeout. Last success: never.\n✅ Source recovered: HN succeeded after 4 failed runs.\n⚠️ Pipeline stalled: no run has completed since 1970-01-01T00:00:00.000Z (9h).\n✅ Pipeline recovered: run run-1 completed.\n💸 Budget cap reached: X reads hit $5 for 2026-10. X skipped until next month.\n💸 Budget cap reached: Haiku summaries hit $3 for 2026-10. Falling back to the fallback model.\n⚠️ Run failed: run 2026-10-25T09 failed at matched. Error: matched: boom.\n⚠️ Paid Source empty: X spent $0.015 in run 2026-10-25T09 and stored 0 new Items.' }]);
 });
 
 it('packs lines into the fewest messages and splits an oversized line', async () => {

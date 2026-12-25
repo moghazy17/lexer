@@ -10,6 +10,7 @@ export interface Env {
   GITHUB_TOKEN?: string;
   HF_TOKEN?: string;
   ADMIN_ALERT_WEBHOOK?: string;
+  HEARTBEAT_URL?: string;
 }
 
 export const RUN_CRON = '0 */3 * * *';

@@ -1,3 +1,7 @@
+import { ulid } from 'ulid';
+import { runFailedAlert } from '../domain/health.js';
+import type { AlertMessage } from '../ports/alerter.js';
+
 export const RUN_LEASE_MS = 20 * 60_000;
 const SLOT_MS = 3 * 60 * 60_000;
 
@@ -40,11 +44,40 @@ export async function checkpointRun(db: D1Database, lease: RunLease, stage: RunS
   if (result.meta.changes !== 1) throw new Error(`run lease lost: ${lease.runId}`);
 }
 
-export async function finishRun(db: D1Database, lease: RunLease, status: 'completed' | 'failed', now: number): Promise<void> {
-  const result = await db.prepare(`UPDATE runs SET status = ?, finished_at = ?, lease_until = 0, stats = ?
-    WHERE id = ? AND status = 'running' AND lease_until = ? AND (? = 'failed' OR lease_until > ?)`)
-    .bind(status, now, JSON.stringify(lease.stats), lease.runId, lease.leaseUntil, status, now).run();
-  if (result.meta.changes !== 1 && status === 'completed') throw new Error(`run lease lost: ${lease.runId}`);
+export async function finishRun(db: D1Database, lease: RunLease, now: number): Promise<void> {
+  const result = await db.prepare(`UPDATE runs SET status = 'completed', finished_at = ?, lease_until = 0, stats = ?
+    WHERE id = ? AND status = 'running' AND lease_until = ? AND lease_until > ?`)
+    .bind(now, JSON.stringify(lease.stats), lease.runId, lease.leaseUntil, now).run();
+  if (result.meta.changes !== 1) throw new Error(`run lease lost: ${lease.runId}`);
+}
+
+function failOwnedRunStatements(db: D1Database, lease: RunLease, now: number, alert: AlertMessage): D1PreparedStatement[] {
+  return [
+    db.prepare(`INSERT INTO alerts (id, kind, subject, opened_at, resolved_at, payload)
+      SELECT ?, ?, ?, ?, ?, ? FROM runs WHERE id = ? AND status = 'running' AND lease_until = ?
+      ON CONFLICT DO NOTHING`)
+      .bind(ulid(), alert.kind, alert.subject, alert.openedAt, alert.openedAt, JSON.stringify(alert), lease.runId, lease.leaseUntil),
+    db.prepare(`UPDATE runs SET status = 'failed', finished_at = ?, lease_until = 0, stats = ?
+      WHERE id = ? AND status = 'running' AND lease_until = ?`)
+      .bind(now, JSON.stringify(lease.stats), lease.runId, lease.leaseUntil),
+  ];
+}
+
+function failExpiredRunStatements(db: D1Database, runId: string, stats: string, now: number, alert: AlertMessage): D1PreparedStatement[] {
+  return [
+    db.prepare(`INSERT INTO alerts (id, kind, subject, opened_at, resolved_at, payload)
+      SELECT ?, ?, ?, ?, ?, ? FROM runs WHERE id = ? AND status = 'running' AND lease_until <= ?
+      ON CONFLICT DO NOTHING`)
+      .bind(ulid(), alert.kind, alert.subject, alert.openedAt, alert.openedAt, JSON.stringify(alert), runId, now),
+    db.prepare(`UPDATE runs SET status = 'failed', finished_at = ?, lease_until = 0, stats = ?
+      WHERE id = ? AND status = 'running' AND lease_until <= ?`)
+      .bind(now, stats, runId, now),
+  ];
+}
+
+export async function failRun(db: D1Database, lease: RunLease, now: number, alert: AlertMessage): Promise<boolean> {
+  const results = await db.batch(failOwnedRunStatements(db, lease, now, alert));
+  return results[1]!.meta.changes === 1;
 }
 
 export async function readMatchCheckpoint(db: D1Database, runId: string) {
@@ -70,9 +103,12 @@ export async function earliestRunStart(db: D1Database) {
 }
 
 export async function expireStaleRuns(db: D1Database, now: number): Promise<void> {
-  await db.prepare(`UPDATE runs
-    SET status = 'failed', finished_at = ?, lease_until = 0,
-        stats = json_set(stats, '$.error', 'lease expired at ' || COALESCE(stage, 'start'))
-    WHERE status = 'running' AND lease_until <= ?`)
-    .bind(now, now).run();
+  const stale = await db.prepare(`SELECT id, stage, stats FROM runs WHERE status = 'running' AND lease_until <= ? ORDER BY id`)
+    .bind(now).all<{ id: string; stage: string | null; stats: string }>();
+  for (const run of stale.results) {
+    const stage = run.stage ?? 'start';
+    const error = `lease expired at ${stage}`;
+    const stats = JSON.stringify({ ...JSON.parse(run.stats) as Record<string, unknown>, error });
+    await db.batch(failExpiredRunStatements(db, run.id, stats, now, runFailedAlert(run.id, stage, error, now, [])));
+  }
 }

@@ -18,7 +18,8 @@ Do these in order. Tick each box when it is done.
       `npx wrangler d1 execute lexer --remote --command "update settings set value='99' where key='publish.bar'"`.
 - [x] **Secrets.** Run `npx wrangler secret put <NAME>` from `apps/pipeline` for each of:
       `ANTHROPIC_API_KEY`, `AI_GATEWAY_TOKEN`, `X_BEARER`, `GITHUB_TOKEN`, `HF_TOKEN`,
-      `ADMIN_ALERT_WEBHOOK`. Set the vars `AI_GATEWAY_ACCOUNT` and `AI_GATEWAY_ID` in
+      `ADMIN_ALERT_WEBHOOK`. Optional: `HEARTBEAT_URL`, pinged after each completed run.
+      Set the vars `AI_GATEWAY_ACCOUNT` and `AI_GATEWAY_ID` in
       `wrangler.jsonc`.
       The repo-root `.dev.vars` holds them under these same names.
 

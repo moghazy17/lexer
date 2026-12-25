@@ -44,11 +44,17 @@ export class XSource implements Source {
   readonly #token: string;
   readonly #watchlist: readonly WatchlistState[];
   readonly #allowRead: (estimateUsd: number) => boolean;
+  readonly #onSpend: ((usd: number) => Promise<void>) | undefined;
 
-  constructor(token: string, watchlist: readonly WatchlistState[], allowRead: (estimateUsd: number) => boolean = () => true) {
+  constructor(token: string, watchlist: readonly WatchlistState[], allowRead: (estimateUsd: number) => boolean = () => true, onSpend?: (usd: number) => Promise<void>) {
     this.#token = token;
     this.#watchlist = watchlist;
     this.#allowRead = allowRead;
+    this.#onSpend = onSpend;
+  }
+
+  async #charge(usd: number): Promise<void> {
+    if (usd > 0) await this.#onSpend?.(usd);
   }
 
   async fetch(ctx: FetchContext): Promise<FetchResult> {
@@ -75,6 +81,7 @@ export class XSource implements Source {
           if (!userId) { malformed++; continue; }
           // X charges per resource returned, so a lookup that finds no user is free.
           costUsd += X_USER_LOOKUP_USD;
+          await this.#charge(X_USER_LOOKUP_USD);
         }
         if (!this.#allowRead(5 * X_POST_READ_USD)) return { items, observations, removals: [], costUsd, skippedCap: true, state, malformed, requestErrors, validRecords };
         const query = new URLSearchParams({ exclude: 'replies,retweets', max_results: '5', 'tweet.fields': 'created_at,public_metrics,entities' });
@@ -89,6 +96,7 @@ export class XSource implements Source {
         if (!tweets || typeof tweets !== 'object' || (tweets.data !== undefined && !Array.isArray(tweets.data))) { malformed++; continue; }
         const data = tweets.data ?? [];
         costUsd += data.length * X_POST_READ_USD;
+        await this.#charge(data.length * X_POST_READ_USD);
         // The response shape changed: stop here, or every run would buy the whole Watchlist again for nothing.
         if (data.length && data.every(tweet => !tweetMetrics(tweet) || !tweet.created_at)) throw new Error('X posts missing public_metrics or created_at');
         let sinceId = account.sinceId;

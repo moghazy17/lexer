@@ -11,6 +11,9 @@ import { WATCHDOG_CRON } from '../../src/env.js';
 import worker from '../../src/index.js';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { Http } from '../../src/sources/http.js';
+import { fetchStage } from '../../src/run/stages/fetch.js';
+import type { RunStats } from '../../src/store/runs.js';
+import tweets from '../fixtures/x/tweets.json';
 
 const now = Date.parse('2026-10-25T12:00:00Z');
 const http = new Http(async () => { throw new Error('Unexpected Source HTTP request'); });
@@ -22,7 +25,8 @@ const alerter = new DiscordAlerter('https://example.com', async (_url, init) => 
 });
 
 beforeEach(async () => {
-  await env.DB.exec('DELETE FROM alerts; DELETE FROM run_sources; DELETE FROM runs; DELETE FROM sources; DELETE FROM watchdog_state;');
+  await env.DB.prepare('UPDATE items SET story_id = NULL').run();
+  await env.DB.exec('DELETE FROM alerts; DELETE FROM run_sources; DELETE FROM observations; DELETE FROM items; DELETE FROM watchlist; DELETE FROM spend; DELETE FROM runs; DELETE FROM sources; DELETE FROM watchdog_state;');
   contents.length = 0;
   sendStatus = 204;
   await env.DB.prepare('DELETE FROM settings').run();
@@ -104,6 +108,19 @@ it.each(['run', 'tick'])('retries a failed send on the next %s without marking s
   } finally { logged.mockRestore(); }
 });
 
+it('watchdog repeats a stall alert every nine hours until a run completes', async () => {
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, finished_at, status, lease_until, config_version) VALUES ('old', 0, 0, ?, 'completed', 0, 'test')").bind(now - 9 * 3_600_000).run();
+  await watchdog(env, { clock: () => now, alerter });
+  await watchdog(env, { clock: () => now + 9 * 3_600_000 - 1, alerter });
+  expect(contents).toHaveLength(1);
+  await watchdog(env, { clock: () => now + 9 * 3_600_000, alerter });
+  expect(contents).toHaveLength(2);
+  expect(contents[1]).toContain('Pipeline stalled:');
+  await run('new', {});
+  expect(contents[2]).toBe('✅ Pipeline recovered: run new completed.');
+  expect(contents).toHaveLength(3);
+});
+
 it('watchdog alerts at nine hours once and a completing run queues one recovery', async () => {
   await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, finished_at, status, lease_until, config_version) VALUES ('old', 0, 0, ?, 'completed', 0, 'test')").bind(now - 9 * 3_600_000).run();
   await watchdog(env, { clock: () => now - 1, alerter });
@@ -130,7 +147,7 @@ it('a stalled watchdog send failure stays pending and the scheduled watchdog ret
     await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version) VALUES ('unfinished', 0, ?, 'running', 0, 'test')").bind(now - 10 * 3_600_000).run();
     sendStatus = 500;
     await watchdog(env, { clock: () => now, alerter });
-    expect(await listPending(env.DB)).toHaveLength(1);
+    expect((await listPending(env.DB)).map(row => row.alert.kind).sort()).toEqual(['pipeline_stalled', 'run_failed']);
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       contents.push((JSON.parse(String(init?.body)) as { content: string }).content);
       return new Response(null, { status: 204 });
@@ -140,7 +157,8 @@ it('a stalled watchdog send failure stays pending and the scheduled watchdog ret
     const event = { cron: WATCHDOG_CRON, scheduledTime: now, noRetry() {} };
     await worker.scheduled(event, { ...env, ADMIN_ALERT_WEBHOOK: 'https://example.com' }, ctx);
     await waitOnExecutionContext(ctx);
-    expect(contents).toEqual(['⚠️ Pipeline stalled: no run has completed since 2026-10-25T02:00:00.000Z (10h).']);
+    expect(contents.join('\n')).toContain('Pipeline stalled: no run has completed since 2026-10-25T02:00:00.000Z (10h).');
+    expect(contents.join('\n')).toContain('Run failed: run unfinished failed at start.');
     expect(await listPending(env.DB)).toEqual([]);
   } finally { logged.mockRestore(); vi.unstubAllGlobals(); }
 });
@@ -182,8 +200,8 @@ it('watchdog alerts once for a run started ten hours ago that never completed', 
   await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version) VALUES ('unfinished', 0, ?, 'running', 0, 'test')").bind(now - 10 * 3_600_000).run();
   await watchdog(env, { clock: () => now, alerter });
   await watchdog(env, { clock: () => now + 1, alerter });
-  expect(contents).toEqual(['⚠️ Pipeline stalled: no run has completed since 2026-10-25T02:00:00.000Z (10h).']);
-  expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM alerts').first()).toEqual({ count: 1 });
+  expect(contents).toEqual(['⚠️ Run failed: run unfinished failed at start. Error: lease expired at start.\n⚠️ Pipeline stalled: no run has completed since 2026-10-25T02:00:00.000Z (10h).']);
+  expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM alerts').first()).toEqual({ count: 2 });
 });
 
 it('watchdog marks expired running runs as failed with lease-expiry error and keeps other stats', async () => {
@@ -200,6 +218,9 @@ it('watchdog marks expired running runs as failed with lease-expiry error and ke
     .first<{ status: string; finished_at: number | null; lease_until: number; stats: string }>();
   expect(atStart).toMatchObject({ status: 'failed', finished_at: now, lease_until: 0 });
   expect(JSON.parse(atStart!.stats)).toEqual({ error: 'lease expired at start' });
+  expect(contents).toEqual(['⚠️ Run failed: run expired-matched failed at matched. Error: lease expired at matched.\n⚠️ Run failed: run expired-start failed at start. Error: lease expired at start.']);
+  await watchdog(env, { clock: () => now + 1, alerter });
+  expect(contents).toHaveLength(1);
 });
 
 it('watchdog leaves active running, completed, and failed runs untouched', async () => {
@@ -216,4 +237,58 @@ it('watchdog leaves active running, completed, and failed runs untouched', async
     .toEqual({ status: 'completed', finished_at: now - 100, lease_until: 0, stats: JSON.stringify({ storiesPublished: 3 }) });
   expect(await env.DB.prepare("SELECT status, finished_at, lease_until, stats FROM runs WHERE id = 'errored'").first())
     .toEqual({ status: 'failed', finished_at: now - 200, lease_until: 0, stats: JSON.stringify({ error: 'scored: boom' }) });
+});
+
+async function paidRun(http: Http, stats: RunStats = {}) {
+  await env.DB.prepare('DELETE FROM spend').run();
+  await env.DB.prepare('DELETE FROM items').run();
+  await env.DB.prepare('DELETE FROM watchlist').run();
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, since_id, added_at) VALUES ('alice', '42', '11', 0)").run();
+  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('known', 'x', '12', 'X post', ?)").bind(now).run();
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version, stats) VALUES ('paid', ?, ?, 'running', ?, 'test', ?)")
+    .bind(now, now, now + 60_000, JSON.stringify(stats)).run();
+  const ctx = { runId: 'paid', now, env: { ...env, X_BEARER: 'token' }, db: env.DB, cfg: seededConfig, stats: { ...stats }, http };
+  await fetchStage(ctx);
+  await alertStage(ctx, { alerter });
+  return ctx;
+}
+
+it('alerts when X spent money and stored 0 new Items, including after a partial fetch failure', async () => {
+  await paidRun(new Http(async () => Response.json(tweets), { sleep: async () => undefined }));
+  expect(contents).toEqual(['⚠️ Paid Source empty: X spent $0.005 in run paid and stored 0 new Items.']);
+});
+
+it('does not alert for a paid Source when nothing was spent, the Source was skipped, or an Item was new', async () => {
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
+  for (const [id, status, newItems, spent] of [['zero', 'ok', 0, 0], ['skip', 'skipped_cap', 0, 0.02], ['fresh', 'ok', 1, 0.02]] as const) {
+    await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version) VALUES (?, ?, ?, 'running', 0, 'test')").bind(id, now, now).run();
+    await env.DB.prepare('INSERT INTO run_sources (run_id, source_id, status, fetched, new_items) VALUES (?, ?, ?, 0, ?)').bind(id, 'x', status, newItems).run();
+    await alertStage({ runId: id, now, env, db: env.DB, cfg: seededConfig, stats: { paidSpend: { x: spent } }, http }, { alerter });
+  }
+  expect(contents).toEqual([]);
+});
+
+it('records paid spend when X fails after charging, and a replayed alert stage does not duplicate the alert', async () => {
+  const ctx = await paidRun(new Http(async () => Response.json({ data: [{ id: '12', text: 'Broken' }] }), { sleep: async () => undefined }));
+  expect(contents[0]).toContain('Paid Source empty: X spent $0.005 in run paid');
+  await alertStage(ctx, { alerter });
+  expect(contents).toHaveLength(1);
+});
+
+it('resuming fetch keeps earlier paid spend and new Items so the empty alert is not invented or duplicated', async () => {
+  await env.DB.prepare('DELETE FROM spend').run();
+  await env.DB.prepare('DELETE FROM items').run();
+  await env.DB.prepare('DELETE FROM watchlist').run();
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, since_id, added_at) VALUES ('alice', '42', '11', 0)").run();
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version, stats) VALUES ('paid', ?, ?, 'running', ?, 'test', ?)")
+    .bind(now, now, now + 60_000, JSON.stringify({ paidSpend: { x: 0.005 }, xNewItems: 1 })).run();
+  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('kept', 'x', '12', 'X post', ?)").bind(now).run();
+  await env.DB.prepare("INSERT INTO run_sources (run_id, source_id, status, fetched, new_items) VALUES ('paid', 'x', 'ok', 1, 1)").run();
+  const ctx = { runId: 'paid', now, env: { ...env, X_BEARER: 'token' }, db: env.DB, cfg: seededConfig, stats: { paidSpend: { x: 0.005 }, xNewItems: 1 }, http: new Http(async () => Response.json({ data: [] }), { sleep: async () => undefined }) };
+  await fetchStage(ctx);
+  expect(await env.DB.prepare("SELECT new_items FROM run_sources WHERE source_id = 'x'").first()).toEqual({ new_items: 1 });
+  await alertStage(ctx, { alerter });
+  expect(contents).toEqual([]);
 });
