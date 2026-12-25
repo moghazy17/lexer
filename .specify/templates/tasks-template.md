@@ -8,7 +8,7 @@ description: "Task list template for feature implementation"
 **Input**: Design documents from `/specs/[###-feature-name]/`
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: Per the Lexer constitution, Vitest tests written first are MANDATORY for domain logic (Principle II), and e2e tests are MANDATORY for reader-facing flows (Principle III). Other tests are optional.
+**Tests**: Per the Lexer constitution, Vitest tests written first are MANDATORY for domain logic (Principle II), and Playwright end-to-end tests are MANDATORY for reader-facing flows (Principle III). Other tests are optional.
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
