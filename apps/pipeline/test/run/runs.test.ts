@@ -62,7 +62,8 @@ describe('scheduled runs with local D1', () => {
     }) });
     expect(visited).toEqual(names);
     expect(await row()).toMatchObject({ scheduled_for: Date.parse('2026-10-25T09:00:00Z'), started_at: now,
-      finished_at: now, status: 'completed', lease_until: 0, stage: 'alerted', config_version: cfg.version, stats: '{"items":7}' });
+      finished_at: now, status: 'completed', lease_until: 0, stage: 'alerted', config_version: cfg.version });
+    expect(JSON.parse((await row())!.stats)).toEqual({ items: 7, stageMs: Object.fromEntries(names.map(name => [name, 0])) });
   });
 
   it.each(['2026-10-25T06', '2026-10-25T09'])('refuses an unexpired lease held by %s', async id => {
@@ -88,7 +89,27 @@ describe('scheduled runs with local D1', () => {
       expect(ctx.stats.items).toBe(3);
     }) });
     expect(visited).toEqual(['maintained', 'summarized', 'alerted']);
-    expect(await row()).toMatchObject({ status: 'completed', stats: '{"items":3}' });
+    expect(await row()).toMatchObject({ status: 'completed' });
+    expect(JSON.parse((await row())!.stats)).toEqual({ items: 3, stageMs: { maintained: 0, summarized: 0, alerted: 0 } });
+  });
+
+  it('keeps checkpointed stage durations and adds elapsed time when a run resumes', async () => {
+    let clockNow = now;
+    const clock = () => clockNow;
+    const error = new Error('retry embedding');
+    await expect(runPipeline(event, env, { clock, stages: {
+      fetched: async () => { clockNow += 1234; },
+      embedded: async () => { throw error; },
+    } })).rejects.toBe(error);
+    await runPipeline(event, env, { clock, stages: stages(async name => {
+      const checkpoint = await row();
+      if (name === 'embedded') expect(JSON.parse(checkpoint!.stats).stageMs).toEqual({ fetched: 1234 });
+      if (name === 'matched') expect(JSON.parse(checkpoint!.stats).stageMs).toEqual({ fetched: 1234, embedded: 567 });
+      if (name === 'embedded') clockNow += 567;
+    }) });
+    expect(JSON.parse((await row())!.stats).stageMs).toEqual({
+      fetched: 1234, embedded: 567, matched: 0, scored: 0, maintained: 0, summarized: 0, alerted: 0,
+    });
   });
 
   it('retains another expired slot and its checkpoint while allowing a new slot', async () => {
@@ -111,8 +132,10 @@ describe('scheduled runs with local D1', () => {
       fetched: async ctx => { ctx.stats.items = 5; },
       embedded: async ctx => { ctx.stats.attempts = 1; throw error; },
     } })).rejects.toBe(error);
-    expect(await row()).toMatchObject({ status: 'failed', lease_until: 0, finished_at: now, stage: 'fetched',
-      stats: '{"items":5,"attempts":1,"error":"embedded: Error: embedding failed"}' });
+    expect(await row()).toMatchObject({ status: 'failed', lease_until: 0, finished_at: now, stage: 'fetched' });
+    expect(JSON.parse((await row())!.stats)).toEqual({
+      items: 5, attempts: 1, stageMs: { fetched: 0 }, error: 'embedded: Error: embedding failed',
+    });
     const visited: string[] = [];
     await runPipeline(event, env, { ...options, stages: stages(async name => { visited.push(name); }) });
     expect(visited).toEqual(names.slice(1));

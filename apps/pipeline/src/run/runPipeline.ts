@@ -60,8 +60,12 @@ export async function runPipeline(event: Pick<ScheduledController, 'scheduledTim
         ? (ctx: RunContext) => summarizeStage(ctx, options.summarizers) : stage === 'embedded' && options.embedder
         ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : defaultStages[stage]) ?? emptyStage;
       current = stage;
+      const startedAt = clock();
       await execute(ctx);
-      await checkpointRun(env.DB, lease, stage, clock());
+      const finishedAt = clock();
+      const stageMs = ctx.stats.stageMs as Partial<Record<RunStage, number>> | undefined;
+      ctx.stats.stageMs = { ...stageMs, [stage]: finishedAt - startedAt };
+      await checkpointRun(env.DB, lease, stage, finishedAt);
     }
     await finishRun(env.DB, lease, 'completed', clock());
   } catch (error) {
