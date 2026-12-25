@@ -29,8 +29,8 @@ numbers mean the pipeline changed during the replayed runs, or the replay has a 
 
 ## 2. Label at least 100 real Items
 
-`labels.jsonl` holds one JSON object per line. The 20 rows committed here are examples with made-up
-ids; replace them with real Items from the dump.
+`labels.jsonl` holds one JSON object per line. It has 316 real Items, first seen 2026-12-13 to 2026-12-25,
+labelled on 2026-12-25. Add newer Items when the scope or the Sources change.
 
 | Field | Type | Meaning |
 |---|---|---|

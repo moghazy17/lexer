@@ -172,18 +172,24 @@ seed there: it overwrites Source settings.
    `wrangler d1 execute lexer --remote --command "update settings ..."`. The bar stays at 99 until
    A10 passes.
 
-**Expect no relevance threshold to meet SC-007a.** On about 200 draft labels (2026-12-25), keeping about
-95% of on-topic Items, the old examples rejected 52% of off-topic ones, the new examples 55% and a small
-classifier on the same vectors 62-80%. The target is 90%. So compare two model checks on the final labels
-before choosing one:
+**Result (2026-12-25), 316 labels (176 on-topic, 140 off-topic).** No setting meets every target, so none was
+applied. Matching passes (F1 98.6% at the current settings), but many labelled groups came from pairs the
+pipeline had already joined, so read that as an upper bound. The Relevance check fails SC-007a:
 
-- Claude Haiku with a written scope rule (already a dependency, same $3 cap).
-- Gemini Decision 2 (`gemini-decision-2`), which returns a probability instead of text. It needs a paid
-  Google key, an ADR and its own cap. Don't use the free tier: Google may use that data.
+| Check | Off-topic rejected | On-topic lost |
+|---|---|---|
+| Target (SC-007a) | 90% | 5% |
+| Old examples, threshold 0 (production today) | 40.7% | 1.1% |
+| New examples (step A8), threshold -0.02 | 39.3% | 5.7% |
+| Claude Haiku, title, link and excerpt, held-out halves | 73-75% | 2% |
 
-Add Gemini only if it clearly wins. Scope rules for labels (2026-12-25): AI company funding, policy and
-lawsuits are on-topic, gossip isn't; opinion posts about AI aren't; maths, retro computing and hardware
-hobby posts aren't, unless they are about software or AI; privacy and internet law are.
+The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: test Gemini
+Decision 2 (`gemini-decision-2`) on the same labels. It returns a probability, and needs a paid Google key;
+using it in production also needs an ADR and its own cap. Then spec a model check before Publishing.
+
+Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn't; opinion posts
+about AI aren't; maths, retro computing and hardware hobby posts aren't, unless they are about software or
+AI; privacy and internet law are.
 
 New match
 settings only affect new Items: existing Stories stay as they are and stay unpublished.

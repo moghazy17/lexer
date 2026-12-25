@@ -281,18 +281,44 @@ seed there: it overwrites Source settings.</p>
 A10 passes.</p>
 </li>
 </ol>
-<p><strong>Expect no relevance threshold to meet SC-007a.</strong> On about 200 draft labels (2026-12-25), keeping about
-95% of on-topic Items, the old examples rejected 52% of off-topic ones, the new examples 55% and a small
-classifier on the same vectors 62-80%. The target is 90%. So compare two model checks on the final labels
-before choosing one:</p>
-<ul>
-<li>Claude Haiku with a written scope rule (already a dependency, same $3 cap).</li>
-<li>Gemini Decision 2 (<code>gemini-decision-2</code>), which returns a probability instead of text. It needs a paid
-Google key, an ADR and its own cap. Don&#39;t use the free tier: Google may use that data.</li>
-</ul>
-<p>Add Gemini only if it clearly wins. Scope rules for labels (2026-12-25): AI company funding, policy and
-lawsuits are on-topic, gossip isn&#39;t; opinion posts about AI aren&#39;t; maths, retro computing and hardware
-hobby posts aren&#39;t, unless they are about software or AI; privacy and internet law are.</p>
+<p><strong>Result (2026-12-25), 316 labels (176 on-topic, 140 off-topic).</strong> No setting meets every target, so none was
+applied. Matching passes (F1 98.6% at the current settings), but many labelled groups came from pairs the
+pipeline had already joined, so read that as an upper bound. The Relevance check fails SC-007a:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Off-topic rejected</th>
+<th>On-topic lost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Target (SC-007a)</td>
+<td>90%</td>
+<td>5%</td>
+</tr>
+<tr>
+<td>Old examples, threshold 0 (production today)</td>
+<td>40.7%</td>
+<td>1.1%</td>
+</tr>
+<tr>
+<td>New examples (step A8), threshold -0.02</td>
+<td>39.3%</td>
+<td>5.7%</td>
+</tr>
+<tr>
+<td>Claude Haiku, title, link and excerpt, held-out halves</td>
+<td>73-75%</td>
+<td>2%</td>
+</tr>
+</tbody></table>
+</div><p>The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: test Gemini
+Decision 2 (<code>gemini-decision-2</code>) on the same labels. It returns a probability, and needs a paid Google key;
+using it in production also needs an ADR and its own cap. Then spec a model check before Publishing.</p>
+<p>Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn&#39;t; opinion posts
+about AI aren&#39;t; maths, retro computing and hardware hobby posts aren&#39;t, unless they are about software or
+AI; privacy and internet law are.</p>
 <p>New match
 settings only affect new Items: existing Stories stay as they are and stay unpublished.</p>
 <h3 id="a10-test-real-summaries-in-private" class="step"><label><input type="checkbox" data-step="a10-test-real-summaries-in-private"><span>A10. Test real summaries in private</span></label></h3>
