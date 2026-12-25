@@ -8,7 +8,7 @@ interface Tweet {
   readonly id: string;
   readonly text: string;
   readonly created_at?: string;
-  readonly public_metrics?: { readonly like_count: number; readonly repost_count: number };
+  readonly public_metrics?: { readonly like_count?: number; readonly retweet_count?: number; readonly repost_count?: number };
   readonly entities?: { readonly urls?: readonly { readonly expanded_url?: string }[] };
 }
 
@@ -19,10 +19,17 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function validTweet(tweet: Tweet | null): tweet is Tweet & { created_at: string; public_metrics: NonNullable<Tweet['public_metrics']> } {
+/** Live responses say `retweet_count`; X's API schema says `repost_count`. Accept either. */
+function tweetMetrics(tweet: Tweet | null): { like_count: number; repost_count: number } | undefined {
+  const likes = tweet?.public_metrics?.like_count;
+  const reposts = tweet?.public_metrics?.retweet_count ?? tweet?.public_metrics?.repost_count;
+  return typeof likes === 'number' && typeof reposts === 'number' && Number.isFinite(likes) && Number.isFinite(reposts)
+    ? { like_count: likes, repost_count: reposts } : undefined;
+}
+
+function validTweet(tweet: Tweet | null): tweet is Tweet & { created_at: string } {
   return !!tweet && typeof tweet.id === 'string' && /^\d+$/.test(tweet.id) && typeof tweet.text === 'string' && !!tweet.text.trim()
-    && typeof tweet.created_at === 'string' && Number.isFinite(Date.parse(tweet.created_at)) && !!tweet.public_metrics
-    && Number.isFinite(tweet.public_metrics.like_count) && Number.isFinite(tweet.public_metrics.repost_count);
+    && typeof tweet.created_at === 'string' && Number.isFinite(Date.parse(tweet.created_at));
 }
 
 export class XPartialFetchError extends Error {
@@ -61,12 +68,13 @@ export class XSource implements Source {
           let response: Response;
           try { response = await ctx.http.fetch(url, { headers: { Authorization: `Bearer ${this.#token}` } }); }
           catch (error) { requestErrors.push(errorMessage(error)); continue; }
-          costUsd += X_USER_LOOKUP_USD;
           let user: UserResponse;
           try { user = await response.json() as UserResponse; }
           catch { malformed++; continue; }
           userId = user?.data?.id;
           if (!userId) { malformed++; continue; }
+          // X charges per resource returned, so a lookup that finds no user is free.
+          costUsd += X_USER_LOOKUP_USD;
         }
         if (!this.#allowRead(5 * X_POST_READ_USD)) return { items, observations, removals: [], costUsd, skippedCap: true, state, malformed, requestErrors, validRecords };
         const query = new URLSearchParams({ exclude: 'replies,retweets', max_results: '5', 'tweet.fields': 'created_at,public_metrics,entities' });
@@ -81,17 +89,19 @@ export class XSource implements Source {
         if (!tweets || typeof tweets !== 'object' || (tweets.data !== undefined && !Array.isArray(tweets.data))) { malformed++; continue; }
         const data = tweets.data ?? [];
         costUsd += data.length * X_POST_READ_USD;
-        if (data.length && data.every(tweet => !tweet || !tweet.public_metrics || !tweet.created_at)) throw new Error('X posts missing public_metrics or created_at');
+        // The response shape changed: stop here, or every run would buy the whole Watchlist again for nothing.
+        if (data.length && data.every(tweet => !tweetMetrics(tweet) || !tweet.created_at)) throw new Error('X posts missing public_metrics or created_at');
         let sinceId = account.sinceId;
         for (const tweet of data) {
-          if (!validTweet(tweet)) { malformed++; continue; }
+          const metrics = tweetMetrics(tweet);
+          if (!validTweet(tweet) || !metrics) { malformed++; continue; }
           validRecords++;
           if (!sinceId || BigInt(tweet.id) > BigInt(sinceId)) sinceId = tweet.id;
           if (ctx.known(tweet.id)) continue;
           const publishedAt = Date.parse(tweet.created_at);
           const item = toRawItem({ sourceId: this.id, sourceKind: 'x', sourceKey: tweet.id, title: tweet.text, url: tweet.entities?.urls?.[0]?.expanded_url ?? `https://x.com/${account.handle}/status/${tweet.id}`, author: account.handle, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
           if (item) items.push(item);
-          observations.push({ sourceKey: tweet.id, activity: tweet.public_metrics.like_count + 2 * tweet.public_metrics.repost_count, raw: { like_count: tweet.public_metrics.like_count, repost_count: tweet.public_metrics.repost_count } });
+          observations.push({ sourceKey: tweet.id, activity: metrics.like_count + 2 * metrics.repost_count, raw: metrics });
         }
         state.push({ handle: account.handle, xUserId: userId, ...(sinceId ? { sinceId } : {}) });
       }

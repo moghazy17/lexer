@@ -111,7 +111,7 @@ it('records X spend and earlier Items when a later response breaks the field con
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
   await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, added_at) VALUES ('alice', '42', 0), ('bob', '43', 0)").run();
   const ctx = await context(new Http(async input => Response.json({ data: String(input).includes('/42/')
-    ? [{ id: '12', text: 'Valid', created_at: '2026-10-25T00:00:00Z', public_metrics: { like_count: 1, repost_count: 0 } }]
+    ? [{ id: '12', text: 'Valid', created_at: '2026-10-25T00:00:00Z', public_metrics: { like_count: 1, retweet_count: 0 } }]
     : [{ id: '13', text: 'Broken' }] }), { sleep: async () => undefined }));
   await fetchStage(ctx);
   expect(await env.DB.prepare("SELECT spent FROM spend WHERE service = 'x'").first()).toEqual({ spent: 0.01 });

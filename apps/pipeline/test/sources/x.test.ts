@@ -85,3 +85,25 @@ it('continues after an account returns a malformed response envelope', async () 
   expect(result.items.map(item => item.sourceKey)).toEqual(['12']);
   expect(result).toMatchObject({ malformed: 1, costUsd: 0.005 });
 });
+
+it('accepts repost_count, the name X\'s API schema documents', async () => {
+  const documented = { data: [{ ...tweets.data[0], public_metrics: { like_count: 2, repost_count: 3 } }] };
+  const result = await new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }]).fetch(context(fakeHttp({ [readUrl]: JSON.stringify(documented) })));
+  expect(result.observations[0]).toMatchObject({ activity: 8 });
+});
+
+it('stops paying for more accounts when no post in a response has usable metrics', async () => {
+  const requests: { url: string; headers: Headers }[] = [];
+  const renamed = { data: [{ ...tweets.data[0], public_metrics: { like_count: 2, renamed_count: 3 } }] };
+  const source = new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }, { handle: 'bob', xUserId: '43' }]);
+  await expect(source.fetch(context(fakeHttp({ [readUrl]: JSON.stringify(renamed) }, requests)))).rejects.toMatchObject({
+    message: expect.stringContaining('public_metrics'), result: { costUsd: 0.005 },
+  });
+  expect(requests).toHaveLength(1);
+});
+
+it('does not charge for a lookup that returns no user', async () => {
+  const missing = { errors: [{ title: 'Not Found Error' }] };
+  const result = await new XSource('token', [{ handle: 'alice' }]).fetch(context(fakeHttp({ [lookupUrl]: JSON.stringify(missing) })));
+  expect(result).toMatchObject({ costUsd: 0, malformed: 1 });
+});
