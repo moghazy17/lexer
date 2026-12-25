@@ -92,7 +92,7 @@ Phase 0 decisions. Sourced platform and API facts (with citations, retrieved 202
 | HF trending models | `/api/models?sort=trendingScore&limit=50&expand[]=likes&expand[]=createdAt` | likes | Not in HF's OpenAPI spec, so a contract test pins its shape. HF token sent. |
 | HF daily papers | `/api/daily_papers?date=YYYY-MM-DD&limit=100` (today and yesterday) | `paper.upvotes` | `githubRepo` feeds repo tracking. |
 | Lab and vendor RSS | each `sources.url` (RSS or Atom) | none (RSS contribution) | `ETag`/`If-Modified-Since`. Excerpt = description, tags stripped, ≤ 1,000 chars. |
-| X Watchlist | see R7 | `like_count + 2×repost_count` | `post.fields=created_at,public_metrics,entities`. Field names checked against a live response. |
+| X Watchlist | see R7 | `like_count + 2×retweet_count` | `tweet.fields=created_at,public_metrics,entities`. Checked against a live response 2026-12-25: it returns `retweet_count`, although the API schema says `repost_count`; the adapter accepts both. |
 | GitHub | `/search/repositories?q=created:>D-7&sort=stars&per_page=100` (≤ 3 pages), then `/repos/{o}/{r}` for repos linked by other Items | stars | Search results already include `stargazers_count`, so no per-repo call is needed for them. Tracked repos capped at 300/run. PAT, `User-Agent`, API version header. |
 
 All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexer.news/about)`, applies per-host concurrency and backoff, and times out after 20 s (Constitution VI).

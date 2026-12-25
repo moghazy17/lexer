@@ -26,7 +26,7 @@ it('refuses X partway through a run, records actual cost, preserves the streak a
   let reads = 0;
   const ctx = { ...context(), http: new Http(async () => {
     reads++;
-    return Response.json({ data: Array.from({ length: 5 }, (_, i) => ({ id: String(100 + i), text: 'A developer tool', created_at: new Date(now).toISOString(), public_metrics: { like_count: 1, repost_count: 0 } })) });
+    return Response.json({ data: Array.from({ length: 5 }, (_, i) => ({ id: String(100 + i), text: 'A developer tool', created_at: new Date(now).toISOString(), public_metrics: { like_count: 1, retweet_count: 0 } })) });
   }) };
   await fetchStage(ctx); await fetchStage(ctx);
   expect(reads).toBe(1);
@@ -156,7 +156,7 @@ it('never exceeds either cap or fails across 240 runs with bursty summary and X 
       summarizers: { haiku: { ...haiku, async summarize() { summarized++; return haiku.summarize(); } }, fallback },
       fetchImpl: async url => String(url).includes('/by/username/') ? Response.json({ data: { id: String(url).includes('alice') ? '1' : '2' } })
         : Response.json({ data: slot % 5 === 0 ? [] : Array.from({ length: slot % 3 === 0 ? 1 : 5 }, (_, index) => ({
-          id: String(slot * 10 + index + 1000), text: 'New developer tool', created_at: new Date(at).toISOString(), public_metrics: { like_count: 1, repost_count: 0 },
+          id: String(slot * 10 + index + 1000), text: 'New developer tool', created_at: new Date(at).toISOString(), public_metrics: { like_count: 1, retweet_count: 0 },
         })) }),
       stages: {
         matched: async ctx => { ctx.stats.summaryNeeds = Array.from({ length: slot % 3 === 0 ? 4 : 40 }, (_, index) => ({ storyId: `s${index}`, need: 'rewrite' })); },
