@@ -1,0 +1,9 @@
+#!/bin/sh
+# Installed by the root "prepare" script, which sets core.hooksPath to this directory.
+# POSIX sh with LF endings only: it runs in Git Bash on Windows and in sh on Linux.
+# Skip once with: git push --no-verify
+set -e
+echo "pre-push: type check, lint and unit tests (git push --no-verify skips)"
+npm run typecheck
+npm run lint
+npm run test:domain -w @lexer/pipeline
