@@ -280,11 +280,43 @@ Code session for each feature, and run steps 1–7 in one unbroken context.</p>
 <div class="meta"><span class="chip chip-when"><b>When</b> after Phase A</span><span class="chip chip-where"><b>Where</b> new Claude Code session in this repo</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
 <p>Step 1 prompt:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-specify Feature 2 &quot;Web feed&quot; for Lexer. Use GLOSSARY.md terms exactly and respect docs/adr/*. Build on the Published Stories from Feature 1. Home page shows the Hot feed (sorted by Hot score, Hot Stories get a badge) with a Latest tab and Topic chips (Models, Tools, Repos, Security, Industry). Pagination is a &quot;Load more&quot; button backed by crawlable /page/N URLs. Each Story has a Story page with its Headline, summary, Topic, every Item's link and its Bump timeline, plus a &quot;previously&quot; link when a Story replaced an older one. The Archive lets readers browse every Story by date and Topic. Also: an RSS feed, a JSON feed, sitemap, robots.txt, an /about page (the fetch User-Agent links to it) and a privacy page. Admin page at /admin, behind Cloudflare Access, lets the Admin Pin, Hide and Merge Stories. Server-rendered Astro on Workers, English only, no tracking cookies (Cloudflare Web Analytics only), never show copied article text. Out of scope: search, email, Channels, WebMCP.</code></pre></div>
-<p>Extra for this feature: <code>e2e.config.ts</code> already defaults <code>APP_URL</code> to Astro dev&#39;s port 4321, so
-no config fix is needed. Reader-flow e2e tests (step 8):</p>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use the e2e skill: write tests/feed.e2e.ts covering the Hot feed, Topic chip filtering, Load more and /page/2, a Story page with its Item links, and /admin refusing strangers. Use locator assertions on the outcome. No agent steps in CI.</code></pre></div>
-<p>Write the first e2e test with the first page, and run the suite in CI from then on. After each
-deploy, run one small check against the live site.</p>
+<p>Extra for this feature: two test tools, each with its own job.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Playwright</th>
+<th>e2e</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Used for</td>
+<td>Every reader flow</td>
+<td>Complex or fuzzy flows, and <code>e2e explore</code></td>
+</tr>
+<tr>
+<td>Runs</td>
+<td>In CI on every PR, plus a small live check after each deploy</td>
+<td>On your PC, before a release</td>
+</tr>
+<tr>
+<td>Model</td>
+<td>None</td>
+<td><code>gpt-6-luna</code> through your ChatGPT plan</td>
+</tr>
+<tr>
+<td>Blocks a merge</td>
+<td>Yes</td>
+<td>No; it reports bugs to check</td>
+</tr>
+</tbody></table>
+</div><p>Reader-flow tests (step 8):</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Add @playwright/test and write tests/feed.spec.ts covering the Hot feed, Topic chip filtering, Load more and /page/2, a Story page with its Item links, and /admin refusing strangers. Use locator assertions on the outcome. Run the suite in CI, with the app started by Playwright's webServer.</code></pre></div>
+<p>Write the first test with the first page, and run the suite in CI from then on. After each deploy,
+run one small check against the live site.</p>
+<p>Before a release, let the AI look for bugs. <code>e2e.config.ts</code> already points at Astro dev&#39;s port 4321:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npx e2e explore &quot;Browse Lexer like a first-time tech reader: filter by Topic, open Stories, load more, and report anything broken or confusing&quot;</code></pre></div>
+<p>When it finds a real bug, fix it and add a Playwright test so it can&#39;t come back.</p>
 <p><strong>Before the public launch:</strong> give about 10 tech readers a private version for a week. Ask what was
 useful, what was missing, and whether they came back.</p>
 <h3 id="feature-3-lexer-s-own-discord-and-telegram" class="step"><label><input type="checkbox" data-step="feature-3-lexer-s-own-discord-and-telegram"><span>Feature 3: Lexer&#39;s own Discord and Telegram</span></label></h3>
@@ -337,7 +369,7 @@ big decision gets an ADR through <code>/domain-modeling</code>.</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-checklist Requirements quality for: budget caps and fallbacks, failure handling, privacy (Constitution VII), and Source terms compliance (Constitution VI).</code></pre></div>
 <h3 id="step-5-tasks" class="step"><label><input type="checkbox" data-step="step-5-tasks"><span>Step 5: Tasks</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after plan, or after the checklist</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude</span></div>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-tasks Mark each task with a delegation lane: [risky], [feature], [ui], or [mechanical]. Domain-logic tasks start with a failing Vitest test. Reader-flow tasks include an e2e test task.</code></pre></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-tasks Mark each task with a delegation lane: [risky], [feature], [ui], or [mechanical]. Domain-logic tasks start with a failing Vitest test. Reader-flow tasks include a Playwright test task.</code></pre></div>
 <h3 id="step-6-analyze-risky-features-only" class="step"><label><input type="checkbox" data-step="step-6-analyze-risky-features-only"><span>Step 6: Analyze (risky features only)</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after tasks, for the same features as step 4</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude, you approve fixes</span></div>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-analyze</code></pre></div>
@@ -362,7 +394,7 @@ big decision gets an ADR through <code>/domain-modeling</code>.</p>
 <p>Before every push (a hook does this once step A7 is done):</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npm run typecheck &amp;&amp; npm run lint &amp;&amp; npm test</code></pre></div>
 <p>Before opening the PR, and again if its code changes later:</p>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use test-guard and clean-code-guard on the full diff against main. If a README or API doc changed, use docs-guard on it too. Run the e2e tests if a reader flow changed.</code></pre></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use test-guard and clean-code-guard on the full diff against main. If a README or API doc changed, use docs-guard on it too. Run the Playwright tests if a reader flow changed.</code></pre></div>
 <h3 id="step-10-review-and-pr" class="step"><label><input type="checkbox" data-step="step-10-review-and-pr"><span>Step 10: Review and PR</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> end of each feature</span><span class="chip chip-where"><b>Where</b> same session, then GitHub</span><span class="chip chip-who"><b>Who</b> Claude reviews, you merge</span></div>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/code-review against main</code></pre></div>
@@ -480,9 +512,14 @@ feature at step 1.</p>
 <td>Step 8, well-specified tasks</td>
 </tr>
 <tr>
-<td><code>e2e</code> skill + e2e MCP</td>
-<td>Claude</td>
-<td>Step 8, reader flows; checking a change in the running app</td>
+<td>Playwright</td>
+<td>Claude, CI</td>
+<td>Step 8, every reader flow; runs on every PR</td>
+</tr>
+<tr>
+<td><code>e2e</code> skill, e2e MCP, <code>e2e explore</code></td>
+<td>Claude, on your PC</td>
+<td>Complex flows, checking a change in the running app, bug hunting before a release</td>
 </tr>
 <tr>
 <td><code>test-guard</code>, <code>clean-code-guard</code>, <code>docs-guard</code></td>

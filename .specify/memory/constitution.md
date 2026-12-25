@@ -2,15 +2,16 @@
 Sync Impact Report (2.0.0, 2026-12-25)
 - Version change: 1.0.1 → 2.0.0 (MAJOR: Principles IV and VIII redefined)
 - Modified principles:
-  - III: reader flows match the new feature order; CI runs e2e from the web feed onward
+  - III: reader flows match the new feature order; Playwright is the main test tool
+    and runs in CI from the web feed onward; the AI-driven `e2e` tool runs locally
   - IV: guards run once per PR instead of once per commit; adapter fixtures come from real
     responses; features are proven in production
   - V: email cap applies to Amazon SES
   - VII: Discord webhook Subscriptions dropped
   - VIII: Amazon SES is the one non-Cloudflare exception (ADR-0010)
 - Added sections: none; removed sections: none
-- Templates: ✅ tasks-template.md and plan-template.md (no change needed); spec-template.md (none)
-- Follow-up: pre-push hook, e2e in CI and the Security Topic in code (docs/PLAYBOOK.md)
+- Templates: ✅ tasks-template.md (Playwright named); plan-template.md (no change needed); spec-template.md (none)
+- Follow-up: pre-push hook, Playwright in CI and the Security Topic in code (docs/PLAYBOOK.md)
 
 Sync Impact Report (1.0.1, 2026-12-11)
 - Version change: 1.0.0 → 1.0.1 (PATCH: email provider named in V, VIII and Delivery changed from
@@ -68,7 +69,8 @@ only early signal.
 
 ### III. End-to-End Coverage of Reader Flows
 
-- Every reader-facing flow MUST have an e2e test (tester-army `e2e`, web engine) before release:
+- Every reader-facing flow MUST have an end-to-end test before release, written in Playwright
+  (`@playwright/test`):
   - Feed load and filter
   - Story page
   - Email subscribe → confirm → unsubscribe
@@ -76,8 +78,10 @@ only early signal.
   - Admin Pin, Hide and Merge
   - Each WebMCP tool
 - Exact outcomes MUST be asserted with locators. Agent steps alone are not enough.
-- From the web feed onward, CI MUST run the e2e tests. It MUST pass without live model calls:
-  model-free tests or recorded replays only.
+- From the web feed onward, CI MUST run the Playwright tests. CI never calls a live model.
+- The tester-army `e2e` tool is for complex or fuzzy flows and for `e2e explore`. It runs locally
+  before a release and doesn't block a merge.
+- A real bug found by `e2e` MUST get a Playwright test with its fix.
 - Agent steps run locally on the developer's ChatGPT subscription.
 
 Rationale: the public surface is small but must not break, and CI must stay free.
@@ -182,7 +186,7 @@ Rationale: one person runs this. Every extra moving part costs time and money.
    Principle IV.
 4. **Gates:**
    - before every push: type check, lint and unit tests
-   - before a PR: `test-guard`, `clean-code-guard`, and e2e when a reader flow changed
+   - before a PR: `test-guard`, `clean-code-guard`, and Playwright when a reader flow changed
 5. **Glossary and ADRs** are updated in the same change that alters the domain model or a
    recorded decision.
 

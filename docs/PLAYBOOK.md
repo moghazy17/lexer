@@ -203,17 +203,33 @@ tracking cookies (Cloudflare Web Analytics only), never show copied article text
 search, email, Channels, WebMCP.
 ```
 
-Extra for this feature: `e2e.config.ts` already defaults `APP_URL` to Astro dev's port 4321, so
-no config fix is needed. Reader-flow e2e tests (step 8):
+Extra for this feature: two test tools, each with its own job.
+
+| | Playwright | e2e |
+|---|---|---|
+| Used for | Every reader flow | Complex or fuzzy flows, and `e2e explore` |
+| Runs | In CI on every PR, plus a small live check after each deploy | On your PC, before a release |
+| Model | None | `gpt-6-luna` through your ChatGPT plan |
+| Blocks a merge | Yes | No; it reports bugs to check |
+
+Reader-flow tests (step 8):
 
 ```
-Use the e2e skill: write tests/feed.e2e.ts covering the Hot feed, Topic chip filtering, Load more
+Add @playwright/test and write tests/feed.spec.ts covering the Hot feed, Topic chip filtering, Load more
 and /page/2, a Story page with its Item links, and /admin refusing strangers. Use locator
-assertions on the outcome. No agent steps in CI.
+assertions on the outcome. Run the suite in CI, with the app started by Playwright's webServer.
 ```
 
-Write the first e2e test with the first page, and run the suite in CI from then on. After each
-deploy, run one small check against the live site.
+Write the first test with the first page, and run the suite in CI from then on. After each deploy,
+run one small check against the live site.
+
+Before a release, let the AI look for bugs. `e2e.config.ts` already points at Astro dev's port 4321:
+
+```
+! npx e2e explore "Browse Lexer like a first-time tech reader: filter by Topic, open Stories, load more, and report anything broken or confusing"
+```
+
+When it finds a real bug, fix it and add a Playwright test so it can't come back.
 
 **Before the public launch:** give about 10 tech readers a private version for a week. Ask what was
 useful, what was missing, and whether they came back.
@@ -377,7 +393,7 @@ privacy (Constitution VII), and Source terms compliance (Constitution VI).
 
 ```
 /speckit-tasks Mark each task with a delegation lane: [risky], [feature], [ui], or [mechanical].
-Domain-logic tasks start with a failing Vitest test. Reader-flow tasks include an e2e test task.
+Domain-logic tasks start with a failing Vitest test. Reader-flow tasks include a Playwright test task.
 ```
 
 ### Step 6: Analyze (risky features only)
@@ -445,7 +461,7 @@ Before opening the PR, and again if its code changes later:
 
 ```
 Use test-guard and clean-code-guard on the full diff against main. If a README or API doc changed,
-use docs-guard on it too. Run the e2e tests if a reader flow changed.
+use docs-guard on it too. Run the Playwright tests if a reader flow changed.
 ```
 
 ### Step 10: Review and PR
@@ -513,7 +529,8 @@ feature at step 1.
 | `/wizard` (Matt) | You, in a terminal | Accounts, secrets, DNS, console procedures |
 | `/tdd` (Matt) | Claude, or a delegate | Step 8, all domain logic |
 | `codex-delegate` / `agy-delegate` | Codex / Antigravity | Step 8, well-specified tasks |
-| `e2e` skill + e2e MCP | Claude | Step 8, reader flows; checking a change in the running app |
+| Playwright | Claude, CI | Step 8, every reader flow; runs on every PR |
+| `e2e` skill, e2e MCP, `e2e explore` | Claude, on your PC | Complex flows, checking a change in the running app, bug hunting before a release |
 | `test-guard`, `clean-code-guard`, `docs-guard` | Claude, Codex, Antigravity | Step 9, once per PR |
 | `/code-review` (Matt) | Claude | Step 10, end of each feature |
 | `/ship`, `/pr` | Claude | Step 10, push and PR body |
