@@ -19,7 +19,7 @@
       "maxLength": 480,
       "description": "Exactly 2 sentences in English, in Lexer's own words. validateSummary counts sentences."
     },
-    "topic": { "enum": ["Models", "Tools", "Repos", "Industry"] },
+    "topic": { "enum": ["Models", "Tools", "Repos", "Security", "Industry"] },
     "key_names": {
       "type": "array",
       "maxItems": 8,

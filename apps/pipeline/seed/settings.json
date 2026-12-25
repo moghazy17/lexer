@@ -14,7 +14,7 @@
   "match.t_match": 0.8,
   "match.t_anchor": 0.7,
   "relevance.threshold": 0,
-  "relevance.version": "1",
+  "relevance.version": "2",
   "hn.min_points": 20,
   "summary.max_per_run": 40,
   "budget.haiku_usd": 3,

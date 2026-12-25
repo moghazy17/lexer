@@ -36,7 +36,7 @@ ids; replace them with real Items from the dump.
 |---|---|---|
 | `item_id` | string | `items.id` from the dump |
 | `story_label` | string | Any name you choose for the real-world event. Items about the same event share a label; everything else gets a different one. |
-| `on_topic` | boolean | `true` if the event is about AI models, software, dev tools or repos (the Relevance check's question) |
+| `on_topic` | boolean | `true` if the event is about AI, dev tools, open source or security (the Relevance check's question) |
 | `boundary_pair` | string, optional | A name shared by two Items that sit on either side of the topic line, such as AI regulation versus unrelated politics that mentions an AI company |
 
 How to label:

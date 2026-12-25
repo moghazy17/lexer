@@ -29,7 +29,7 @@ type Ms = number;                       // epoch milliseconds
 type SourceId = string;                 // 'hn' | 'x' | 'rss:openai' ...
 type NormKey = string;                  // 'hn' | 'github' | 'x:<handle>' ...
 type Vector = Float32Array;             // 1024, L2-normalized
-type Topic = 'Models' | 'Tools' | 'Repos' | 'Industry';
+type Topic = 'Models' | 'Tools' | 'Repos' | 'Security' | 'Industry';
 
 interface Config { /* frozen snapshot of `settings`; see data-model.md */ readonly version: string }
 
@@ -111,12 +111,12 @@ function referenceSimilarity(vector: Vector, refs: ReferenceSet): { relPos: numb
 ## hotScore
 
 ```ts
-function fitBaselines(samples: readonly VelocitySample[], priors: readonly Baseline[], now: Ms, cfg: Config): Baseline[];
+function fitBaselines(samples: readonly VelocitySample[], knownKeys: readonly NormKey[], now: Ms, cfg: Config): Baseline[];
 function hotScore(items: readonly ItemFacts[], baselines: ReadonlyMap<NormKey, Baseline>, now: Ms, cfg: Config):
   { hot: number; breakdown: Record<SourceId, number> };
 ```
 
-Bounded additive hybrid (hot-score debate). Velocity is computed from positive activity deltas per hour. For X it is engagement per hour since posting, with a minimum age. Backfill Items count only from later deltas. Each velocity becomes `log1p(velocity)`, compared with a shrunk median and a floored MAD. The resulting robust z goes through the piecewise-linear map `hot.map_knots`, clamped to `[0, hot.cap]`. Each piece of evidence decays as `exp(−age/τ)`. Take the best Item per Source, then sum across distinct Sources. RSS adds `hot.rss_contribution` once per publisher. The baseline window is `[now−15d, now−24h)`.
+Bounded additive hybrid (hot-score debate). Velocity is computed from positive activity deltas per hour. For X it is engagement per hour since posting, with a minimum age. Backfill Items count only from later deltas. Each velocity becomes `log1p(velocity)`, compared with a median and floored MAD shrunk toward the key's configured default (`hot.defaults`). Known keys with no samples in the window still get a row equal to the default. The resulting robust z goes through the piecewise-linear map `hot.map_knots`, clamped to `[0, hot.cap]`. Each piece of evidence decays as `exp(−age/τ)`. Take the best Item per Source, then sum across distinct Sources. RSS adds `hot.rss_contribution` once per publisher. The baseline window is `[now−15d, now−24h)`.
 
 Required test properties:
 - `r < T`

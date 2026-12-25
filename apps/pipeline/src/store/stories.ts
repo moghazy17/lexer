@@ -5,7 +5,7 @@ import { velocityEvidence } from '../domain/hotScore.js';
 import { normKeyFor } from '../domain/normKey.js';
 import { checkRelevance } from '../domain/relevance.js';
 import type { Arrival, EngineInput, EngineItem, EngineResult, EngineStory } from '../domain/storyEngine.js';
-import type { Baseline, Config, ItemFacts, SourceKind, VelocitySample } from '../domain/types.js';
+import type { Config, ItemFacts, NormKey, SourceKind, VelocitySample } from '../domain/types.js';
 import type { RunStats } from './runs.js';
 import { decodeVector, loadReferences, MODEL_VERSION, RECIPE_VERSION, VECTOR_VERSION, type VectorBlob } from './embeddings.js';
 
@@ -96,9 +96,7 @@ async function loadRows(db: D1Database, now: number, pageSize: number) {
       .all<Observation & { item_id: string }>(),
     db.prepare(`SELECT k.* FROM story_keys k WHERE story_id IN (${eligibleStories}) OR story_id IN (${matchingArrivalKeys}) ORDER BY kind, key`).bind(cutoff)
       .all<IdentityKey & { story_id: string }>(),
-    db.prepare(`SELECT norm_key AS normKey, median, mad, n, fitted_at AS fittedAt FROM (
-      SELECT *, ROW_NUMBER() OVER (PARTITION BY norm_key ORDER BY fitted_at DESC, run_id DESC) AS position FROM baselines)
-      WHERE position = 1`).all<Baseline>(),
+    db.prepare('SELECT DISTINCT norm_key AS normKey FROM baselines ORDER BY norm_key').all<{ normKey: NormKey }>(),
   ]);
 }
 
@@ -109,7 +107,7 @@ function grouped<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
 }
 
 export async function loadEngineInput(db: D1Database, options: LoadOptions): Promise<EngineInput> {
-  const [storyRows, itemRows, observationRows, keyRows, priors] = await loadRows(db, options.now, options.itemPageSize ?? ITEM_PAGE_SIZE);
+  const [storyRows, itemRows, observationRows, keyRows, baselineKeys] = await loadRows(db, options.now, options.itemPageSize ?? ITEM_PAGE_SIZE);
   const observations = grouped(observationRows.results, row => row.item_id);
   const byStory = grouped(itemRows.results.filter(row => row.story_id !== null), row => row.story_id!);
   const keys = grouped(keyRows.results, row => row.story_id);
@@ -126,7 +124,7 @@ export async function loadEngineInput(db: D1Database, options: LoadOptions): Pro
       .map(sample => ({ ...sample, normKey: facts.normKey }));
   });
   return { arrivals, stories: storyRows.results.map(row => engineStory(row, byStory.get(row.id) ?? [], { observations, keys: keys.get(row.id) ?? [], now: options.now })),
-    baselineSamples, priorBaselines: priors.results, failedSourceIds: new Set(failed.results.map(row => row.source_id)),
+    baselineSamples, baselineKeys: baselineKeys.results.map(row => row.normKey), failedSourceIds: new Set(failed.results.map(row => row.source_id)),
     references: await loadReferences(db), vectorVersion: VECTOR_VERSION };
 }
 

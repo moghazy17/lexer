@@ -44,7 +44,7 @@ describe('summarizers', () => {
     // Workers AI's grammar rejects uniqueItems (error 8007); validateSummary enforces uniqueness instead.
     expect(body.output_config.format.schema.properties.key_names).not.toHaveProperty('uniqueItems');
     expect(body.output_config.format.schema.properties.key_names.items).not.toHaveProperty('maxLength');
-    expect(body.output_config.format.schema.properties.topic.enum).toEqual(['Models', 'Tools', 'Repos', 'Industry']);
+    expect(body.output_config.format.schema.properties.topic.enum).toEqual(['Models', 'Tools', 'Repos', 'Security', 'Industry']);
     expect(body.output_config.format.schema.required).toEqual(['headline', 'summary', 'topic', 'key_names']);
     expect(body.output_config.effort).toBe('low');
     expect(body).not.toHaveProperty('effort');

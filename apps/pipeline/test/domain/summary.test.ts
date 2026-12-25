@@ -22,6 +22,12 @@ describe('validateSummary', () => {
     });
   });
 
+  it('accepts Security as a valid Topic and rejects unknown Topics', () => {
+    const security = { ...valid, topic: 'Security', key_names: ['Atlas'] };
+    expect(validateSummary(security, input)).toEqual({ ok: true, summary: security });
+    expect(validateSummary({ ...valid, topic: 'Unknown' }, input)).toMatchObject({ ok: false, reason: expect.any(String) });
+  });
+
   it.each([
     null, [], {}, { ...valid, extra: true }, { ...valid, topic: 'Other' }, { ...valid, topic: ['Models'] },
     { ...valid, headline: 'Short' }, { ...valid, headline: 'a'.repeat(111) },
