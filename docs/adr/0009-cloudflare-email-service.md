@@ -1,6 +1,7 @@
 # Cloudflare Email Service sends email (supersedes ADR-0004)
 
-Status: accepted, 2026-12-11. Supersedes [ADR-0004](0004-amazon-ses-for-email.md).
+Status: superseded by [ADR-0010](0010-amazon-ses-for-email.md) on 2026-12-25. Superseded
+[ADR-0004](0004-amazon-ses-for-email.md) on 2026-12-11.
 
 Digests and confirmation emails go through Cloudflare Email Service, called from a Worker through a
 `send_email` binding (`env.EMAIL.send()`). No API keys, no AWS account, no SNS. Lexer is now

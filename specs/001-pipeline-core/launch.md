@@ -25,11 +25,14 @@ Do these in order. Tick each box when it is done.
 ## Deploy and record
 
 - [x] **Deploy** with `publish.bar = 99`: `npx wrangler deploy` from `apps/pipeline`.
-- [ ] **Check the first runs.** After the first scheduled run, read the latest `runs` row
+- [x] **Check the first runs.** After the first scheduled run, read the latest `runs` row
       (status, stage, stats) and `run_sources`. Confirm the hourly watchdog cron runs.
-- [ ] **Wait 3–5 days** so real Items, observations and Star snapshots build up.
+- [x] **Wait 3–5 days** so real Items, observations and Star snapshots build up.
 
 ## Calibrate (T078–T079)
+
+Don't start yet: the calibration tool needs repair first. Follow steps A6 to A10 in
+`docs/PLAYBOOK.md`, which holds the current status.
 
 - [ ] **Export** the data:
       `npx wrangler d1 export lexer --remote --output=tools/calibrate/data/dump.sql`.

@@ -11,18 +11,23 @@ Spec Kit is the backbone. Matt Pocock's skills, the guard skills, the debate ski
 delegate skills plug into specific steps. Domain vocabulary is in `GLOSSARY.md`, binding decisions
 are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 
-## Where things stand (2026-12-12)
+## Where things stand (2026-12-25)
 
 | Item | State |
 |---|---|
-| Step 0: accounts, secrets, DNS | Done 2026-10-25 |
-| Feature 1: Pipeline core | Merged (PR #1) and deployed |
-| Production pipeline | Fixed and deployed 2026-12-11; runs complete again from 2026-12-12 03:00 UTC (step A1 done) |
-| Retro fixes for Feature 1 | Merged (PR #2, step A2 done) |
-| Launch checklist, calibration | Waiting for 3–5 days of runs (step A3) |
-| Email provider | Cloudflare Email Service (ADR-0009). `digest.lexer.news` onboarded and $1 budget alert in place 2026-12-12; Digest question asked in support case #02485557, answer pending (step A4) |
-| Run clean-up | Watchdog marks dead runs `failed` (step A5 done) |
-| Features 2–5 | Not started; Feature 2 spec can start during the A3 wait |
+| Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99, so nothing is Published |
+| Production runs | Completing since 2026-12-12; 3 died with an expired lease, cause unknown (step A7) |
+| X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
+| Calibration | Blocked: the tool gives wrong numbers (step A6). Don't label yet |
+| Summaries | Never run in production (step A10) |
+| Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
+| CI | GitHub Actions doesn't start: account billing problem (step A7) |
+| Features 2–5 | Not started. New order: web feed, own Discord and Telegram, email, WebMCP experiment |
+
+**Who Lexer is for:** tech readers. It is a feed and a notifier for AI, dev tools, open source and
+security. Not general tech business, gadgets or science.
+
+This order comes from a review of the repo by Codex, GLM, Grok and Gemini on 2026-12-25, checked by Claude.
 
 ---
 
@@ -47,74 +52,135 @@ Check runs any time:
 
 **When:** done · **Where:** PR #2, PR #3 · **Who:** Claude, merged on your go
 
-### A3. Launch checklist and calibration
+### A3. Clean up runs that die without an error (done 2026-12-12)
 
-**When:** from about 2026-12-15 (3–5 days of good runs after the fix) · **Where:** Claude Code + `specs/001-pipeline-core/launch.md` · **Who:** Claude prepares, you decide labels
+**When:** done · **Where:** PR #4 · **Who:** agy, reviewed by Claude
 
-Work through the unchecked boxes in `specs/001-pipeline-core/launch.md`:
+The hourly watchdog marks any `running` run whose lease has expired as `failed`, with
+`stats.error = "lease expired at <stage>"`.
 
-1. **Check the first runs.** Done 2026-12-12: runs complete, the hourly watchdog runs and alerts
-   reach Discord.
-2. **Wait 3–5 days** so real Items, observations and Star snapshots build up.
-3. **Export** the data:
+### A4. Prove the X fix
+
+**When:** 2027-01-01, when the X budget resets · **Where:** Claude Code · **Who:** Claude checks, you decide
+
+The live API returns `retweet_count`; the adapter expected `repost_count` and rejected every post.
+Merge PR #5 before anyone deploys from `main`. After the first January run:
+
+```
+Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist
+account, and this month's X spend. Also check whether the CohereAI handle still exists.
+```
+
+Two changes make the trial fair:
+
+- Trim the Watchlist. OpenAI, GoogleDeepMind, huggingface, GitHub and Cloudflare already reach
+  Lexer through free RSS feeds. Keep mostly labs that have no feed.
+- Use the first link that doesn't point to x.com or twitter.com. The adapter takes the first link of
+  any kind, which can be the post's own photo.
+
+X is on trial for January. At the end of the month, count the good Stories only X found. If there
+are almost none, disable it and save $5 a month.
+
+### A5. Amazon SES approval
+
+**When:** now, because AWS can take time · **Where:** AWS console · **Who:** you
+
+Check that the account has production access. If the support case has an open question, answer it.
+Nothing else is needed until Feature 4. See ADR-0010.
+
+### A6. Repair the calibration tool
+
+**When:** next · **Where:** own branch and PR · **Who:** Claude, test-first
+
+```
+Fix tools/calibrate using /tdd. The replay must match production: read integer timestamps
+(published_at, removed_at), keep a Story's real lastActivityAt, keep closed Stories closed, handle
+missing embeddings, skip stale arrivals and tracked-only repos as production does. Report off-topic
+rejection and on-topic loss (SC-007a), count a duplicate only when both Stories are Published, and
+reject any point that misses a target. Add hot.rss_contribution to the grid. Load each Item once,
+not once per point. Prove it by comparing a replay with real runs since 2026-12-12.
+```
+
+### A7. Alerts, outside monitor and pre-push check
+
+**When:** after A6 · **Where:** own branch and PR · **Who:** Claude; you fix GitHub billing and create the monitor account
+
+1. Alert on every failed run, including an expired lease, and repeat while the problem lasts.
+2. Alert when a paid Source spends money and stores 0 new Items.
+3. Ping a free outside monitor after each completed run, so silence raises an alarm.
+4. Find out why the 3 runs died. Measure time and memory of a real run first. The main suspect is the
+   match stage: it holds every page of raw vectors, including Stories closed up to 30 days ago,
+   before decoding them. Likely fixes: decode each page as it arrives, load only anchors for closed
+   Stories, and index `items(first_seen_at, id)` and `observations(observed_at)`.
+5. Record an estimated cost before each paid call and correct it afterwards.
+6. Add a pre-push hook: type check, lint, unit tests.
+7. Replace handwritten Source fixtures with real, sanitized responses.
+8. Fetch tracked GitHub repos in parallel. They load one by one today, inside a 3-minute limit.
+9. Fix GitHub Actions billing so CI runs again.
+
+### A8. Match the scope: relevance examples and the Security Topic
+
+**When:** after A6 · **Where:** own branch and PR · **Who:** Claude drafts, you approve the examples
+
+Rewrite `seed/relevance_references.json`: AI, dev tools, open source and security are on-topic;
+general news, science, gadgets and startup business are off-topic. Today there are 30 on-topic
+examples and only 10 off-topic ones, which tilts the check towards passing. Balance them, using real
+off-topic Items from production. Bump `relevance.version`. Add
+`Security` to the Topic type, the summary schema and prompt, and the D1 check constraint. The
+glossary already has five Topics; the code still has four.
+
+In the same PR, make each Hot score baseline shrink towards `hot.defaults`. It shrinks towards the
+previous run's baseline today, so changing the defaults has almost no effect on existing Sources.
+
+### A9. Label and calibrate
+
+**When:** after A6 and A8 · **Where:** Claude Code + `specs/001-pipeline-core/launch.md` · **Who:** Claude prepares, you decide labels
+
+1. **Export** the data:
 
    ```
    ! npx wrangler d1 export lexer --remote --output=tools/calibrate/data/dump.sql
    ```
 
-4. **Label** 100+ real Items, including boundary pairs:
+2. **Label** 100+ real Items from after 2026-12-12, including boundary pairs:
 
    ```
    Help me label 100+ Items from tools/calibrate/data/dump.sql into tools/calibrate/labels.jsonl
    per tools/calibrate/README.md. Show me boundary pairs first; I decide each label.
    ```
 
-5. **Run calibration** and pick settings that meet SC-003, SC-007a and SC-009:
+3. **Run calibration** and pick settings that meet SC-003, SC-007a and SC-009:
 
    ```
    ! npm run calibrate -- --labels tools/calibrate/labels.jsonl
    ```
 
-6. **Apply** `match.t_match`, `match.t_anchor`, `relevance.threshold`, `hot.map_knots` and
-   `publish.bar` with `wrangler d1 execute lexer --remote --command "update settings ..."`.
-7. **Copied-text spot check.** Read 20 Published Stories and confirm none contains copied article
-   text (SC-008). Repeat before every release.
+4. **Apply** everything except `publish.bar` with
+   `wrangler d1 execute lexer --remote --command "update settings ..."`. The bar stays at 99 until
+   A10 passes.
 
-### A4. Email switch preparation (Cloudflare Email Service)
+If no relevance threshold meets SC-007a, spec a Haiku on-topic check before Publishing. New match
+settings only affect new Items: existing Stories stay as they are and stay unpublished.
 
-**When:** before Feature 3; only the Cloudflare answer is left · **Where:** Cloudflare dashboard + terminal · **Who:** Claude, you relay the answer
+### A10. Test real summaries in private
 
-See ADR-0009. Lexer now sends email through Cloudflare Email Service, not Amazon SES.
+**When:** after A9 · **Where:** Claude Code · **Who:** Claude runs, you read the results
 
-1. **Onboard the sending subdomain.** Done 2026-12-12 with:
-
-   ```
-   ! npx wrangler email sending enable digest.lexer.news
-   ```
-
-   This adds MX, SPF and DKIM only on `cf-bounce.digest.lexer.news`. The Zoho MX on `lexer.news`
-   stays as it is.
-2. **Ask Cloudflare whether opt-in Digests are allowed.** Asked 2026-12-12 in support case
-   #02485557 (the FAQ says "transactional only"). **Waiting for the answer.** When it arrives,
-   record it in ADR-0009. If the answer is no, go back to SES with a new ADR.
-3. **Budget alert.** Done: a $1.00 account budget alert already exists (Billing → Billable Usage).
-4. **Retire SES** after Feature 3 ships and Cloudflare says yes: delete the `lexer-ses` IAM access key, the SES identity,
-   its DKIM and MAIL FROM DNS records, and the `SES_*` lines in `.dev.vars`.
-
-### A5. Clean up runs that die without an error (done 2026-12-12)
-
-**When:** done · **Where:** delegated to agy (gemini-4-neon-medium), reviewed by Claude · **Who:** Claude
-
-A run killed mid-way (for example at the Worker's time limit) used to stay `running` forever. The
-hourly watchdog now marks any `running` run whose lease has expired as `failed`, with
-`stats.error = "lease expired at <stage>"`. The two stuck production rows (2026-11-11 and
-2026-12-12 00:00) are cleaned up by the first watchdog tick after deploy.
+1. Make one live Haiku call first. The request combines `thinking: disabled` with a low effort
+   setting, and the API has never been asked to accept that.
+2. Write 20–30 real Haiku summaries without Publishing the Stories. Test the Gemma fallback and
+   links-only mode too.
+3. Read each one: correct, neutral, and no copied article text (SC-008).
+4. Make sure a Story always has a Headline before it is Published, and cap summary retries.
+5. Then set `publish.bar`, and check that Published Stories per day meet SC-009.
 
 ---
 
 ## Phase B: Features 2–5
 
-Run the full cycle (Phase C, steps 1–11) once for each feature, in this order. Use a fresh Claude
+A feature is done when it works in production on real data, not when its tasks are ticked.
+
+Run the full cycle (Phase C, steps 1–12) once for each feature, in this order. Use a fresh Claude
 Code session for each feature, and run steps 1–7 in one unbroken context.
 
 ### Feature 2: Web feed
@@ -127,47 +193,75 @@ Step 1 prompt:
 /speckit-specify Feature 2 "Web feed" for Lexer. Use GLOSSARY.md terms exactly and respect
 docs/adr/*. Build on the Published Stories from Feature 1. Home page shows the Hot feed (sorted
 by Hot score, Hot Stories get a badge) with a Latest tab and Topic chips (Models, Tools, Repos,
-Industry). Pagination is a "Load more" button backed by crawlable /page/N URLs. Each Story has a
-Story page with its Headline, summary, Topic, every Item's link and its Bump timeline, plus a
-"previously" link when a Story replaced an older one. The Archive lets readers browse every
-Story by date and Topic. Admin page at /admin, behind Cloudflare Access, lets the Admin Pin,
-Hide and Merge Stories. Server-rendered Astro on Workers, English only, no tracking cookies
-(Cloudflare Web Analytics only), never show copied article text. Out of scope: search, email,
-Channels, WebMCP.
+Security, Industry). Pagination is a "Load more" button backed by crawlable /page/N URLs. Each
+Story has a Story page with its Headline, summary, Topic, every Item's link and its Bump timeline,
+plus a "previously" link when a Story replaced an older one. The Archive lets readers browse every
+Story by date and Topic. Also: an RSS feed, a JSON feed, sitemap, robots.txt, an /about page (the
+fetch User-Agent links to it) and a privacy page. Admin page at /admin, behind Cloudflare Access,
+lets the Admin Pin, Hide and Merge Stories. Server-rendered Astro on Workers, English only, no
+tracking cookies (Cloudflare Web Analytics only), never show copied article text. Out of scope:
+search, email, Channels, WebMCP.
 ```
 
-Extra for this feature: fix `e2e.config.ts` first. `APP_URL` defaults to port 3000, but Astro dev
-runs on 4321. Reader-flow e2e tests (step 8):
+Extra for this feature: `e2e.config.ts` already defaults `APP_URL` to Astro dev's port 4321, so
+no config fix is needed. Reader-flow e2e tests (step 8):
 
 ```
-Use the e2e skill: write tests/feed.e2e.ts covering the Hot feed, Topic chip filtering and
-/page/2 pagination, with locator assertions on the outcome. Agent steps only where the UI is fuzzy.
+Use the e2e skill: write tests/feed.e2e.ts covering the Hot feed, Topic chip filtering, Load more
+and /page/2, a Story page with its Item links, and /admin refusing strangers. Use locator
+assertions on the outcome. No agent steps in CI.
 ```
 
-### Feature 3: Email Digest
+Write the first e2e test with the first page, and run the suite in CI from then on. After each
+deploy, run one small check against the live site.
 
-**When:** after Feature 2 is merged, and after A4 · **Where:** new Claude Code session · **Who:** Claude, you answer clarifications
+**Before the public launch:** give about 10 tech readers a private version for a week. Ask what was
+useful, what was missing, and whether they came back.
+
+### Feature 3: Lexer's own Discord and Telegram
+
+**When:** after Feature 2 is live · **Where:** new Claude Code session · **Who:** Claude, you answer clarifications
 
 Step 1 prompt:
 
 ```
-/speckit-specify Feature 3 "Email Digest" for Lexer. Use GLOSSARY.md terms exactly and respect
-docs/adr/* (Cloudflare Email Service per ADR-0009). Readers create an email Subscription with no
-account: email address, chosen Topics, Cadence daily (default) or weekly. The sign-up form is
-protected by Turnstile and rate limits. Double opt-in: nothing is sent until the confirmation
-link is clicked. The Digest holds the top 10 Stories from the last 24h (last 7 days for weekly),
-grouped by Topic, skipping empty Topics, each with Headline, 1–2 line summary and a link to the
-Story page. Daily sends at 07:00 UTC, weekly on Mondays at 07:00 UTC, fanned out through Queues.
-Emails go out through the Worker's send_email binding from digest.lexer.news, with HTML and
-plain-text parts. Every email carries RFC 8058 one-click unsubscribe headers (List-Unsubscribe
-with an HTTPS URL, List-Unsubscribe-Post) plus a visible link; unsubscribing deletes the
-Subscription immediately. A Queues event subscription on the sending domain delivers
-message.bounced and message.complained events to a consumer that deletes the Subscription on a
-hard bounce or complaint. A monthly send counter in D1 stops paid sending at a configured limit
-(Constitution V), and E_DAILY_LIMIT_EXCEEDED is retried later, never dropped silently. Store only
-the email address, Topics and Cadence; no open or click tracking; reader data never goes to an
-LLM. Out of scope: Discord, Telegram, per-timezone sending, accounts.
+/speckit-specify Feature 3 "Discord & Telegram Channels" for Lexer. Use GLOSSARY.md terms exactly
+and respect docs/adr/*. Lexer posts to its own Channels only. Daily Digest: the top 10 Stories
+from the last 24h, grouped by Topic, skipping empty Topics, each with Headline, 1-2 line summary
+and a link to the Story page, posted at 07:00 UTC to Discord #daily-digest and Telegram
+@lexer_daily. Weekly Digest: the last 7 days, Mondays at 07:00 UTC, to @lexer_weekly. Big Story
+alert: one Story posted to Discord and Telegram as soon as its Hot score passes a separate, much
+higher bar; at most 3 a day, never the same Story twice. Fan out through Queues so one failing
+Channel never blocks another, and never post the same Digest twice after a retry. Build Digest
+selection as a pure module that email reuses later. Out of scope: reader-pasted webhooks,
+per-reader Topics or Cadence, Telegram bot chats, email.
 ```
+
+### Feature 4: Email Digest
+
+**When:** after Feature 3 is live and SES has production access (step A5) · **Where:** new Claude Code session · **Who:** Claude, you answer clarifications
+
+Step 1 prompt:
+
+```
+/speckit-specify Feature 4 "Email Digest" for Lexer. Use GLOSSARY.md terms exactly and respect
+docs/adr/* (Amazon SES per ADR-0010). Readers create a Subscription with no account: email
+address, chosen Topics, Cadence daily (default) or weekly. The sign-up form is protected by
+Turnstile and rate limits. Double opt-in: nothing is sent until the confirmation link is clicked.
+Reuse Feature 3's Digest selection and send times, filtered by the reader's Topics and fanned out
+through Queues. Emails go through the SES HTTPS API from a Worker, with HTML and plain-text parts.
+Every email carries RFC 8058 one-click unsubscribe headers (List-Unsubscribe with an HTTPS URL,
+List-Unsubscribe-Post) plus a visible link; unsubscribing deletes the Subscription immediately. An
+SES configuration set publishes bounces and complaints to SNS; a Worker verifies the SNS signature
+and deletes the Subscription on a hard bounce or complaint. Sending pauses if bounce or complaint
+rates rise. A monthly send counter in D1 stops sending at a configured limit (Constitution V), and
+a throttled send is retried later, never dropped silently. Store only the email address, Topics
+and Cadence; no open or click tracking; reader data never goes to an LLM. Out of scope:
+per-timezone sending, accounts.
+```
+
+Before this feature stores reader data, set up D1 backups and delete old observations, Star
+snapshots and baselines on a schedule.
 
 Extra for this feature, at step 3 (Plan):
 
@@ -178,53 +272,32 @@ unsubscribe. Constraints: plain-text-friendly, no tracking, renders in Gmail dar
 ```
 
 ```
-/research Current Cloudflare Email Service limits (daily quota for new accounts, recipients per
-send, header allowlist), event subscription payloads for message.bounced/complained, and local
-dev behaviour of the send_email binding. Cite developers.cloudflare.com.
+/research Amazon SES v2 API from a Cloudflare Worker: request signing, sending quotas and
+throttling errors, custom List-Unsubscribe headers, configuration sets with SNS bounce and
+complaint payloads, and SNS signature verification. Cite docs.aws.amazon.com.
 ```
 
-### Feature 4: Discord & Telegram Channels
+### Feature 5: WebMCP experiment
 
-**When:** after Feature 3 is merged · **Where:** new Claude Code session · **Who:** Claude, you answer clarifications
+**When:** after Feature 3 is live; optional · **Where:** new Claude Code session · **Who:** Claude, you decide if it's worth it
 
-Step 1 prompt:
+WebMCP is still a browser trial and its API has moved from `navigator` to `document`. Check the
+current status first, and stop if browsers dropped it.
 
 ```
-/speckit-specify Feature 4 "Discord & Telegram Channels" for Lexer. Use GLOSSARY.md terms
-exactly and respect docs/adr/*. Reuse Feature 3's Digest selection and Cadence. Discord: a
-reader pastes a webhook URL for their own server's channel, chooses Topics and Cadence, and
-Lexer checks it with a test message before saving the Subscription. The form is protected by
-Turnstile and rate limits. A webhook that returns "unknown webhook" or keeps failing deletes
-its Subscription. Lexer also posts every daily Digest to its own server's #daily-digest
-webhook. Telegram: the bot posts the daily Digest to @lexer_daily and the weekly Digest to
-@lexer_weekly; Telegram channels always get every Topic. Same send times as email (07:00 UTC,
-weekly on Mondays), fanned out through Queues so one failing Channel never blocks another.
-Store only the webhook URL, Topics and Cadence. Out of scope: instant alerts, per-user Telegram
-bot chats, Discord bot hosting.
+/research Current WebMCP status: supported browsers, trial end date, and the current API location
+and shape. Cite the specification and developer.chrome.com.
 ```
 
-### Feature 5: WebMCP tools
-
-**When:** after Feature 4 is merged · **Where:** new Claude Code session · **Who:** Claude, you answer clarifications
-
-Step 1 prompt:
+Then the step 1 prompt:
 
 ```
 /speckit-specify Feature 5 "WebMCP tools" for Lexer. Use GLOSSARY.md terms exactly and respect
-docs/adr/*. Expose tools on lexer.news through navigator.modelContext so browser agents can use
-Lexer without scraping: get_hot_stories (optional Topic filter), list_stories (by date range and
-Topic, paginated), get_story (by id: Headline, summary, Topic, Item links, Bump timeline) and
-subscribe_email (email, Topics, Cadence; still goes through double opt-in and the same rate
-limits as the form). Tools return structured JSON matching what the Story pages show, only for
-Published Stories, never hidden ones. Out of scope: search, write tools other than
-subscribe_email, authentication.
-```
-
-Extra for this feature, at step 8:
-
-```
-Use the e2e skill: write tests/webmcp.e2e.ts that calls each navigator.modelContext tool
-(get_hot_stories, list_stories, get_story, subscribe_email) and asserts the returned JSON.
+docs/adr/*. Expose two read-only tools through the current WebMCP API: get_hot_stories (optional
+Topic filter) and get_story (Headline, summary, Topic, Item links, Bump timeline). They are a thin
+layer over the JSON feed from Feature 2 and return only Published Stories, never hidden ones. The
+site works the same without WebMCP. Out of scope: write tools, email sign-up, search,
+authentication.
 ```
 
 ---
@@ -257,12 +330,12 @@ If a gap turns out to be a real design question rather than a missing detail, ru
 
 ```
 /speckit-plan Stack per constitution: TypeScript, Cloudflare Workers (web + pipeline), Cron every
-3h, D1, Queues, Workers AI bge-m3, AI Gateway → Claude Haiku 5.5, Cloudflare Email Service,
+3h, D1, Queues, Workers AI bge-m3, AI Gateway → Claude Haiku 5.5, Amazon SES,
 Vitest. Design the feature's domain logic as deep modules with small interfaces that can be
 tested without bindings or network. Fill the Constitution Check for all 8 principles.
 ```
 
-When the plan reaches a real fork, run a debate before deciding:
+Run a debate only for a decision that is expensive or hard to reverse:
 
 ```
 /options-challenge Log File: <topic>. Decision Brief: <the decision>. Options: (A) ..., (B) ...,
@@ -289,9 +362,9 @@ When a question needs running code to answer, `/handoff` a prototype session, ru
 `/prototype <the question>` there, then `/handoff` the result back and cite it in `plan.md`. A
 big decision gets an ADR through `/domain-modeling`.
 
-### Step 4: Checklist
+### Step 4: Checklist (risky features only)
 
-**When:** after plan · **Where:** same session · **Who:** Claude, you tick
+**When:** after plan, if the feature touches money, reader data, security or migrations · **Where:** same session · **Who:** Claude, you tick
 
 ```
 /speckit-checklist Requirements quality for: budget caps and fallbacks, failure handling,
@@ -300,16 +373,16 @@ privacy (Constitution VII), and Source terms compliance (Constitution VI).
 
 ### Step 5: Tasks
 
-**When:** after checklist · **Where:** same session · **Who:** Claude
+**When:** after plan, or after the checklist · **Where:** same session · **Who:** Claude
 
 ```
 /speckit-tasks Mark each task with a delegation lane: [risky], [feature], [ui], or [mechanical].
 Domain-logic tasks start with a failing Vitest test. Reader-flow tasks include an e2e test task.
 ```
 
-### Step 6: Analyze
+### Step 6: Analyze (risky features only)
 
-**When:** after tasks · **Where:** same session · **Who:** Claude, you approve fixes
+**When:** after tasks, for the same features as step 4 · **Where:** same session · **Who:** Claude, you approve fixes
 
 ```
 /speckit-analyze
@@ -319,7 +392,7 @@ Fix every CRITICAL or HIGH finding before writing any code.
 
 ### Step 7: Phase boundary
 
-**When:** after analyze is clean · **Where:** same session · **Who:** you
+**When:** after tasks, or after analyze is clean · **Where:** same session · **Who:** you
 
 Commit the spec artifacts. Then choose: `/clear` if tasks.md is self-contained (usual), or
 `/compact` if the session still holds useful context that isn't written down.
@@ -334,7 +407,7 @@ A [risky] task with domain logic, done here test-first:
 
 ```
 Implement T012 from specs/NNN-feature/tasks.md using /tdd. One red-green slice at a time.
-Mock only at system boundaries (D1, fetch, AI Gateway, send_email).
+Mock only at system boundaries (D1, fetch, AI Gateway, SES). Use real recorded API responses.
 ```
 
 A [feature] task, delegated to Codex:
@@ -358,25 +431,21 @@ Use the e2e MCP to open http://localhost:4321/stories/<id>, take a screenshot, a
 Story page shows Headline, Topic, all source links and the Bump timeline.
 ```
 
-### Step 9: Guards before every commit
+### Step 9: Checks and guards
 
-**When:** before every commit · **Where:** same session · **Who:** Claude
+**When:** checks before every push, guards once before the PR · **Where:** same session · **Who:** Claude
 
-```
-Use test-guard on the tests changed in this task.
-Use clean-code-guard on the production diff for this task.
-```
-
-If a README or API doc changed:
-
-```
-Use docs-guard on the changed docs.
-```
-
-Then type check, unit tests, e2e if a reader flow changed, and commit:
+Before every push (a hook does this once step A7 is done):
 
 ```
 ! npm run typecheck && npm run lint && npm test
+```
+
+Before opening the PR, and again if its code changes later:
+
+```
+Use test-guard and clean-code-guard on the full diff against main. If a README or API doc changed,
+use docs-guard on it too. Run the e2e tests if a reader flow changed.
 ```
 
 ### Step 10: Review and PR
@@ -387,12 +456,21 @@ Then type check, unit tests, e2e if a reader flow changed, and commit:
 /code-review against main
 ```
 
-Then type `/ship` to push and open the PR. Merge when CI passes. CI runs model-free e2e tests and
-replays only.
+Then type `/ship` to push and open the PR. Merge when CI passes. CI never calls a live model.
 
-### Step 11: Retro
+### Step 11: Prove it in production
 
-**When:** after merge, before clearing the session · **Where:** same session · **Who:** Claude, you decide
+**When:** right after merge and deploy · **Where:** same session · **Who:** Claude checks, you confirm
+
+```
+Prove this feature works in production on real data: wait for a real run or request, check the
+stored rows and the output a reader sees, check spend, and check that a failure raises an alert.
+Report the evidence. The feature isn't done until this passes.
+```
+
+### Step 12: Retro
+
+**When:** after step 11, before clearing the session · **Where:** same session · **Who:** Claude, you decide
 
 ```
 /retro
@@ -431,15 +509,15 @@ feature at step 1.
 | `/prototype` + `/handoff` (Matt) | Claude | Step 3, when a question needs running code to answer |
 | `/codebase-design` (Matt) | Claude | Step 3, designing module interfaces and seams |
 | `/research` (Matt) | Claude, background | Step 3, API and docs facts |
-| Debate skills (`strategy-debate`, `options-challenge`, `creator-critic`) | Claude + Codex | Step 3, decisions with real uncertainty |
+| Debate skills (`strategy-debate`, `options-challenge`, `creator-critic`) | Claude + Codex | Step 3, expensive or hard-to-reverse decisions only |
 | `/wizard` (Matt) | You, in a terminal | Accounts, secrets, DNS, console procedures |
 | `/tdd` (Matt) | Claude, or a delegate | Step 8, all domain logic |
 | `codex-delegate` / `agy-delegate` | Codex / Antigravity | Step 8, well-specified tasks |
 | `e2e` skill + e2e MCP | Claude | Step 8, reader flows; checking a change in the running app |
-| `test-guard`, `clean-code-guard`, `docs-guard` | Claude, Codex, Antigravity | Step 9, before every commit |
+| `test-guard`, `clean-code-guard`, `docs-guard` | Claude, Codex, Antigravity | Step 9, once per PR |
 | `/code-review` (Matt) | Claude | Step 10, end of each feature |
 | `/ship`, `/pr` | Claude | Step 10, push and PR body |
-| `/retro` (Matt) | Claude | Step 11, after each feature |
+| `/retro` (Matt) | Claude | Step 12, after each feature |
 | `/diagnosing-bugs` (Matt) | Claude | Whenever something breaks in a way that's hard to explain |
 | `/improve-codebase-architecture` (Matt) | Claude | Between features, as upkeep |
 | `/wait-what` (Matt) | Claude | Any time an answer was unclear |
@@ -467,7 +545,7 @@ tier, fine for mechanical work. Carbon is meant for long, deep tasks and isn't n
 small, well-specified tasks. agy also offers Claude Opus/Sonnet 5.5, but those share a separate
 quota; check `agy usage` before relying on them.
 
-Rule: Claude reviews every delegated diff and runs the guards before it lands (Constitution IV).
+Rule: Claude reviews every delegated diff and runs the checks before it lands; the guards run on the whole PR (Constitution IV).
 
 ### Other run-books
 

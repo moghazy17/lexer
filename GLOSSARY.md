@@ -1,6 +1,6 @@
 # Lexer
 
-Lexer (lexer.news) is a public site that collects trending news about AI models, software, dev tools and GitHub repos, so readers can follow what's trending without social media.
+Lexer (lexer.news) is a public site that collects trending news about AI, dev tools, open source and security, so tech readers can follow what's trending without social media.
 
 ## Content
 
@@ -25,11 +25,11 @@ A GitHub repo's star count saved at one ingest run. The change between a repo's 
 _Avoid_: Star history, star count (when meaning the saved reading)
 
 **Relevance check**:
-The test a Story must pass before it can be Published: is it about AI models, software, dev tools or repos? A Story that fails is kept and keeps absorbing Items, but is not Published unless it is Pinned.
+The test a Story must pass before it can be Published: is it about AI, dev tools, open source or security? A Story that fails is kept and keeps absorbing Items, but is not Published unless it is Pinned.
 _Avoid_: Filter, moderation, spam check
 
 **Hot**:
-Describes a Story whose Hot score is high enough to get a badge in the feed. Hot does not affect delivery; Channels only receive Digests.
+Describes a Story whose Hot score is high enough to get a badge in the feed. A Hot Story is not sent to Channels by itself; only a Digest or a Big Story alert is.
 _Avoid_: Trending, viral, top
 
 **Published**:
@@ -49,7 +49,7 @@ Lexer's own page for one Story, showing its summary, Topic, every Item's link an
 _Avoid_: Article page, detail view
 
 **Topic**:
-One of a fixed set of categories a Story belongs to: Models, Tools, Repos, Industry.
+One of a fixed set of categories a Story belongs to: Models, Tools, Repos, Security, Industry.
 _Avoid_: Tag, category, section
 
 **Archive**:
@@ -79,13 +79,17 @@ A way Stories reach readers outside the website: email, Discord or Telegram.
 _Avoid_: Platform, integration, medium
 
 **Subscription**:
-A reader's request to receive Digests on one Channel. It needs no account.
+A reader's request to receive email Digests. It needs no account. Discord and Telegram readers join Lexer's own server or channels instead.
 _Avoid_: Account, signup, membership
 
 **Cadence**:
-How often a Subscription receives a Digest: daily by default, weekly as an option.
+How often a Digest goes out: daily by default, weekly as an option.
 _Avoid_: Frequency, schedule
 
 **Digest**:
-A curated set of Stories sent to a Subscription at its Cadence.
+A curated set of Stories sent to a Subscription, or posted to Lexer's own Discord and Telegram, at a Cadence.
 _Avoid_: Newsletter, roundup, summary
+
+**Big Story alert**:
+A single Story posted to Lexer's own Discord and Telegram as soon as its Hot score passes a much higher bar than Published. At most 3 a day. Not the same as an Admin alert, which reports a pipeline problem.
+_Avoid_: Breaking news, push, notification

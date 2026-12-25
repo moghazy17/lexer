@@ -236,21 +236,17 @@ stage "Cloudflare: API token"
 say "One token for wrangler and for the agent's Cloudflare API calls."
 open_url "https://dash.cloudflare.com/profile/api-tokens"
 step "Create Token -> Create Custom Token. Name it: lexer-dev."
-step "Account permissions (Edit): Workers Scripts, D1, Queues, Workers AI, AI Gateway, Turnstile, Access: Apps and Policies, Email Sending."
+step "Account permissions (Edit): Workers Scripts, D1, Queues, Workers AI, AI Gateway, Turnstile, Access: Apps and Policies."
 step "Zone permissions (Edit): DNS, Workers Routes. Zone resources: Specific zone -> lexer.news."
 step "Continue to summary -> Create Token -> copy it (shown only once)."
 ask_secret CLOUDFLARE_API_TOKEN "Paste the Cloudflare API token:"
 write_env CLOUDFLARE_API_TOKEN "$CLOUDFLARE_API_TOKEN"
 
-stage "Cloudflare Email Sending: onboard the Digest sending domain"
-say "Digests send through Cloudflare Email Service (ADR-0009). No API keys: the Worker uses a send_email binding."
-say "Onboarding only adds records on cf-bounce.<domain>; the Zoho MX on lexer.news is untouched."
-if ! done_already "digest.lexer.news shows as onboarded in Email Sending"; then
-  open_url "https://dash.cloudflare.com/?to=/:account/email-service/sending"
-  step "Onboard Domain -> pick digest.lexer.news (a subdomain keeps Digest reputation apart from Zoho mail)."
-  step "Review the cf-bounce MX, SPF and DKIM records -> Done. The existing _dmarc record is kept."
-  note "Or from a terminal: npx wrangler email sending enable digest.lexer.news"
-  step "Verification usually takes 5-15 minutes. No need to wait here."
+stage "Amazon SES: production access"
+say "Email Digests send through Amazon SES (ADR-0010). The lexer.news identity and the lexer-ses key already exist."
+if ! done_already "SES shows production access granted"; then
+  open_url "https://console.aws.amazon.com/ses/home?region=us-east-1#/account"
+  step "Check the account status. If it still says sandbox, open the AWS support case and answer any question there."
   pause
 fi
 
