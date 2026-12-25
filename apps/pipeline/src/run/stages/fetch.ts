@@ -18,14 +18,14 @@ import { readWatchlistState, writeRssState, writeWatchlistState, type RssState, 
 import type { RunContext } from '../runPipeline.js';
 
 export const SOURCE_DEADLINE_MS = 3 * 60_000;
-interface FetchOptions { allowRead?: (estimateUsd: number) => boolean }
+interface FetchOptions { allowRead?: (estimateUsd: number) => boolean; onSpend?: (usd: number) => Promise<void> }
 
 function buildSource(row: SourceRow, ctx: RunContext, watchlist: readonly WatchlistState[], options: FetchOptions): Source {
   switch (row.kind) {
     case 'hn': return new HnSource(ctx.cfg.hn.minPoints);
     case 'hf_models': return new HfModelsSource(ctx.env.HF_TOKEN ?? '');
     case 'hf_papers': return new HfPapersSource(ctx.env.HF_TOKEN ?? '');
-    case 'x': return new XSource(ctx.env.X_BEARER ?? '', watchlist, options.allowRead);
+    case 'x': return new XSource(ctx.env.X_BEARER ?? '', watchlist, options.allowRead, options.onSpend);
     case 'github': return new GithubSource(ctx.env.GITHUB_TOKEN ?? '');
     case 'rss': {
       if (!row.url) throw new Error(`RSS Source has no URL: ${row.id}`);
@@ -107,6 +107,20 @@ async function trackedRepos(db: D1Database, runId: string): Promise<string[]> {
     .filter((repo): repo is string => repo !== undefined))];
 }
 
+function paidSpend(stats: RunContext['stats']): Record<string, number> {
+  const value = stats.paidSpend;
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, number> : {};
+}
+
+function priorNewItems(stats: RunContext['stats'], sourceId: string): number {
+  if (typeof stats.xNewItems === 'number') return stats.xNewItems;
+  const sources = stats.sources;
+  if (!sources || typeof sources !== 'object' || Array.isArray(sources)) return 0;
+  const row = sources[sourceId];
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return 0;
+  return typeof row.newItems === 'number' ? row.newItems : 0;
+}
+
 async function saveOutcomes(ctx: RunContext, outcomes: readonly Outcome[]): Promise<void> {
   ctx.stats.sources = Object.fromEntries(outcomes.map(outcome => [outcome.sourceId, { ...outcome }]));
   await new Db(ctx.db).insertMany('run_sources', ['run_id', 'source_id', 'status', 'fetched', 'new_items', 'error'],
@@ -130,9 +144,19 @@ export async function fetchStage(ctx: RunContext, options: FetchOptions = {}): P
     listEnabledSources(ctx.db),
     readWatchlistState(ctx.db), listRecheck(ctx.db),
   ]);
-  const outcomes = await Promise.all(sources.results.filter(row => row.kind !== 'github').map(row =>
-    fetchSource(ctx, { row, watchlist, recheck: row.kind === 'hn' ? recheck.hnIds
-      : row.kind === 'hf_models' ? recheck.hfModelIds : row.kind === 'hf_papers' ? recheck.hfPaperIds : [], repos: [], options: guardedOptions })));
+  const outcomes = await Promise.all(sources.results.filter(row => row.kind !== 'github').map(async row => {
+    const sourceOptions: FetchOptions = row.kind !== 'x' ? guardedOptions : { ...guardedOptions, onSpend: async usd => {
+      const spent = paidSpend(ctx.stats);
+      spent[row.id] = (spent[row.id] ?? 0) + usd;
+      ctx.stats.paidSpend = spent;
+    } };
+    const outcome = await fetchSource(ctx, { row, watchlist, recheck: row.kind === 'hn' ? recheck.hnIds
+      : row.kind === 'hf_models' ? recheck.hfModelIds : row.kind === 'hf_papers' ? recheck.hfPaperIds : [], repos: [], options: sourceOptions });
+    if (row.kind !== 'x') return outcome;
+    const merged = { ...outcome, newItems: outcome.newItems + priorNewItems(ctx.stats, row.id) };
+    ctx.stats.xNewItems = merged.newItems;
+    return merged;
+  }));
   if (capReachedNow) await queueCapAlert(ctx, 'x');
   // GitHub needs repository identities discovered by every other Source in this run.
   const repos = await trackedRepos(ctx.db, ctx.runId);

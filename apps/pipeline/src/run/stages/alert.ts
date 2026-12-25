@@ -1,4 +1,4 @@
-import { nextSourceHealth, type SourceHealth } from '../../domain/health.js';
+import { nextSourceHealth, paidSourceEmptyAlert, type SourceHealth } from '../../domain/health.js';
 import { redactSecrets } from '../../domain/redact.js';
 import type { Env } from '../../env.js';
 import { knownSecrets } from '../secrets.js';
@@ -42,6 +42,16 @@ async function updateHealth(ctx: RunContext): Promise<void> {
   if (await hasOpenAlert(ctx.db, 'pipeline_stalled', 'pipeline')) statements.push(...alertStatements(ctx.db, {
     kind: 'pipeline_recovered', subject: 'pipeline', openedAt: ctx.now, lastCompletedAt: ctx.now, runId: ctx.runId,
   }));
+  const spentBySource = ctx.stats.paidSpend && typeof ctx.stats.paidSpend === 'object' && !Array.isArray(ctx.stats.paidSpend)
+    ? ctx.stats.paidSpend as Record<string, number> : {};
+  for (const row of rows.results) {
+    if (row.kind !== 'x') continue;
+    const alert = paidSourceEmptyAlert({
+      sourceId: row.id, sourceName: row.name, spentUsd: spentBySource[row.id] ?? 0, newItems: row.new_items,
+      skipped: row.status === 'skipped_cap', runId: ctx.runId, now: ctx.now,
+    });
+    if (alert) statements.push(...alertStatements(ctx.db, alert));
+  }
   statements.push(healthAppliedStatement(ctx.db, ctx.runId));
   await ctx.db.batch(statements);
   ctx.stats.alertHealthApplied = 1;

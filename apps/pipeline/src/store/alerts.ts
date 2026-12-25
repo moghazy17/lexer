@@ -8,10 +8,15 @@ export async function openAlert(db: D1Database, alert: AlertMessage): Promise<vo
 }
 
 export function alertStatements(db: D1Database, alert: AlertMessage): D1PreparedStatement[] {
-  const resolvedAt = alert.kind === 'source_recovered' || alert.kind === 'pipeline_recovered' ? alert.openedAt : null;
+  const resolvedAt = alert.kind === 'source_recovered' || alert.kind === 'pipeline_recovered'
+    || alert.kind === 'run_failed' || alert.kind === 'paid_source_empty' ? alert.openedAt : null;
   const statements: D1PreparedStatement[] = [];
-  if (resolvedAt !== null) statements.push(db.prepare('UPDATE alerts SET resolved_at = ? WHERE kind = ? AND subject = ? AND resolved_at IS NULL')
-    .bind(resolvedAt, alert.kind === 'source_recovered' ? 'source_failing' : 'pipeline_stalled', alert.subject));
+  if (alert.kind === 'pipeline_stalled') statements.push(db.prepare('UPDATE alerts SET resolved_at = ? WHERE kind = ? AND subject = ? AND resolved_at IS NULL')
+    .bind(alert.openedAt, 'pipeline_stalled', alert.subject));
+  if (resolvedAt !== null && (alert.kind === 'source_recovered' || alert.kind === 'pipeline_recovered')) {
+    statements.push(db.prepare('UPDATE alerts SET resolved_at = ? WHERE kind = ? AND subject = ? AND resolved_at IS NULL')
+      .bind(resolvedAt, alert.kind === 'source_recovered' ? 'source_failing' : 'pipeline_stalled', alert.subject));
+  }
   statements.push(db.prepare(`INSERT INTO alerts (id, kind, subject, opened_at, resolved_at, payload) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT DO NOTHING`).bind(ulid(), alert.kind, alert.subject, alert.openedAt, resolvedAt, JSON.stringify(alert)));
   return statements;
@@ -33,8 +38,12 @@ export async function markSent(db: D1Database, ids: readonly string[], now: numb
 }
 
 export async function hasOpenAlert(db: D1Database, kind: AlertMessage['kind'], subject: string): Promise<boolean> {
-  return (await db.prepare('SELECT 1 FROM alerts WHERE kind = ? AND subject = ? AND resolved_at IS NULL')
-    .bind(kind, subject).first()) !== null;
+  return (await readOpenAlert(db, kind, subject)) !== null;
+}
+
+export async function readOpenAlert(db: D1Database, kind: AlertMessage['kind'], subject: string): Promise<{ opened_at: number } | null> {
+  return db.prepare('SELECT opened_at FROM alerts WHERE kind = ? AND subject = ? AND resolved_at IS NULL')
+    .bind(kind, subject).first<{ opened_at: number }>();
 }
 
 export async function closeExpiredCaps(db: D1Database, period: string, now: number): Promise<void> {
@@ -44,9 +53,9 @@ export async function closeExpiredCaps(db: D1Database, period: string, now: numb
 }
 
 export interface SourceHealthRow {
-  id: string; name: string; consecutive_failures: number; alert_open: number;
+  id: string; kind: string; name: string; consecutive_failures: number; alert_open: number;
   last_error: string | null; last_success_at: number | null;
-  status: 'ok' | 'failed' | 'skipped_cap'; error: string | null;
+  status: 'ok' | 'failed' | 'skipped_cap'; error: string | null; new_items: number;
 }
 
 export function sourceHealthStatement(db: D1Database, health: import('../domain/health.js').SourceHealth, id: string): D1PreparedStatement {
@@ -60,7 +69,7 @@ export async function readHealthApplied(db: D1Database, runId: string) {
 }
 
 export async function listRunSourceHealth(db: D1Database, runId: string) {
-  return db.prepare(`SELECT s.*, r.status, r.error FROM sources s
+  return db.prepare(`SELECT s.*, r.status, r.error, r.new_items FROM sources s
     JOIN run_sources r ON r.source_id = s.id WHERE r.run_id = ?`).bind(runId).all<SourceHealthRow>();
 }
 

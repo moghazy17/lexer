@@ -16,7 +16,9 @@ export type HealthAlert =
   | (Alert & { readonly kind: 'source_failing'; readonly sourceName: string; readonly lastError: string; readonly lastSuccessAt: Ms | undefined; readonly failedRuns: number })
   | (Alert & { readonly kind: 'source_recovered'; readonly sourceName: string; readonly failedRuns: number })
   | (Alert & { readonly kind: 'pipeline_stalled'; readonly stalledSince: Ms | undefined; readonly hours: number | undefined })
-  | (Alert & { readonly kind: 'pipeline_recovered'; readonly lastCompletedAt: Ms });
+  | (Alert & { readonly kind: 'pipeline_recovered'; readonly lastCompletedAt: Ms })
+  | (Alert & { readonly kind: 'run_failed'; readonly runId: string; readonly stage: string; readonly error: string })
+  | (Alert & { readonly kind: 'paid_source_empty'; readonly sourceName: string; readonly spentUsd: number; readonly runId: string });
 
 export function nextSourceHealth(
   h: SourceHealth,
@@ -50,15 +52,53 @@ export function nextSourceHealth(
   };
 }
 
-export function pipelineStallCheck(lastCompletedAt: Ms | undefined, stalledOpen: boolean, now: Ms, _cfg?: Config): { alert?: HealthAlert } {
+export function pipelineStallCheck(
+  lastCompletedAt: Ms | undefined,
+  stalledOpen: boolean,
+  now: Ms,
+  lastStallAlertAt?: Ms,
+): { alert?: HealthAlert } {
   const elapsed = lastCompletedAt === undefined ? undefined : now - lastCompletedAt;
   const stalled = elapsed === undefined || elapsed >= WATCHDOG_STALL_MS;
-  if (stalled && !stalledOpen) return { alert: {
-    kind: 'pipeline_stalled', subject: 'pipeline', openedAt: now,
+  const stallAlert = {
+    kind: 'pipeline_stalled' as const, subject: 'pipeline', openedAt: now,
     stalledSince: lastCompletedAt, hours: elapsed === undefined ? undefined : elapsed / 3_600_000,
-  } };
+  };
+  if (stalled && !stalledOpen) return { alert: stallAlert };
+  if (stalled && stalledOpen && lastStallAlertAt !== undefined && now - lastStallAlertAt >= WATCHDOG_STALL_MS) {
+    return { alert: stallAlert };
+  }
   if (!stalled && stalledOpen && lastCompletedAt !== undefined) return { alert: {
     kind: 'pipeline_recovered', subject: 'pipeline', openedAt: now, lastCompletedAt,
   } };
   return {};
+}
+
+export function runFailedAlert(
+  runId: string,
+  stage: string,
+  error: string,
+  now: Ms,
+  knownSecrets: readonly string[],
+): Extract<HealthAlert, { kind: 'run_failed' }> {
+  return {
+    kind: 'run_failed', subject: runId, openedAt: now, runId, stage,
+    error: redactSecrets(error, knownSecrets).slice(0, 300),
+  };
+}
+
+export function paidSourceEmptyAlert(input: {
+  readonly sourceId: SourceId;
+  readonly sourceName: string;
+  readonly spentUsd: number;
+  readonly newItems: number;
+  readonly skipped: boolean;
+  readonly runId: string;
+  readonly now: Ms;
+}): Extract<HealthAlert, { kind: 'paid_source_empty' }> | undefined {
+  if (input.skipped || input.spentUsd <= 0 || input.newItems > 0) return undefined;
+  return {
+    kind: 'paid_source_empty', subject: input.sourceId, openedAt: input.now,
+    sourceName: input.sourceName, spentUsd: input.spentUsd, runId: input.runId,
+  };
 }
