@@ -228,19 +228,23 @@ describe('scheduled runs with local D1', () => {
     expect(contents.filter(line => line.includes('Run failed:'))).toHaveLength(3);
   });
 
-  it('rethrows the original error when saving the failure fails too', async () => {
+  it.each([{ refused: 1, status: 'failed', alerts: 1 }, { refused: 2, status: 'running', alerts: 0 }])(
+    'rethrows the original error when D1 refuses to save the failure $refused time(s)', async ({ refused, status, alerts }) => {
     const error = new Error('embedding failed');
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let attempts = 0;
     const db = new Proxy(env.DB, { get(target, key) {
-      if (key === 'batch') return async () => { throw new Error('D1 is down'); };
+      if (key === 'batch' && ++attempts <= refused) return async () => { throw new Error('D1 is down'); };
       const member: unknown = Reflect.get(target, key);
       return typeof member === 'function' ? member.bind(target) : member;
     } });
     try {
-      await expect(runPipeline(event, { ...env, DB: db }, { ...options, stages: stages(async name => {
+      await expect(runPipeline(event, { ...env, DB: db }, { ...options, sleep: async () => {}, alerter: { send: async () => {} }, stages: stages(async name => {
         if (name === 'embedded') throw error;
       }) })).rejects.toBe(error);
-      expect(logged.mock.calls.flat().join(' ')).toContain('D1 is down');
+      expect((await row())!.status).toBe(status);
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM alerts WHERE kind = 'run_failed'").first()).toEqual({ n: alerts });
+      if (refused === 2) expect(logged.mock.calls.flat().join(' ')).toContain('D1 is down');
     } finally { logged.mockRestore(); }
   });
 

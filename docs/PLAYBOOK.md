@@ -16,7 +16,7 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Item | State |
 |---|---|
 | Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99, so nothing is Published |
-| Production runs | Completing since 2026-12-12; 3 died with an expired lease; cause not proven, memory use cut (step A7) |
+| Production runs | Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fix in step A7 |
 | X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
 | Calibration | Tool repaired: its replay matches production (step A6). Label after step A8 |
 | Summaries | Never run in production (step A10) |
@@ -113,9 +113,12 @@ Built, waiting for merge and deploy:
    ! npx wrangler secret put HEARTBEAT_URL
    ```
 
-4. The match stage decodes vectors page by page, which cuts its peak memory. Each run records how long
-   every stage took in `stats.stageMs`. The cause of the 3 dead runs is **not proven**: if a run dies
-   again, compare `stageMs` with the Worker's logs for that hour.
+4. The dead runs: the Worker's logs for 2026-12-21 09:00 and 12-22 15:00 say "D1 DB is overloaded. Too
+   many resources consumed within a 10 second window". Saving the failure was refused too, so the runs
+   looked like silent deaths. The match stage now needs about 63% less database time (0.98 s against
+   2.66 s on the export, in local SQLite) and decodes vectors page by page. Saving a failure is retried
+   once after 11 seconds, and `stats.stageMs` records how long every stage took. The logs for the
+   2026-12-14 run had expired, so its cause is unknown.
 5. The estimated cost is in the ledger before each paid call and corrected afterwards.
 6. A pre-push hook: type check, lint, fast domain tests.
 8. Tracked GitHub repos load four at a time.
