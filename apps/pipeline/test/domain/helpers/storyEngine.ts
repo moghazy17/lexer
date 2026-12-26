@@ -14,6 +14,6 @@ export function story(id: string, overrides: Partial<EngineStory> = {}): EngineS
     anchor: { vector: vector(), vectorVersion: version }, items: [], ...overrides };
 }
 export function input(overrides: Partial<EngineInput> = {}): EngineInput {
-  return { arrivals: [], stories: [], baselineSamples: [], priorBaselines: [], failedSourceIds: new Set(),
+  return { arrivals: [], stories: [], baselineSamples: [], baselineKeys: [], failedSourceIds: new Set(),
     references: { positives: [], negatives: [] }, vectorVersion: version, ...overrides };
 }

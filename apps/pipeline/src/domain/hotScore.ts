@@ -36,16 +36,15 @@ function fit(normKey: NormKey, values: readonly number[], prior: Pick<Baseline, 
     mad: Math.max(MAD_FLOOR, weight * dispersion + (1 - weight) * priorMad), n, fittedAt: now };
 }
 
-export function fitBaselines(samples: readonly VelocitySample[], priors: readonly Baseline[], now: Ms, cfg: Config): Baseline[] {
-  const groups = new Map<NormKey, number[]>(priors.map(prior => [prior.normKey, []]));
+export function fitBaselines(samples: readonly VelocitySample[], knownKeys: readonly NormKey[], now: Ms, cfg: Config): Baseline[] {
+  const groups = new Map<NormKey, number[]>(knownKeys.map(key => [key, []]));
   for (const sample of samples) {
     if (sample.at < now - BASELINE_WINDOW_START_MS || sample.at >= now - BASELINE_WINDOW_END_MS) continue;
     const values = groups.get(sample.normKey) ?? [];
     values.push(Math.log1p(Math.max(0, sample.velocity)));
     groups.set(sample.normKey, values);
   }
-  const priorByKey = new Map(priors.map(prior => [prior.normKey, prior]));
-  return [...groups].map(([key, values]) => fit(key, values, priorByKey.get(key) ?? coldStart(key, cfg), now));
+  return [...groups].map(([key, values]) => fit(key, values, coldStart(key, cfg), now));
 }
 
 function mapped(z: number, cfg: Config): number {

@@ -96,7 +96,7 @@ td strong { color: var(--accent); }
 <li class="nav-h3 nav-step"><a href="#a5-amazon-ses-approval" data-nav="a5-amazon-ses-approval">A5. Amazon SES approval</a></li>
 <li class="nav-h3 nav-step"><a href="#a6-repair-the-calibration-tool-done-2026-12-25" data-nav="a6-repair-the-calibration-tool-done-2026-12-25">A6. Repair the calibration tool (done 2026-12-25)</a></li>
 <li class="nav-h3 nav-step"><a href="#a7-alerts-outside-monitor-and-pre-push-check" data-nav="a7-alerts-outside-monitor-and-pre-push-check">A7. Alerts, outside monitor and pre-push check</a></li>
-<li class="nav-h3 nav-step"><a href="#a8-match-the-scope-relevance-examples-and-the-security-topic" data-nav="a8-match-the-scope-relevance-examples-and-the-security-topic">A8. Match the scope: relevance examples and the Security Topic</a></li>
+<li class="nav-h3 nav-step"><a href="#a8-match-the-scope-the-security-topic-and-stable-baselines" data-nav="a8-match-the-scope-the-security-topic-and-stable-baselines">A8. Match the scope: the Security Topic and stable baselines</a></li>
 <li class="nav-h3 nav-step"><a href="#a9-label-and-calibrate" data-nav="a9-label-and-calibrate">A9. Label and calibrate</a></li>
 <li class="nav-h3 nav-step"><a href="#a10-test-real-summaries-in-private" data-nav="a10-test-real-summaries-in-private">A10. Test real summaries in private</a></li>
 <li class="nav-h2"><a href="#phase-b-features-2-5">Phase B: Features 2–5</a></li>
@@ -253,16 +253,15 @@ once after 11 seconds, and <code>stats.stageMs</code> records how long every sta
 that part after the budget resets on 2027-01-01.</li>
 </ol>
 <p>After the deploy, check that a completed run pings the monitor and that <code>stats.stageMs</code> is filled.</p>
-<h3 id="a8-match-the-scope-relevance-examples-and-the-security-topic" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-relevance-examples-and-the-security-topic"><span>A8. Match the scope: relevance examples and the Security Topic</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> own branch and PR</span><span class="chip chip-who"><b>Who</b> Claude drafts, you approve the examples</span></div>
-<p>Rewrite <code>seed/relevance_references.json</code>: AI, dev tools, open source and security are on-topic;
-general news, science, gadgets and startup business are off-topic. Today there are 30 on-topic
-examples and only 10 off-topic ones, which tilts the check towards passing. Balance them, using real
-off-topic Items from production. Bump <code>relevance.version</code>. Add
-<code>Security</code> to the Topic type, the summary schema and prompt, and the D1 check constraint. The
-glossary already has five Topics; the code still has four.</p>
-<p>In the same PR, make each Hot score baseline shrink towards <code>hot.defaults</code>. It shrinks towards the
-previous run&#39;s baseline today, so changing the defaults has almost no effect on existing Sources.</p>
+<h3 id="a8-match-the-scope-the-security-topic-and-stable-baselines" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-the-security-topic-and-stable-baselines"><span>A8. Match the scope: the Security Topic and stable baselines</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a8-scope</code></span><span class="chip chip-who"><b>Who</b> Gemini, reviewed by Claude</span></div>
+<p>Built, waiting for merge and deploy:</p>
+<ul>
+<li>A balanced set of 89 relevance examples was tried and dropped: on the A9 labels it was no better than
+the old one. The old examples stay until a model check replaces them.</li>
+<li><code>Security</code> is a Topic in the types, summary schema, prompt and D1 (migration 0006).</li>
+<li>Hot score baselines shrink towards <code>hot.defaults</code>, not the previous run&#39;s baseline.</li>
+</ul>
 <h3 id="a9-label-and-calibrate" class="step"><label><input type="checkbox" data-step="a9-label-and-calibrate"><span>A9. Label and calibrate</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A6 and A8</span><span class="chip chip-where"><b>Where</b> Claude Code + <code>specs/001-pipeline-core/launch.md</code></span><span class="chip chip-who"><b>Who</b> Claude prepares, you decide labels</span></div>
 <ol>
@@ -280,7 +279,44 @@ previous run&#39;s baseline today, so changing the defaults has almost no effect
 A10 passes.</p>
 </li>
 </ol>
-<p>If no relevance threshold meets SC-007a, spec a Haiku on-topic check before Publishing. New match
+<p><strong>Result (2026-12-25), 316 labels (176 on-topic, 140 off-topic).</strong> No setting meets every target, so none was
+applied. Matching passes (F1 98.6% at the current settings), but many labelled groups came from pairs the
+pipeline had already joined, so read that as an upper bound. The Relevance check fails SC-007a:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Off-topic rejected</th>
+<th>On-topic lost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Target (SC-007a)</td>
+<td>90%</td>
+<td>5%</td>
+</tr>
+<tr>
+<td>Old examples, threshold 0 (production today)</td>
+<td>40.7%</td>
+<td>1.1%</td>
+</tr>
+<tr>
+<td>89 new examples (dropped), threshold -0.02</td>
+<td>39.3%</td>
+<td>5.7%</td>
+</tr>
+<tr>
+<td>Claude Haiku, title, link and excerpt, held-out halves</td>
+<td>73-75%</td>
+<td>2%</td>
+</tr>
+</tbody></table>
+</div><p>The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: spec
+a Haiku on-topic check before Publishing. Testing Gemini Decision 2 was skipped (2026-12-25).</p>
+<p>Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn&#39;t; opinion posts
+about AI aren&#39;t; maths, retro computing and hardware hobby posts aren&#39;t, unless they are about software or
+AI; privacy and internet law are.</p>
+<p>New match
 settings only affect new Items: existing Stories stay as they are and stay unpublished.</p>
 <h3 id="a10-test-real-summaries-in-private" class="step"><label><input type="checkbox" data-step="a10-test-real-summaries-in-private"><span>A10. Test real summaries in private</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A9</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude runs, you read the results</span></div>

@@ -43,7 +43,7 @@ it('loads a recovered arrival vector even when earlier embedding failures left i
   expect(input.arrivals[0]!.vector![0]).toBe(1);
 });
 
-it('fits bounded historical evidence with its preceding observation and loads only the latest prior per key', async () => {
+it('fits bounded historical evidence with its preceding observation and loads distinct baseline keys', async () => {
   await story('historical', { at: now - 16 * day, closed: now - 31 * day });
   await env.DB.batch(['sample', 'prior'].map(id => env.DB.prepare(`INSERT INTO runs
     (id, scheduled_for, started_at, status, lease_until, config_version) VALUES (?, 0, 0, 'completed', 0, 'test')`).bind(id)));
@@ -53,7 +53,14 @@ it('fits bounded historical evidence with its preceding observation and loads on
   const input = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run' });
   expect(input.stories).toEqual([]);
   expect(input.baselineSamples).toEqual([{ normKey: 'hn', at: now - 14 * day, velocity: 0.5 }]);
-  expect(input.priorBaselines).toEqual([{ normKey: 'hn', median: 2, mad: 1, n: 10, fittedAt: now - day }]);
+  expect(input.baselineKeys).toEqual(['hn']);
+});
+
+it('accepts Security as a Story topic and rejects unknown Topics', async () => {
+  await story('sec');
+  await env.DB.prepare("UPDATE stories SET topic = 'Security' WHERE id = 'sec'").run();
+  expect(await env.DB.prepare("SELECT topic FROM stories WHERE id = 'sec'").first()).toEqual({ topic: 'Security' });
+  await expect(env.DB.prepare("UPDATE stories SET topic = 'Unknown' WHERE id = 'sec'").run()).rejects.toThrow(/CHECK constraint failed/i);
 });
 
 it('loads every arrival when the Items come back in several pages', async () => {

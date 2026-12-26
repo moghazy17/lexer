@@ -90,7 +90,7 @@ Each run, every active Story gets a Hot score combining: how fast its Items are 
 
 ### User Story 4 - Summaries for Published Stories (Priority: P2)
 
-When a Story is first Published, Lexer writes its Headline, a 2-sentence summary, its Topic (Models, Tools, Repos or Industry) and its key names (models, companies, people, repos involved). It writes them again only when 2 or more new Sources have joined the Story since the last summary.
+When a Story is first Published, Lexer writes its Headline, a 2-sentence summary, its Topic (Models, Tools, Repos, Security or Industry) and its key names (models, companies, people, repos involved). It writes them again only when 2 or more new Sources have joined the Story since the last summary.
 
 **Why this priority**: Summaries make Stories readable, but Published Stories with Item links already have value, and the budget fallback depends on this being separable.
 
@@ -238,7 +238,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 
 **Summaries**
 
-- **FR-022**: When a Story is first Published, it MUST get a Headline (neutral, not clickbait, separate from Item titles), a 2-sentence summary, exactly one Topic from {Models, Tools, Repos, Industry} and a list of key names, written by Claude Haiku (ADR-0002). Key names MUST be limited to models, companies, repos and public figures that are named in the Story's Items.
+- **FR-022**: When a Story is first Published, it MUST get a Headline (neutral, not clickbait, separate from Item titles), a 2-sentence summary, exactly one Topic from {Models, Tools, Repos, Security, Industry} and a list of key names, written by Claude Haiku (ADR-0002). Key names MUST be limited to models, companies, repos and public figures that are named in the Story's Items.
 - **FR-023**: A Story's summary MUST be rewritten only when 2 or more Sources that were not part of the Story at its last summary have joined it.
 - **FR-024**: The summarizer MUST receive only Item titles, excerpts, README or model-card heads and top comments, and the output MUST NOT copy article text.
   - Size limits: excerpts at most 1,000 characters; README and model-card heads at most 1,500 characters; at most 3 top comments of at most 300 characters each.
