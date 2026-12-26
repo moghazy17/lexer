@@ -2,7 +2,10 @@ import { knownSecrets } from './secrets.js';
 import { redactSecrets } from '../domain/redact.js';
 import type { Config } from '../domain/types.js';
 import type { Env } from '../env.js';
-import { acquireRun, checkpointRun, finishRun, RUN_STAGES, type RunStage, type RunStats } from '../store/runs.js';
+import { acquireRun, checkpointRun, failRun, finishRun, RUN_STAGES, type RunStage, type RunStats } from '../store/runs.js';
+import { runFailedAlert } from '../domain/health.js';
+import { DiscordAlerter, type Alerter } from '../ports/alerter.js';
+import { flushAlerts } from './stages/alert.js';
 import { loadConfig } from '../store/settings.js';
 import { Http, type FetchImplementation } from '../sources/http.js';
 import { fetchStage } from './stages/fetch.js';
@@ -33,6 +36,25 @@ export interface RunOptions {
   fetchImpl?: FetchImplementation;
   clock?: () => number;
   stages?: Partial<Record<RunStage, Stage>>;
+  alerter?: Alerter;
+  sleep?: (milliseconds: number) => Promise<void>;
+}
+
+const HEARTBEAT_TIMEOUT_MS = 5_000;
+/** An overloaded D1 refuses every query, including this one, for a 10-second window. */
+const SAVE_RETRY_MS = 11_000;
+const pause = (milliseconds: number) => new Promise<void>(resolve => { setTimeout(resolve, milliseconds); });
+
+async function pingHeartbeat(env: Env, fetchImpl: FetchImplementation): Promise<void> {
+  const url = env.HEARTBEAT_URL;
+  if (!url) return;
+  try {
+    const response = await fetchImpl(url, { method: 'GET', signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS) });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    console.error('Heartbeat failed:', redactSecrets(`${url} ${String(error)}`, knownSecrets(env, true)));
+  }
 }
 
 const emptyStage: Stage = async () => {};
@@ -60,14 +82,30 @@ export async function runPipeline(event: Pick<ScheduledController, 'scheduledTim
         ? (ctx: RunContext) => summarizeStage(ctx, options.summarizers) : stage === 'embedded' && options.embedder
         ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : defaultStages[stage]) ?? emptyStage;
       current = stage;
+      const startedAt = clock();
       await execute(ctx);
-      await checkpointRun(env.DB, lease, stage, clock());
+      const finishedAt = clock();
+      const stageMs = ctx.stats.stageMs as Partial<Record<RunStage, number>> | undefined;
+      ctx.stats.stageMs = { ...stageMs, [stage]: finishedAt - startedAt };
+      await checkpointRun(env.DB, lease, stage, finishedAt);
     }
-    await finishRun(env.DB, lease, 'completed', clock());
+    await finishRun(env.DB, lease, clock());
+    await pingHeartbeat(env, options.fetchImpl ?? globalThis.fetch);
   } catch (error) {
     // The thrown error never reaches D1 otherwise; keep it so a failing run can be read from the runs table.
     ctx.stats.error = redactSecrets(`${current ?? 'start'}: ${String(error)}`, knownSecrets(env, true)).slice(0, 1000);
-    await finishRun(env.DB, lease, 'failed', clock());
+    const failedAt = clock();
+    // Nothing here may replace the original error. If the save fails, the watchdog expires the run and alerts.
+    try {
+      const alert = runFailedAlert(lease.runId, current ?? 'start', String(ctx.stats.error), failedAt, knownSecrets(env, true));
+      const failed = await failRun(env.DB, lease, failedAt, alert).catch(async () => {
+        await (options.sleep ?? pause)(SAVE_RETRY_MS);
+        return failRun(env.DB, lease, failedAt, alert);
+      });
+      if (failed) await flushAlerts(env, failedAt, options.alerter ?? new DiscordAlerter(env.ADMIN_ALERT_WEBHOOK, ctx.http.fetch.bind(ctx.http)));
+    } catch (alertError) {
+      console.error('Recording the failed run failed:', redactSecrets(String(alertError), knownSecrets(env, true)));
+    }
     throw error;
   }
 }

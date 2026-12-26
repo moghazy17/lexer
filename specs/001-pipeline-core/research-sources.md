@@ -112,7 +112,7 @@ Assumed volume: a few hundred new Items per run, 8 runs/day (~240/month).
 6. **The $3 Haiku cap must be enforced by us; AI Gateway is only a backstop.**
    - The gateway's spend limit is blocking (429), but it's a best-effort estimate and eventually consistent.
    - Its monthly window and Haiku 5.5 pricing coverage are unconfirmed.
-   - Plan: keep a D1 spend ledger computed from each response's `usage` tokens x the published price, check it before each call, and degrade (skip / Gemma fallback) at the cap.
+   - Plan: check the cap and reserve each call's estimate in D1 before sending it. Reconcile against known `usage` at the published price and keep the estimate when the billing outcome is unknown. Degrade at the cap (skip or use Gemma).
    - Additionally configure a gateway spend-limit rule (provider = anthropic) slightly above $3 as a hard safety net. Optionally reconcile with Logs API `cost`.
 7. **X $5 cap is tight: ~1,000 Post reads/month** (~4 per run, ~33/day).
    - Resolve Watchlist handles to user IDs **once** ($0.01 each) and store them.

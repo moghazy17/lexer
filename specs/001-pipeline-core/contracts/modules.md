@@ -159,19 +159,23 @@ function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackAllowed: 
   'haiku' | 'fallback' | 'links_only';
 ```
 
-Haiku and X are capped per calendar month (UTC); Workers AI per UTC day, in Neurons. Workers AI fallback summaries stop at 80% of the daily allowance and embeddings at 95% [FR-031a]. A call is allowed only if `spent + estimate ≤ cap` [FR-029, FR-031]. Actual cost is written back after each call, so the estimate never drifts from real spend. `capReachedNow` is true the first time a call is refused in a month; it drives the one alert [FR-033].
+Haiku and X are capped per calendar month (UTC); Workers AI per UTC day, in Neurons. Workers AI fallback summaries stop at 80% of the daily allowance and embeddings at 95% [FR-031a]. A call is allowed only if `spent + estimate ≤ cap` [FR-029, FR-031]. D1 checks and records paid estimates in the same write before sending the request. One X reservation covers an account's lookup and post read. Each correction replaces the known portion with actual cost, including zero for confirmed free requests, and keeps estimates for unknown outcomes. Paid requests use one HTTP attempt per reservation. `capReachedNow` drives the monthly cap alert [FR-033].
 
 ## health
 
 ```ts
 function nextSourceHealth(h: SourceHealth, outcome: { ok: true } | { ok: false; error: string } | { skipped: 'cap' | 'disabled' }, cfg: Config, now: Ms, knownSecrets: readonly string[]):
   { health: SourceHealth; alert?: Alert };
-function pipelineStallCheck(lastCompletedAt: Ms | undefined, stalledOpen: boolean, now: Ms, cfg?: Config): { alert?: Alert };
+function pipelineStallCheck(lastCompletedAt: Ms | undefined, stalledOpen: boolean, now: Ms, lastStallAlertAt?: Ms): { alert?: Alert };
+function runFailedAlert(runId: string, stage: string, error: string, now: Ms, knownSecrets: readonly string[]): Alert;
+function paidSourceEmptyAlert(input: { sourceId: SourceId; sourceName: string; spentUsd: number; newItems: number; skipped: boolean; runId: string; now: Ms }): Alert | undefined;
 ```
 
 - Alert on exactly the 3rd consecutive failure; recovery notice on the first success after an alert. `skipped` leaves the streak unchanged [FR-034].
 - The error is cut to 300 characters and passed through `redactSecrets` before it is stored or alerted [FR-035, FR-039].
-- `pipelineStallCheck` alerts once when `now − lastCompletedAt ≥ 9h`. It runs on its own hourly cron schedule, which does not depend on a run completing.
+- `pipelineStallCheck` alerts when `now − lastCompletedAt ≥ 9h`, and again when a stall alert is already open and `now − lastStallAlertAt ≥ 9h`. It runs on its own hourly cron schedule, which does not depend on a run completing.
+- `runFailedAlert` names the run, stage and redacted error capped at 300 characters.
+- `paidSourceEmptyAlert` fires only when a paid Source spent money, was not skipped, and stored 0 new Items.
 
 ## Ports
 

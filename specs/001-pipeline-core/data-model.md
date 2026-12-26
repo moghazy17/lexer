@@ -177,16 +177,16 @@ Singleton operational state [FR-035a], created by migration 0003. `id INTEGER PK
 | lease_until | INTEGER | run lock; a new run may start only if no `running` row has an unexpired lease |
 | stage | TEXT | last completed stage, in order: `fetched`, `embedded`, `matched`, `scored`, `maintained`, `summarized`, `alerted`; used for resuming |
 | config_version | TEXT | |
-| stats | TEXT | JSON: per-Source counts, Stories created/Bumped/Published/summarized |
+| stats | TEXT | JSON: per-Source counts, Stories created/Bumped/Published/summarized, `paidSpend` (USD spent in this run per paid Source id) and `xNewItems` (new X Items stored so far in this run, kept across a fetch resume) |
 
 ### `run_sources`
 PK(`run_id`, `source_id`): `status` (`ok`\|`failed`\|`skipped_cap`), `fetched`, `new_items`, `error`.
 
 ### `spend`
-Budget ledger [FR-029–FR-033b]. PK(`period`, `service`): `period` (`2026-10` for monthly caps, `2026-10-25` for the daily Workers AI allowance), `service` (`haiku`\|`x`\|`workers_ai`), `spent` (USD for `haiku`/`x`, Neurons for `workers_ai`), `cap`, `cap_alerted INTEGER`. Spend is recorded per call from actual usage (tokens × price for Haiku, posts and lookups × price for X, Neurons reported for Workers AI) before the next call is allowed. The ledger is the source of truth for the caps [FR-033b].
+Budget ledger [FR-029–FR-033b]. PK(`period`, `service`): `period` (`2026-10` for monthly caps, `2026-10-25` for the daily Workers AI allowance), `service` (`haiku`\|`x`\|`workers_ai`), `spent` (USD for `haiku`/`x`, Neurons for `workers_ai`), `cap`, `cap_alerted INTEGER`. For Haiku and X, `spent` includes estimates recorded before calls. X reserves the expected maximum for an account's lookup (when needed) and post read in one write. A correction adds the difference between the amount retained and the amount reserved. Confirmed usage replaces the corresponding estimate, unused reservations are released, and estimates for unknown outcomes remain in the period total. A resumed run reads that total and reserves separately for any new request. Confirmed X charges are also recorded in `runs.stats.paidSpend` for the paid Source alert. Workers AI records Neuron usage after calls. The ledger is the source of truth for the caps [FR-033b].
 
 ### `alerts`
-Dedupe and outbox for Admin alerts [FR-033, FR-035, FR-035a, FR-035b, FR-036a]. PK `id`: `kind` (`source_failing`\|`source_recovered`\|`pipeline_stalled`\|`pipeline_recovered`\|`cap_reached`), `subject`, `opened_at`, `resolved_at NULL`, `sent_at NULL`. An alert is created only when inserting a new open row for (`kind`, `subject`); recovery sets `resolved_at` and queues one notice. All unsent rows are sent together as one message per run or watchdog check, and `sent_at` is set only after a 2xx response.
+Dedupe and outbox for Admin alerts [FR-033, FR-035, FR-035a, FR-035b, FR-035c, FR-035d, FR-036a]. PK `id`: `kind` (`source_failing`\|`source_recovered`\|`pipeline_stalled`\|`pipeline_recovered`\|`cap_reached`\|`run_failed`\|`paid_source_empty`), `subject`, `opened_at`, `resolved_at NULL`, `sent_at NULL`, `payload`. An alert is created only when inserting a new open row for (`kind`, `subject`); recovery sets `resolved_at` and queues one notice. `run_failed` and `paid_source_empty` are queued already resolved so a later run or retry can alert again. A repeated `pipeline_stalled` resolves the previous open stall row and inserts a new one. Marking a run failed and inserting its `run_failed` row happen in one batch. All unsent rows are sent together as one message per run or watchdog check, and `sent_at` is set only after a 2xx response. Migration 0005 rebuilds the table to extend the `kind` CHECK.
 
 ## Volume (v1)
 

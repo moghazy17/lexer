@@ -6,7 +6,9 @@ import { alertStage } from '../../src/run/stages/alert.js';
 import { embedStage } from '../../src/run/stages/embed.js';
 import { runPipeline } from '../../src/run/runPipeline.js';
 import { Http } from '../../src/sources/http.js';
-import { ModelError } from '../../src/ports/summarizer.js';
+import tweets from '../fixtures/x/tweets.json';
+import user from '../fixtures/x/user.json';
+import { HaikuSummarizer, ModelError } from '../../src/ports/summarizer.js';
 import { context, now, reset, story, item, embedder } from '../fixtures/vectors/setup.js';
 import settings from '../../seed/settings.json';
 
@@ -18,6 +20,117 @@ async function seedSettings() {
 }
 
 beforeEach(async () => { await reset(); await env.DB.prepare('DELETE FROM alerts').run(); await env.DB.prepare('DELETE FROM watchlist').run(); });
+
+async function monthlySpend(service: 'haiku' | 'x'): Promise<number> {
+  return await env.DB.prepare("SELECT spent FROM spend WHERE period = '2026-10' AND service = ?").bind(service).first<number>('spent') ?? 0;
+}
+
+it.each([
+  { direction: 'down', costUsd: 0.0001 },
+  { direction: 'up', costUsd: 0.002 },
+])('corrects the Haiku estimate $direction to the actual charge', async ({ direction, costUsd }) => {
+  await story('a');
+  await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  let reserved = 0;
+  await summarizeStage(ctx, { haiku: { mode: 'haiku', async summarize() {
+    reserved = await monthlySpend('haiku');
+    return { raw, costUsd };
+  } } });
+  expect(reserved).toBeGreaterThan(0);
+  expect(Math.sign(costUsd - reserved)).toBe(direction === 'down' ? -1 : 1);
+  expect(await monthlySpend('haiku')).toBeCloseTo(costUsd, 10);
+});
+
+it('keeps the Haiku estimate when execution stops before correction and honors it on resume', async () => {
+  await story('a');
+  await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  const original = context();
+  const ctx = { ...original, cfg: { ...original.cfg, budget: { ...original.cfg.budget, haikuUsd: 0.002 } } };
+  const summaryNeeds = [{ storyId: 'a', need: 'first' as const }];
+  ctx.stats.summaryNeeds = summaryNeeds;
+  let reserved = 0;
+  const interrupted = { mode: 'haiku' as const, async summarize() {
+    reserved = await monthlySpend('haiku');
+    throw new TypeError('execution interrupted after sending');
+  } };
+  await expect(summarizeStage(ctx, { haiku: interrupted, fallback })).rejects.toThrow('execution interrupted');
+  expect(reserved).toBeGreaterThan(ctx.cfg.budget.haikuUsd / 2);
+  expect(await monthlySpend('haiku')).toBe(reserved);
+  const resumed = { ...ctx, now: now + 60_000, stats: { summaryNeeds } };
+  await summarizeStage(resumed, { haiku: interrupted, fallback });
+  expect(await monthlySpend('haiku')).toBe(reserved);
+  expect(await env.DB.prepare('SELECT summary_mode FROM stories').first()).toEqual({ summary_mode: 'fallback' });
+});
+
+it.each([{ status: 401, free: true }, { status: 500, free: false }, { status: 200, free: false }])(
+  'uses the known billing outcome of a Haiku failure (HTTP $status)', async ({ status, free }) => {
+    await story('a');
+    await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+    const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+    let reserved = 0;
+    const adapter = new HaikuSummarizer({ account: 'a', gatewayId: 'g', apiKey: 'fixture', fetch: async () => {
+      reserved = await monthlySpend('haiku');
+      return new Response('unreadable response', { status });
+    } });
+    await summarizeStage(ctx, { haiku: adapter, fallback });
+    expect(reserved).toBeGreaterThan(0);
+    expect(await monthlySpend('haiku')).toBe(free ? 0 : reserved);
+    expect(await env.DB.prepare('SELECT summary_mode FROM stories').first()).toEqual({ summary_mode: 'fallback' });
+  },
+);
+
+it('releases a refused X lookup and its unused post reserve', async () => {
+  await env.DB.prepare("UPDATE sources SET enabled = (id = 'x')").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, added_at) VALUES ('alice', 0)").run();
+  const ctx = { ...context(), http: new Http(async () => Response.json({ reason: 'client-not-enrolled' }, { status: 403 })) };
+  await fetchStage(ctx);
+  expect(await monthlySpend('x')).toBe(0);
+  expect(ctx.stats.paidSpend).toBeUndefined();
+  expect(await env.DB.prepare("SELECT status FROM run_sources WHERE source_id = 'x'").first()).toEqual({ status: 'failed' });
+});
+
+it('keeps the unknown X charge and carries confirmed spend into a resumed fetch', async () => {
+  await env.DB.prepare("UPDATE sources SET enabled = (id = 'x')").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, added_at) VALUES ('alice', 0)").run();
+  const seen: number[] = [];
+  const ctx = { ...context(), http: new Http(async input => {
+    seen.push(await monthlySpend('x'));
+    if (String(input).includes('/username/')) return Response.json(user);
+    throw new Error('connection lost');
+  }, { sleep: async () => {} }) };
+  await fetchStage(ctx);
+  expect(seen).toEqual([0.035, 0.035]);
+  expect(await monthlySpend('x')).toBe(0.035);
+  expect(ctx.stats.paidSpend).toEqual({ x: 0.01 });
+  const saved = await env.DB.prepare('SELECT stats FROM runs WHERE id = ?').bind(ctx.runId).first<string>('stats');
+  const resumed = { ...ctx, stats: JSON.parse(saved!), http: new Http(async input =>
+    String(input).includes('/username/') ? Response.json(user) : Response.json(tweets)) };
+  await fetchStage(resumed);
+  const retryCost = 0.01 + tweets.data.length * 0.005;
+  expect(await monthlySpend('x')).toBeCloseTo(0.035 + retryCost, 10);
+  expect(resumed.stats.paidSpend.x).toBeCloseTo(0.01 + retryCost, 10);
+});
+
+it('sends paid requests with options the Workers runtime accepts', async () => {
+  const sent: Request[] = [];
+  const http = new Http(async (input, init) => { sent.push(new Request(input, init)); return Response.json({}); });
+  await http.fetchOnce('https://paid.test/');
+  expect(sent).toHaveLength(1);
+});
+
+it.each([
+  { outage: 'answers 503', reply: async () => new Response('', { status: 503 }), requests: 4, spent: 0 },
+  { outage: 'drops connections', reply: async (): Promise<Response> => { throw new Error('connection lost'); }, requests: 2, spent: 0.05 },
+])('does not use up the X budget while X $outage', async ({ reply, requests, spent }) => {
+  await env.DB.prepare("UPDATE sources SET enabled = (id = 'x')").run();
+  await env.DB.batch(['a', 'b', 'c', 'd'].map((handle, index) => env.DB.prepare('INSERT INTO watchlist (handle, x_user_id, added_at) VALUES (?, ?, 0)').bind(handle, String(index))));
+  let calls = 0;
+  await fetchStage({ ...context(), http: new Http(async () => { calls++; return reply(); }) });
+  expect(calls).toBe(requests);
+  expect(await monthlySpend('x')).toBeCloseTo(spent, 10);
+  expect(await env.DB.prepare("SELECT status FROM run_sources WHERE source_id = 'x'").first()).toEqual({ status: 'failed' });
+});
 
 it('refuses X partway through a run, records actual cost, preserves the streak and alerts once', async () => {
   await env.DB.prepare("UPDATE sources SET enabled = (id = 'x'), consecutive_failures = 2").run();

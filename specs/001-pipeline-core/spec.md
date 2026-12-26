@@ -16,7 +16,7 @@ Decided through an options challenge (Codex as challenger, Claude as finalizer).
 - Q: Should X Items' activity be re-checked between runs, given the $5/month cap? → A: No. X Items are read once. Their velocity is engagement per hour since posting, compared with that account's normal level.
 - Q: How are old Items handled when Lexer first sees them (first run, new Source)? → A: An Item first published more than 72h before Lexer first sees it is stored and grouped, but its existing activity and the first-sight RSS contribution add nothing to Hot scores. Activity that rises between later runs still counts, so an older repo that suddenly goes viral is still caught (ADR-0006).
 - Q: Which Hacker News Items are fetched? → A: The top stories list (up to 500). An Item is stored once it has 20 or more points (a configurable floor) and is skipped until then.
-- Q: Should the Admin be alerted when the pipeline itself stops running? → A: Yes. A check that does not depend on a run completing sends one alert when no run has completed in 9 hours, and one recovery notice when the next run completes.
+- Q: Should the Admin be alerted when the pipeline itself stops running? → A: Yes. A check that does not depend on a run completing sends an alert when no run has completed in 9 hours, repeats that alert every 9 hours while the stall lasts, and sends one recovery notice when the next run completes.
 - Q: How many Stories should be Published per day? → A: 10–25 per day. The minimum bar is calibrated to this target.
 
 ### Session 2026-10-25 (requirements checklist)
@@ -144,19 +144,23 @@ A Story that keeps getting new Items or new activity is Bumped, which refreshes 
 
 ### User Story 7 - Admin alerts on Source failures (Priority: P3)
 
-When a Source fails 3 runs in a row, the Admin gets an alert on the private Admin alert destination naming the Source and the last error. When the Source recovers, the Admin gets one recovery notice.
+When a Source fails 3 runs in a row, the Admin gets an Admin alert on the private Admin alert destination naming the Source and the last error. When the Source recovers, the Admin gets one recovery notice. The Admin is also alerted when a run fails, when a paid Source spends money and stores 0 new Items, and when the pipeline stays stalled.
 
 **Why this priority**: Without alerts, a silently broken Source quietly makes the feed worse; but the pipeline works without this.
 
-**Independent Test**: Simulate a Source failing for 1, 2, 3 and 4 consecutive runs, then recovering; count alerts.
+**Independent Test**: Simulate a Source failing for 1, 2, 3 and 4 consecutive runs, then recovering; count alerts. Fail a run, expire a lease, spend on X with 0 new Items, and stall the pipeline past 9 and 18 hours.
 
 **Acceptance Scenarios**:
 
-1. **Given** a Source has failed 2 runs in a row, **When** it fails a third time, **Then** exactly one alert is sent to the Admin.
+1. **Given** a Source has failed 2 runs in a row, **When** it fails a third time, **Then** exactly one Admin alert is sent to the Admin.
 2. **Given** an alert was sent, **When** the Source keeps failing, **Then** no further alert is sent for that same failure streak.
 3. **Given** a Source in a failure streak succeeds, **When** the run finishes, **Then** the streak resets and one recovery notice is sent.
 4. **Given** a Source fails once and then succeeds, **When** runs continue, **Then** no alert is sent.
-5. **Given** no run has completed for 9 hours (the schedule stopped, or every run crashed early), **When** the check runs, **Then** exactly one alert is sent; **When** a run next completes, **Then** one recovery notice is sent.
+5. **Given** no run has completed for 9 hours (the schedule stopped, or every run crashed early), **When** the check runs, **Then** one stall alert is sent; **When** the stall lasts another 9 hours, **Then** the stall alert is sent again; **When** a run next completes, **Then** one recovery notice is sent.
+6. **Given** a run throws or its lease expires, **When** the run is marked failed, **Then** the Admin gets one Admin alert naming the run id, the stage and the redacted error.
+7. **Given** a failed run, **When** the same slot is retried and fails again, **Then** a new Admin alert is sent; **When** the watchdog ticks again on that already failed run, **Then** no further alert is sent.
+8. **Given** consecutive runs fail, **When** each run is marked failed, **Then** each failure sends its own Admin alert.
+9. **Given** a paid Source spent money in a run and stored 0 new Items, **When** the run finishes alerting, **Then** the Admin gets one Admin alert naming the Source, the amount spent in that run and the run id; **Given** nothing was spent, the Source was skipped, or at least one Item was new, **Then** no such alert is sent.
 
 ---
 
@@ -258,7 +262,7 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - **FR-032**: Reaching a cap MUST NOT fail the run.
 - **FR-033**: The Admin MUST be alerted once per month per cap when that cap is reached. Early warnings (e.g. at 80% of a cap) are out of scope for v1.
 - **FR-033a**: At the first run of each UTC month, every cap MUST reset, X resumes, open cap alerts close without a message, and waiting summary upgrades start (FR-030).
-- **FR-033b**: Each run MUST record month-to-date spend for Haiku and X, and the day's Workers AI use. Lexer's own spend ledger is the source of truth for the caps.
+- **FR-033b**: Each run MUST report the monthly ledger totals for Haiku and X and the day's Workers AI use. Before each paid Haiku or X call, the D1 ledger MUST already include its estimated cost. X may reserve the worst case for one account's lookup and post read together. The ledger MUST replace the estimate with actual cost when known, including zero for a confirmed free call. It MUST retain the estimate for any request with an unknown billing outcome, including when the Worker stops before correction. Cap decisions MUST include those estimates.
 
 **Failure alerts**
 
@@ -269,7 +273,9 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
   - Each lab RSS feed is its own Source for failures and alerts. The same-publisher rule (FR-015b) applies only to scoring.
 - **FR-035**: On a Source's 3rd consecutive failure, the Admin MUST receive exactly one alert naming the Source and its last error; on the first success after an alerted streak, one recovery notice. The error text MUST be at most 300 characters, with secrets removed (tokens, keys, webhook URLs).
 - **FR-035b**: All alerts and notices raised in one run MUST be sent as a single message. If many Sources fail at once, the Admin gets one message listing them, not one per Source.
-- **FR-035a**: A check that does not depend on a run completing MUST send the Admin exactly one alert when no run has completed for 9 hours, and one recovery notice when the next run completes.
+- **FR-035a**: A check that does not depend on a run completing MUST send the Admin an Admin alert when no run has completed for 9 hours, MUST repeat that stall alert every 9 hours while no run has completed, and MUST send one recovery notice when the next run completes.
+- **FR-035c**: Every run that becomes failed MUST raise one Admin alert naming the run id, the stage and the redacted error (at most 300 characters). This MUST cover a thrown failure and a lease expired by the watchdog. The alert MUST be queued atomically with the status change. If the run was already marked failed, a later finish MUST NOT alert again. Watchdog ticks MUST NOT re-alert the same failed run. A same-slot retry that fails again is a new failure and MUST alert. After a thrown failure the pipeline MUST try to deliver pending Admin alerts at once; delivery trouble MUST NOT hide or replace the original error, which MUST still be rethrown. Consecutive failed runs MUST each alert.
+- **FR-035d**: When a paid Source (today: X) spent money in a run and stored 0 new Items, the pipeline MUST raise one Admin alert naming the Source, the amount spent in that run and the run id. The alert MUST repeat on each such run. There MUST be no such alert when nothing was spent, when the Source was skipped, or when at least one Item was new. Per-run spend MUST include confirmed charges only, including charges recorded before a fetch failure. A resumed run MUST carry those charges forward without counting them again or duplicating the alert.
 - **FR-036**: Alerts MUST go only to the private Admin alert destination, never to readers.
 - **FR-036a**: If the alert destination cannot be reached, the alert MUST stay pending and be retried at the next run or watchdog check. A failed alert MUST NOT fail the run, and MUST NOT be counted as sent.
 
@@ -280,6 +286,7 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - **FR-038**: Two runs MUST NOT process at the same time.
 - **FR-039**: Each run MUST record what it did per Source (Items fetched, new Items, errors) and how many Stories were created, Bumped, Published and summarized. Run records, stored errors and alerts MUST NOT contain secrets.
 - **FR-040**: This feature MUST NOT collect, store or process any reader data. It reads only public Source content. Constitution VII's reader-data rules therefore don't apply here; they apply from Feature 3 onward.
+- **FR-041**: After a run is successfully marked completed, the pipeline MUST send one GET to the optional `HEARTBEAT_URL` secret with a short timeout. It MUST NOT ping on a failed run or when the lease was not acquired. A missing secret MUST be skipped quietly. A monitor failure MUST be logged with the URL redacted and MUST NOT fail the run.
 
 ### Key Entities
 
@@ -301,7 +308,7 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - **SC-003**: On a hand-labelled set of at least 100 real Items, at least 90% are placed in the right Story, and fewer than 5% of Published Stories are duplicates of another active Story.
 - **SC-004**: Monthly spend never exceeds $3 for summaries or $5 for X, as recorded in Lexer's spend ledger. Provider invoices agree with the ledger within 10% each month. Workers AI overage is $0; on the day a cap is hit, Stories are still Published.
 - **SC-005**: Every Published Story has a Headline and Item links; at least 95% have a full summary (Headline, 2-sentence summary, Topic and key names, from Haiku or the fallback model) within one run of being Published, outside cap periods.
-- **SC-006**: The Admin hears about a broken Source within 3 completed runs of it starting to fail (9 hours when no run is missed; missed runs are covered by the watchdog), with no repeated alerts for the same streak; a stopped pipeline is reported within 9 hours of the last completed run.
+- **SC-006**: The Admin hears about a broken Source within 3 completed runs of it starting to fail (9 hours when no run is missed; missed runs are covered by the watchdog), with no repeated alerts for the same streak; a failed run is reported when it is marked failed; a paid Source that spent money and stored 0 new Items is reported for that run; a stopped pipeline is reported within 9 hours of the last completed run and again every 9 hours until a run completes.
 - **SC-007**: No Published Story has the same link, repo or model as another active Story.
 - **SC-007a**: On a held-out labelled set that includes boundary pairs, the Relevance check rejects at least 90% of off-topic Stories and wrongly rejects no more than 5% of on-topic ones. During the first launch month, fewer than 1 in 20 spot-checked Published Stories are off-topic.
 - **SC-008**: Lexer's Published Stories contain no copied article text (spot check of 20 Stories per release).
@@ -314,7 +321,7 @@ When a Source fails 3 runs in a row, the Admin gets an alert on the private Admi
 - "Activity" means each Source's engagement measure: HN points and comments, HF likes (and paper upvotes), X likes and reposts, GitHub stars.
 - A Source's normal level is taken from roughly its last 14 days of history; a per-Source default is used until that history exists.
 - The fallback summarizer is the free fallback model named in the constitution. In links-only mode the Headline is the clearest Item title, cleaned of clickbait markers, until a summary replaces it (see the Headline definition in `GLOSSARY.md`).
-- The watchdog (FR-035a) runs in the same Worker as the pipeline. It catches crashed, stuck or skipped runs, but not a broken deploy or a removed Worker. That gap is accepted for v1 (research R11).
+- The watchdog (FR-035a) runs in the same Worker as the pipeline. It catches crashed, stuck or skipped runs. A broken deploy or a removed Worker is covered when the optional `HEARTBEAT_URL` monitor is configured (FR-041); without that secret the gap remains (research R11).
 - X developer terms require honouring deletions of posts Lexer stores. FR-007b's clearing rule, plus deleting within 24 hours of a request from X or the post's author, is the v1 answer. It was checked against the current terms on 2026-10-27, and the remaining gap is an accepted risk (research R13).
 - Pinned Stories still follow the 7-day lifetime rule for Bumps; Pin only affects ordering and Published state.
 - Similarity matching compares an Item against Stories with Items from the last 72 hours; exact link/repo/model matching applies to any active (not closed) Story.

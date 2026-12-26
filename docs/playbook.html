@@ -148,7 +148,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Production runs</td>
-<td>Completing since 2026-12-12; 3 died with an expired lease, cause unknown (step A7)</td>
+<td>Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fix in step A7</td>
 </tr>
 <tr>
 <td>X Source</td>
@@ -168,7 +168,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>CI</td>
-<td>GitHub Actions doesn&#39;t start: account billing problem (step A7)</td>
+<td>Runs on GitHub Actions since the repo went public (2026-12-25)</td>
 </tr>
 <tr>
 <td>Features 2–5</td>
@@ -219,21 +219,40 @@ It now starts from the Stories production had on a date and replays each run fro
 <code>npm run calibrate -- --check</code> compares it with production: grouping, closed Stories, the Relevance
 check and Hot scores all matched for 2026-12-13 to 2026-12-25.</p>
 <h3 id="a7-alerts-outside-monitor-and-pre-push-check" class="step"><label><input type="checkbox" data-step="a7-alerts-outside-monitor-and-pre-push-check"><span>A7. Alerts, outside monitor and pre-push check</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> own branch and PR</span><span class="chip chip-who"><b>Who</b> Claude; you fix GitHub billing and create the monitor account</span></div>
+<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a7-alerts</code></span><span class="chip chip-who"><b>Who</b> Cursor, Codex and GLM, reviewed by Claude; you create the monitor account</span></div>
+<p>Built, waiting for merge and deploy:</p>
 <ol>
-<li>Alert on every failed run, including an expired lease, and repeat while the problem lasts.</li>
-<li>Alert when a paid Source spends money and stores 0 new Items.</li>
-<li>Ping a free outside monitor after each completed run, so silence raises an alarm.</li>
-<li>Find out why the 3 runs died. Measure time and memory of a real run first. The main suspect is the
-match stage: it holds every page of raw vectors, including Stories closed up to 30 days ago,
-before decoding them. Likely fixes: decode each page as it arrives, load only anchors for closed
-Stories, and index <code>items(first_seen_at, id)</code> and <code>observations(observed_at)</code>.</li>
-<li>Record an estimated cost before each paid call and correct it afterwards.</li>
-<li>Add a pre-push hook: type check, lint, unit tests.</li>
-<li>Replace handwritten Source fixtures with real, sanitized responses.</li>
-<li>Fetch tracked GitHub repos in parallel. They load one by one today, inside a 3-minute limit.</li>
-<li>Fix GitHub Actions billing so CI runs again.</li>
+<li><p>Every failed run raises an Admin alert, including an expired lease. A stalled pipeline repeats its
+alert every 9 hours.</p>
+</li>
+<li><p>An alert when a paid Source spends money and stores 0 new Items.</p>
+</li>
+<li><p>A ping to an outside monitor after each completed run. Create a free check (every 3 hours, 1 hour of
+grace), then store its URL from <code>apps/pipeline</code>:</p>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npx wrangler secret put HEARTBEAT_URL</code></pre></div>
+</li>
+<li><p>The dead runs: the Worker&#39;s logs for 2026-12-21 09:00 and 12-22 15:00 say &quot;D1 DB is overloaded. Too
+many resources consumed within a 10 second window&quot;. Saving the failure was refused too, so the runs
+looked like silent deaths. The match stage now needs about 63% less database time (0.98 s against
+2.66 s on the export, in local SQLite) and decodes vectors page by page. Saving a failure is retried
+once after 11 seconds, and <code>stats.stageMs</code> records how long every stage took. The logs for the
+2026-12-14 run had expired, so its cause is unknown.</p>
+</li>
+<li><p>The estimated cost is in the ledger before each paid call and corrected afterwards.</p>
+</li>
+<li><p>A pre-push hook: type check, lint, fast domain tests.</p>
+</li>
+<li><p>Tracked GitHub repos load four at a time.</p>
+</li>
+<li><p>CI runs again, since the repo is public.</p>
+</li>
 </ol>
+<p>Still open:</p>
+<ol start="7">
+<li>Replace handwritten Source fixtures with real, sanitized responses. X costs money to record, so do
+that part after the budget resets on 2027-01-01.</li>
+</ol>
+<p>After the deploy, check that a completed run pings the monitor and that <code>stats.stageMs</code> is filled.</p>
 <h3 id="a8-match-the-scope-relevance-examples-and-the-security-topic" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-relevance-examples-and-the-security-topic"><span>A8. Match the scope: relevance examples and the Security Topic</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> own branch and PR</span><span class="chip chip-who"><b>Who</b> Claude drafts, you approve the examples</span></div>
 <p>Rewrite <code>seed/relevance_references.json</code>: AI, dev tools, open source and security are on-topic;

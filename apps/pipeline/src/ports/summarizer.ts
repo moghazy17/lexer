@@ -1,6 +1,7 @@
 import schema from '../../../../specs/001-pipeline-core/contracts/summary.schema.json';
 import { buildPrompt } from '../domain/summaryPrompt.js';
 import type { SummaryInput } from '../domain/summary.js';
+import { HttpError, isFreeRejection } from '../sources/http.js';
 import type { AiBinding } from './embedder.js';
 
 const haikuInputUsdPerToken = 0.10 / 1_000_000;
@@ -15,7 +16,7 @@ export const GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL = 150;
 
 export interface SummarizeResult {
   readonly raw: unknown;
-  readonly costUsd: number;
+  readonly costUsd?: number;
   readonly neurons?: number;
   readonly neuronsEstimated?: boolean;
 }
@@ -37,7 +38,12 @@ type JsonRecord = Record<string, unknown>;
 
 /** Any failure of the external model call: the summarize stage treats it as the model being unavailable. */
 export class ModelError extends Error {
-  constructor(message: string, options?: ErrorOptions) { super(message, options); this.name = 'ModelError'; }
+  readonly costUsd: number | undefined;
+  constructor(message: string, options?: ErrorOptions & { costUsd?: number }) {
+    super(message, options);
+    this.name = 'ModelError';
+    this.costUsd = options?.costUsd;
+  }
 }
 
 async function modelCall<T>(label: string, call: () => Promise<T>): Promise<T> {
@@ -45,7 +51,7 @@ async function modelCall<T>(label: string, call: () => Promise<T>): Promise<T> {
     return await call();
   } catch (error) {
     if (error instanceof ModelError) throw error;
-    throw new ModelError(`${label} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    throw new ModelError(`${label} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error, ...(error instanceof HttpError && isFreeRejection(error.status) ? { costUsd: 0 } : {}) });
   }
 }
 
@@ -69,10 +75,15 @@ function tokenCount(usage: JsonRecord, key: string): number {
   return typeof count === 'number' ? count : 0;
 }
 
-function haikuCost(payload: unknown): number {
+function haikuCost(payload: unknown): number | undefined {
   const usage = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as { usage?: unknown }).usage : undefined;
-  if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return 0;
+  if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return undefined;
   const counts = usage as JsonRecord;
+  const fields = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+  if (!fields.some(key => counts[key] !== undefined) || fields.some(key => {
+    const count = counts[key];
+    return count !== undefined && (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0);
+  })) return undefined;
   const input = tokenCount(counts, 'input_tokens')
     + tokenCount(counts, 'cache_read_input_tokens') * haikuCacheReadMultiplier
     + tokenCount(counts, 'cache_creation_input_tokens') * haikuCacheWriteMultiplier;
@@ -118,7 +129,7 @@ export class HaikuSummarizer implements Summarizer {
   }
 
   async summarize(input: SummaryInput): Promise<SummarizeResult> {
-    if (!this.#options.apiKey) throw new ModelError('ANTHROPIC_API_KEY is required for Haiku');
+    if (!this.#options.apiKey) throw new ModelError('ANTHROPIC_API_KEY is required for Haiku', { costUsd: 0 });
     const prompt = buildPrompt(input);
     const headers = new Headers({ 'content-type': 'application/json', 'x-api-key': this.#options.apiKey, 'anthropic-version': '2023-06-01' });
     if (this.#options.gatewayToken) headers.set('cf-aig-authorization', `Bearer ${this.#options.gatewayToken}`);
@@ -126,9 +137,17 @@ export class HaikuSummarizer implements Summarizer {
       method: 'POST', headers,
       body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 1024, thinking: { type: 'disabled' }, system: [{ type: 'text', text: prompt.system, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: prompt.user }], output_config: { effort: 'low', format: { type: 'json_schema', schema: schemaForModel(schema) } } }),
     }));
-    if (!response.ok) throw new ModelError(`Haiku request failed with HTTP ${response.status}`);
+    if (!response.ok) throw new ModelError(`Haiku request failed with HTTP ${response.status}`,
+      isFreeRejection(response.status) ? { costUsd: 0 } : undefined);
     const payload: unknown = await modelCall('Haiku response', () => response.json());
-    return { raw: parseModelText(responseText(payload)), costUsd: haikuCost(payload) };
+    const costUsd = haikuCost(payload);
+    const billing = costUsd === undefined ? {} : { costUsd };
+    try {
+      return { raw: parseModelText(responseText(payload)), ...billing };
+    } catch (error) {
+      if (!(error instanceof ModelError)) throw error;
+      throw new ModelError(error.message, { cause: error, ...billing });
+    }
   }
 }
 

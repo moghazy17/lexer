@@ -16,12 +16,12 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Item | State |
 |---|---|
 | Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99, so nothing is Published |
-| Production runs | Completing since 2026-12-12; 3 died with an expired lease, cause unknown (step A7) |
+| Production runs | Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fix in step A7 |
 | X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
 | Calibration | Tool repaired: its replay matches production (step A6). Label after step A8 |
 | Summaries | Never run in production (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
-| CI | GitHub Actions doesn't start: account billing problem (step A7) |
+| CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
 | Features 2–5 | Not started. New order: web feed, own Discord and Telegram, email, WebMCP experiment |
 
 **Who Lexer is for:** tech readers. It is a feed and a notifier for AI, dev tools, open source and
@@ -99,20 +99,37 @@ check and Hot scores all matched for 2026-12-13 to 2026-12-25.
 
 ### A7. Alerts, outside monitor and pre-push check
 
-**When:** after A6 · **Where:** own branch and PR · **Who:** Claude; you fix GitHub billing and create the monitor account
+**When:** after A6 · **Where:** branch `feat/a7-alerts` · **Who:** Cursor, Codex and GLM, reviewed by Claude; you create the monitor account
 
-1. Alert on every failed run, including an expired lease, and repeat while the problem lasts.
-2. Alert when a paid Source spends money and stores 0 new Items.
-3. Ping a free outside monitor after each completed run, so silence raises an alarm.
-4. Find out why the 3 runs died. Measure time and memory of a real run first. The main suspect is the
-   match stage: it holds every page of raw vectors, including Stories closed up to 30 days ago,
-   before decoding them. Likely fixes: decode each page as it arrives, load only anchors for closed
-   Stories, and index `items(first_seen_at, id)` and `observations(observed_at)`.
-5. Record an estimated cost before each paid call and correct it afterwards.
-6. Add a pre-push hook: type check, lint, unit tests.
-7. Replace handwritten Source fixtures with real, sanitized responses.
-8. Fetch tracked GitHub repos in parallel. They load one by one today, inside a 3-minute limit.
-9. Fix GitHub Actions billing so CI runs again.
+Built, waiting for merge and deploy:
+
+1. Every failed run raises an Admin alert, including an expired lease. A stalled pipeline repeats its
+   alert every 9 hours.
+2. An alert when a paid Source spends money and stores 0 new Items.
+3. A ping to an outside monitor after each completed run. Create a free check (every 3 hours, 1 hour of
+   grace), then store its URL from `apps/pipeline`:
+
+   ```
+   ! npx wrangler secret put HEARTBEAT_URL
+   ```
+
+4. The dead runs: the Worker's logs for 2026-12-21 09:00 and 12-22 15:00 say "D1 DB is overloaded. Too
+   many resources consumed within a 10 second window". Saving the failure was refused too, so the runs
+   looked like silent deaths. The match stage now needs about 63% less database time (0.98 s against
+   2.66 s on the export, in local SQLite) and decodes vectors page by page. Saving a failure is retried
+   once after 11 seconds, and `stats.stageMs` records how long every stage took. The logs for the
+   2026-12-14 run had expired, so its cause is unknown.
+5. The estimated cost is in the ledger before each paid call and corrected afterwards.
+6. A pre-push hook: type check, lint, fast domain tests.
+8. Tracked GitHub repos load four at a time.
+9. CI runs again, since the repo is public.
+
+Still open:
+
+7. Replace handwritten Source fixtures with real, sanitized responses. X costs money to record, so do
+   that part after the budget resets on 2027-01-01.
+
+After the deploy, check that a completed run pings the monitor and that `stats.stageMs` is filled.
 
 ### A8. Match the scope: relevance examples and the Security Topic
 

@@ -1,9 +1,12 @@
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RUN_CRON } from '../../src/env.js';
 import worker from '../../src/index.js';
 import { runPipeline, type RunContext, type RunStage } from '../../src/run/runPipeline.js';
+import { watchdog } from '../../src/run/watchdog.js';
+import { DiscordAlerter } from '../../src/ports/alerter.js';
+import { listPending } from '../../src/store/alerts.js';
 import { loadConfig } from '../../src/store/settings.js';
 
 const scheduledTime = Date.parse('2026-10-25T11:59:59.999Z');
@@ -39,6 +42,7 @@ async function seedRun(id: string, status: string, leaseUntil: number, stage: st
 }
 
 beforeEach(async () => {
+  await env.DB.prepare('DELETE FROM alerts').run();
   await env.DB.prepare('DELETE FROM runs').run();
   await env.DB.prepare('DELETE FROM settings').run();
   await env.DB.batch(Object.entries(settings).map(([key, value]) =>
@@ -62,7 +66,8 @@ describe('scheduled runs with local D1', () => {
     }) });
     expect(visited).toEqual(names);
     expect(await row()).toMatchObject({ scheduled_for: Date.parse('2026-10-25T09:00:00Z'), started_at: now,
-      finished_at: now, status: 'completed', lease_until: 0, stage: 'alerted', config_version: cfg.version, stats: '{"items":7}' });
+      finished_at: now, status: 'completed', lease_until: 0, stage: 'alerted', config_version: cfg.version });
+    expect(JSON.parse((await row())!.stats)).toEqual({ items: 7, stageMs: Object.fromEntries(names.map(name => [name, 0])) });
   });
 
   it.each(['2026-10-25T06', '2026-10-25T09'])('refuses an unexpired lease held by %s', async id => {
@@ -88,7 +93,27 @@ describe('scheduled runs with local D1', () => {
       expect(ctx.stats.items).toBe(3);
     }) });
     expect(visited).toEqual(['maintained', 'summarized', 'alerted']);
-    expect(await row()).toMatchObject({ status: 'completed', stats: '{"items":3}' });
+    expect(await row()).toMatchObject({ status: 'completed' });
+    expect(JSON.parse((await row())!.stats)).toEqual({ items: 3, stageMs: { maintained: 0, summarized: 0, alerted: 0 } });
+  });
+
+  it('keeps checkpointed stage durations and adds elapsed time when a run resumes', async () => {
+    let clockNow = now;
+    const clock = () => clockNow;
+    const error = new Error('retry embedding');
+    await expect(runPipeline(event, env, { clock, stages: {
+      fetched: async () => { clockNow += 1234; },
+      embedded: async () => { throw error; },
+    } })).rejects.toBe(error);
+    await runPipeline(event, env, { clock, stages: stages(async name => {
+      const checkpoint = await row();
+      if (name === 'embedded') expect(JSON.parse(checkpoint!.stats).stageMs).toEqual({ fetched: 1234 });
+      if (name === 'matched') expect(JSON.parse(checkpoint!.stats).stageMs).toEqual({ fetched: 1234, embedded: 567 });
+      if (name === 'embedded') clockNow += 567;
+    }) });
+    expect(JSON.parse((await row())!.stats).stageMs).toEqual({
+      fetched: 1234, embedded: 567, matched: 0, scored: 0, maintained: 0, summarized: 0, alerted: 0,
+    });
   });
 
   it('retains another expired slot and its checkpoint while allowing a new slot', async () => {
@@ -111,8 +136,10 @@ describe('scheduled runs with local D1', () => {
       fetched: async ctx => { ctx.stats.items = 5; },
       embedded: async ctx => { ctx.stats.attempts = 1; throw error; },
     } })).rejects.toBe(error);
-    expect(await row()).toMatchObject({ status: 'failed', lease_until: 0, finished_at: now, stage: 'fetched',
-      stats: '{"items":5,"attempts":1,"error":"embedded: Error: embedding failed"}' });
+    expect(await row()).toMatchObject({ status: 'failed', lease_until: 0, finished_at: now, stage: 'fetched' });
+    expect(JSON.parse((await row())!.stats)).toEqual({
+      items: 5, attempts: 1, stageMs: { fetched: 0 }, error: 'embedded: Error: embedding failed',
+    });
     const visited: string[] = [];
     await runPipeline(event, env, { ...options, stages: stages(async name => { visited.push(name); }) });
     expect(visited).toEqual(names.slice(1));
@@ -145,6 +172,114 @@ describe('scheduled runs with local D1', () => {
     await worker.scheduled({ cron: RUN_CRON, scheduledTime, noRetry() {} }, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(await row()).toMatchObject({ status: 'completed', stage: 'alerted' });
+  });
+
+  it('queues one run_failed alert with the stage and redacted error, then rethrows', async () => {
+    const contents: string[] = [];
+    const alerter = new DiscordAlerter('https://example.com', async (_url, init) => {
+      contents.push((JSON.parse(String(init?.body)) as { content: string }).content);
+      return new Response(null, { status: 204 });
+    });
+    const error = new Error('embedding failed opaque-secret');
+    await expect(runPipeline(event, { ...env, HF_TOKEN: 'opaque-secret' }, { ...options, alerter, stages: {
+      fetched: async () => {},
+      embedded: async () => { throw error; },
+    } })).rejects.toBe(error);
+    expect(contents).toEqual(['⚠️ Run failed: run 2026-10-25T09 failed at embedded. Error: embedded: Error: embedding failed [redacted].']);
+  });
+
+  it('does not hide the original error when alert delivery fails', async () => {
+    const error = new Error('stage boom');
+    const alerter = { send: async () => { throw new Error('discord down'); } };
+    await expect(runPipeline(event, env, { ...options, alerter, stages: {
+      fetched: async () => { throw error; },
+    } })).rejects.toBe(error);
+    expect(await listPending(env.DB)).toHaveLength(1);
+  });
+
+  it('does not alert again when the watchdog already expired the run', async () => {
+    const contents: string[] = [];
+    const alerter = new DiscordAlerter('https://example.com', async (_url, init) => {
+      contents.push((JSON.parse(String(init?.body)) as { content: string }).content);
+      return new Response(null, { status: 204 });
+    });
+    let clockNow = now;
+    const error = new Error('late failure');
+    await expect(runPipeline(event, env, { clock: () => clockNow, alerter, stages: {
+      fetched: async () => {
+        clockNow += 20 * 60_000;
+        await watchdog(env, { clock: () => clockNow, alerter });
+        throw error;
+      },
+    } })).rejects.toBe(error);
+    expect(contents.filter(line => line.includes('Run failed:'))).toHaveLength(1);
+  });
+
+  it('alerts again when a same-slot retry fails, and consecutive failed slots each alert', async () => {
+    const contents: string[] = [];
+    const alerter = new DiscordAlerter('https://example.com', async (_url, init) => {
+      contents.push((JSON.parse(String(init?.body)) as { content: string }).content);
+      return new Response(null, { status: 204 });
+    });
+    const fail = { ...options, alerter, stages: { fetched: async () => { throw new Error('boom'); } } };
+    await expect(runPipeline(event, env, fail)).rejects.toThrow('boom');
+    await expect(runPipeline(event, env, fail)).rejects.toThrow('boom');
+    await expect(runPipeline({ scheduledTime: scheduledTime + 3 * 60 * 60_000 }, env, fail)).rejects.toThrow('boom');
+    expect(contents.filter(line => line.includes('Run failed:'))).toHaveLength(3);
+  });
+
+  it.each([{ refused: 1, status: 'failed', alerts: 1 }, { refused: 2, status: 'running', alerts: 0 }])(
+    'rethrows the original error when D1 refuses to save the failure $refused time(s)', async ({ refused, status, alerts }) => {
+    const error = new Error('embedding failed');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let attempts = 0;
+    const db = new Proxy(env.DB, { get(target, key) {
+      if (key === 'batch' && ++attempts <= refused) return async () => { throw new Error('D1 is down'); };
+      const member: unknown = Reflect.get(target, key);
+      return typeof member === 'function' ? member.bind(target) : member;
+    } });
+    try {
+      await expect(runPipeline(event, { ...env, DB: db }, { ...options, sleep: async () => {}, alerter: { send: async () => {} }, stages: stages(async name => {
+        if (name === 'embedded') throw error;
+      }) })).rejects.toBe(error);
+      expect((await row())!.status).toBe(status);
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM alerts WHERE kind = 'run_failed'").first()).toEqual({ n: alerts });
+      if (refused === 2) expect(logged.mock.calls.flat().join(' ')).toContain('D1 is down');
+    } finally { logged.mockRestore(); }
+  });
+
+  it('pings HEARTBEAT_URL only after a completed run', async () => {
+    const urls: string[] = [];
+    const fetchImpl = async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return new Response(null, { status: 200 });
+    };
+    const beat = { ...env, HEARTBEAT_URL: 'https://heartbeat.test/secret-monitor' };
+    await runPipeline(event, beat, { ...options, fetchImpl, stages: stages(async () => {}) });
+    expect(urls).toEqual(['https://heartbeat.test/secret-monitor']);
+    urls.length = 0;
+    await env.DB.prepare('DELETE FROM runs').run();
+    await expect(runPipeline(event, beat, { ...options, fetchImpl, stages: { fetched: async () => { throw new Error('nope'); } } })).rejects.toThrow('nope');
+    expect(urls).toEqual([]);
+    await env.DB.prepare('DELETE FROM runs').run();
+    await seedRun('2026-10-25T09', 'running', now + 1);
+    await runPipeline(event, beat, { ...options, fetchImpl, stages: stages(async () => { throw new Error('must not run'); }) });
+    expect(urls).toEqual([]);
+  });
+
+  it('skips a missing heartbeat secret and never fails the run when the monitor fails', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await runPipeline(event, env, { ...options, stages: stages(async () => {}) });
+      expect(await row()).toMatchObject({ status: 'completed' });
+      await env.DB.prepare('DELETE FROM runs').run();
+      await runPipeline(event, { ...env, HEARTBEAT_URL: 'https://heartbeat.test/secret-monitor' }, {
+        ...options, fetchImpl: async () => { throw new Error('https://heartbeat.test/secret-monitor down'); },
+        stages: stages(async () => {}),
+      });
+      expect(await row()).toMatchObject({ status: 'completed' });
+      expect(logged.mock.calls.flat().join(' ')).not.toContain('https://heartbeat.test/secret-monitor');
+    } finally { logged.mockRestore(); }
   });
 });
 

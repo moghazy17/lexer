@@ -44,6 +44,9 @@ npx wrangler d1 migrations apply lexer --local
 npm run seed:local                           # Sources, Watchlist, settings, Relevance check references
 ```
 
+`npm install` also points git at `.githooks/pre-push`, which runs the type check, lint and the fast domain
+tests before every push. Skip it once with `git push --no-verify`.
+
 Secrets for local runs go in `apps/pipeline/.dev.vars`; `.dev.vars.example` lists the names.
 The repo-root `.dev.vars` (written by `scripts/setup-accounts.sh`) holds every account secret under
 the same names the Worker reads, so it is the source for `npx wrangler secret put <NAME>`.

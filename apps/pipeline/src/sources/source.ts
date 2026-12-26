@@ -4,6 +4,7 @@ import type { FetchResult, RawItem } from '../ports/source.js';
 export type { FetchResult, RawItem } from '../ports/source.js';
 
 export interface FetchContext {
+  readonly signal?: AbortSignal;
   readonly now: Ms;
   readonly known: (key: string) => boolean;
   readonly recheck: readonly string[];
