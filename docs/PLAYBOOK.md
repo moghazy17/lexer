@@ -11,21 +11,32 @@ Spec Kit is the backbone. Matt Pocock's skills, the guard skills, the debate ski
 delegate skills plug into specific steps. Domain vocabulary is in `GLOSSARY.md`, binding decisions
 are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 
-## Where things stand (2026-12-25)
+## Where things stand (2026-12-27)
 
 | Item | State |
 |---|---|
 | Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99, so nothing is Published |
-| Production runs | Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fix in step A7 |
+| Production runs | Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fixed in step A7 |
 | X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
-| Calibration | Tool repaired: its replay matches production (step A6). Label after step A8 |
+| Calibration | Tool repaired: its replay matches production (step A6). Labelled on 2026-12-25; no setting meets every target (step A9) |
 | Summaries | Never run in production (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
 | CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
-| Features 2–5 | Not started. New order: web feed, own Discord and Telegram, email, WebMCP experiment |
+| Features 2–5 | Feature 2 is being specified (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
 
 **Who Lexer is for:** tech readers. It is a feed and a notifier for AI, dev tools, open source and
 security. Not general tech business, gadgets or science.
+
+### Parallel tracks
+
+Each track has its own worktree, branch and chat. Merge and deploy one track at a time; after each merge, the
+other branches merge `origin/main`. Each track has its own migration numbers, so gaps are fine.
+
+| Track | Worktree | Branch | Migrations |
+|---|---|---|---|
+| 1. Haiku on-topic check, then A10 | `lexer-relevance` | `feat/haiku-relevance` | 0008, 0009 |
+| 2. Web feed (Feature 2) | `lexer-web` | `002-web-feed` | 0010–0019 |
+| 3. Discord and Telegram (Feature 3) | created once Track 2's plan is approved, because it needs the Story page URLs | | from 0020 |
 
 This order comes from a review of the repo by Codex, GLM, Grok and Gemini on 2026-12-25, checked by Claude.
 
@@ -75,8 +86,8 @@ Two changes make the trial fair:
 
 - Trim the Watchlist. OpenAI, GoogleDeepMind, huggingface, GitHub and Cloudflare already reach
   Lexer through free RSS feeds. Keep mostly labs that have no feed.
-- Use the first link that doesn't point to x.com or twitter.com. The adapter takes the first link of
-  any kind, which can be the post's own photo.
+- Use the first link that doesn't point to x.com or twitter.com (done 2026-12-27). The adapter took the
+  first link of any kind, which can be the post's own photo.
 
 X is on trial for January. At the end of the month, count the good Stories only X found. If there
 are almost none, disable it and save $5 a month.
@@ -97,17 +108,17 @@ It now starts from the Stories production had on a date and replays each run fro
 `npm run calibrate -- --check` compares it with production: grouping, closed Stories, the Relevance
 check and Hot scores all matched for 2026-12-13 to 2026-12-25.
 
-### A7. Alerts, outside monitor and pre-push check
+### A7. Alerts, outside monitor and pre-push check (live 2026-12-26)
 
-**When:** after A6 · **Where:** branch `feat/a7-alerts` · **Who:** Cursor, Codex and GLM, reviewed by Claude; you create the monitor account
+**When:** after A6 · **Where:** branch `feat/a7-alerts` · **Who:** Cursor, Codex and GLM, reviewed by Claude
 
-Built, waiting for merge and deploy:
+Live:
 
 1. Every failed run raises an Admin alert, including an expired lease. A stalled pipeline repeats its
    alert every 9 hours.
 2. An alert when a paid Source spends money and stores 0 new Items.
-3. A ping to an outside monitor after each completed run. Create a free check (every 3 hours, 1 hour of
-   grace), then store its URL from `apps/pipeline`:
+3. A ping to an outside monitor after each completed run (every 3 hours, 1 hour of grace). To change its
+   URL, from `apps/pipeline`:
 
    ```
    ! npx wrangler secret put HEARTBEAT_URL
@@ -124,18 +135,15 @@ Built, waiting for merge and deploy:
 8. Tracked GitHub repos load four at a time.
 9. CI runs again, since the repo is public.
 
-Still open:
+7. Real, sanitized fixtures for the free Sources, next to the handwritten ones that cover edge cases.
 
-7. Replace handwritten Source fixtures with real, sanitized responses. X costs money to record, so do
-   that part after the budget resets on 2027-01-01.
+Still open: record X after the budget resets on 2027-01-01, because it costs money.
 
-After the deploy, check that a completed run pings the monitor and that `stats.stageMs` is filled.
-
-### A8. Match the scope: the Security Topic and stable baselines
+### A8. Match the scope: the Security Topic and stable baselines (live 2026-12-27)
 
 **When:** after A6 · **Where:** branch `feat/a8-scope` · **Who:** Gemini, reviewed by Claude
 
-Built, waiting for merge and deploy:
+Live:
 
 - A balanced set of 89 relevance examples was tried and dropped: on the A9 labels it was no better than
   the old one. The old examples stay until a model check replaces them.
@@ -479,7 +487,7 @@ Story page shows Headline, Topic, all source links and the Bump timeline.
 
 **When:** checks before every push, guards once before the PR · **Where:** same session · **Who:** Claude
 
-Before every push (a hook does this once step A7 is done):
+Before every push (the pre-push hook runs type check, lint and the domain tests):
 
 ```
 ! npm run typecheck && npm run lint && npm test
