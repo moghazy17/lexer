@@ -21,6 +21,32 @@ function tweetMetrics(tweet: Tweet | null): { like_count: number; repost_count: 
     ? { like_count: likes, repost_count: reposts } : undefined;
 }
 
+const xHosts = ['x.com', 'twitter.com'];
+
+/** x.com, twitter.com and their subdomains (www., mobile.), not lookalikes such as notx.com. */
+function isXHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return xHosts.some(domain => host === domain || host.endsWith(`.${domain}`));
+}
+
+/**
+ * X lists a post's own media and any quoted post before the link the post is about, so the Item's link
+ * is the first one that leaves X. The data is live: an entry of any other shape is skipped.
+ */
+function firstExternalUrl(entities: unknown): string | undefined {
+  const urls = envelope(entities)?.urls;
+  if (!Array.isArray(urls)) return undefined;
+  for (const entry of urls) {
+    const expanded = envelope(entry)?.expanded_url;
+    if (typeof expanded !== 'string') continue;
+    let url: URL;
+    try { url = new URL(expanded); }
+    catch { continue; }
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && !isXHost(url.hostname)) return expanded;
+  }
+  return undefined;
+}
+
 function validTweet(tweet: Tweet | null): tweet is Tweet & { created_at: string } {
   return !!tweet && typeof tweet.id === 'string' && /^\d+$/.test(tweet.id) && typeof tweet.text === 'string' && !!tweet.text.trim()
     && typeof tweet.created_at === 'string' && Number.isFinite(Date.parse(tweet.created_at));
@@ -169,7 +195,7 @@ export class XSource implements Source {
         if (!sinceId || BigInt(tweet.id) > BigInt(sinceId)) sinceId = tweet.id;
         if (ctx.known(tweet.id)) continue;
         const publishedAt = Date.parse(tweet.created_at);
-        const item = toRawItem({ sourceId: this.id, sourceKind: 'x', sourceKey: tweet.id, title: tweet.text, url: tweet.entities?.urls?.[0]?.expanded_url ?? `https://x.com/${account.handle}/status/${tweet.id}`, author: account.handle, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
+        const item = toRawItem({ sourceId: this.id, sourceKind: 'x', sourceKey: tweet.id, title: tweet.text, url: firstExternalUrl(tweet.entities) ?? `https://x.com/${account.handle}/status/${tweet.id}`, author: account.handle, publishedAt: Number.isNaN(publishedAt) ? undefined : publishedAt });
         if (item) items.push(item);
         observations.push({ sourceKey: tweet.id, activity: metrics.like_count + 2 * metrics.repost_count, raw: metrics });
       }
