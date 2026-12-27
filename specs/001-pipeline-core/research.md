@@ -134,7 +134,7 @@ All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexe
 
 ## R14. Haiku Relevance check (2026-12-27)
 
-- **Decision**: `claude-haiku-5-5` returns one score from 0 to 100 per Story as structured output, with thinking off or at low effort (tuning decides). A pass mark in settings turns the score into a verdict.
+- **Decision**: `claude-haiku-5-5` returns one score from 0 to 100 per Story as structured output, with thinking off and `effort: low`. A pass mark of 50 (`relevance.pass_mark`) turns the score into a verdict.
 - **Evidence**: 316 labelled Items (176 on-topic, 140 off-topic), second prompt, all labels already seen:
 
   | Rule | Off-topic rejected | On-topic lost |
@@ -147,11 +147,21 @@ All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexe
 
 - **Rationale**: a stored score lets the pass mark change without new calls. Requiring the free check as well gains 2 points and loses 2, so it isn't worth a second rule.
 - **Cost**: $0.10 per million input tokens and $0.50 per million output tokens (Claude API reference, cached 2026-12-10). 316 calls cost about $0.02.
-- **Limits**: the test judged single Items through the direct API. Production judges Stories through AI Gateway.
+- **Tuning (2026-12-27)**: four rounds of `npm run judge` on the same 316 labels through AI Gateway, $0.086 in total, no refusals and no unusable answers. Each cell is off-topic rejected / on-topic lost at pass mark 50:
+
+  | Round | Wording | Thinking | Tune half (163) | Check half (153) | All |
+  |---|---|---|---|---|---|
+  | 1 | first | off | 92.4 / 9.3% | 89.2 / 10.1% | 90.7 / 9.7% |
+  | 2 | first | low | 97.0 / 13.4% | 95.9 / 11.4% | 96.4 / 12.5% |
+  | 3 (chosen) | clearer | off | 87.9 / 7.2% | 94.6 / 6.3% | 91.4 / 6.8% |
+  | 4 | clearer | low | 86.4 / 9.3% | 89.2 / 10.1% | 87.9 / 9.7% |
+
+  The clearer wording says that privacy and internet law count even when the product is a consumer gadget, and names programming techniques. In round 3, pass marks 40 to 60 give the same result on the tune half; 50 is the middle. The rounds differ by a few points from chance alone, so this isn't proof of SC-007a: that needs the fresh labels.
+- **Limits**: the tests judged single Items. Production judges Stories, which can have more text.
 - **Alternatives**: a yes/no answer (no pass mark to tune); several Stories in one call (cheaper, but one bad answer loses them all, and the cost is already tiny).
 
 ## Open (unconfirmed, low impact)
 
 - bge-m3 max input tokens and batch size: inputs are ≤ ~600 chars and batches of 50 to start; tested.
 - Whether X invoices match the per-resource prices for empty responses. The ledger treats a confirmed zero-post response as free and retains the estimate when the response cannot establish the count.
-- Thinking can be fully disabled on Haiku 5.5 at effort `high` or lower; the direct API accepted `disabled` with low effort and a JSON schema on 2026-12-25. AI Gateway is not tested yet.
+- Thinking can be fully disabled on Haiku 5.5 at effort `high` or lower; `disabled` with low effort and a JSON schema was accepted by the direct API on 2026-12-25 and through AI Gateway on 2026-12-27.

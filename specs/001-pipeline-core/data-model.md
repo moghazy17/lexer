@@ -9,7 +9,7 @@ Tunables that change without a code change [FR-004, FR-005, FR-019, FR-002a].
 
 | Column | Type | Notes |
 |---|---|---|
-| key | TEXT PK | e.g. `publish.bar`, `hot.tau_hours`, `hot.rss_contribution`, `hot.cap`, `hot.map_knots`, `match.t_match`, `match.t_anchor`, `relevance.threshold`, `relevance.check_bar` (1), `relevance.pass_mark` (set by tuning), `relevance.max_checks_per_run` (40), `hn.min_points`, `budget.haiku_usd`, `budget.x_usd` |
+| key | TEXT PK | e.g. `publish.bar`, `hot.tau_hours`, `hot.rss_contribution`, `hot.cap`, `hot.map_knots`, `match.t_match`, `match.t_anchor`, `relevance.threshold`, `relevance.check_bar` (1), `relevance.pass_mark` (50), `relevance.max_checks_per_run` (40), `hn.min_points`, `budget.haiku_usd`, `budget.x_usd` |
 | value | TEXT | JSON |
 | updated_at | INTEGER | |
 

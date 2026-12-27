@@ -16,7 +16,7 @@
   "relevance.threshold": 0,
   "relevance.version": "1",
   "relevance.check_bar": 1,
-  "relevance.pass_mark": 40,
+  "relevance.pass_mark": 50,
   "relevance.max_checks_per_run": 40,
   "hn.min_points": 20,
   "summary.max_per_run": 40,

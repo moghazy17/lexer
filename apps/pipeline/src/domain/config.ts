@@ -1,3 +1,4 @@
+import { fingerprint } from './hash.js';
 import type { Config } from './types.js';
 
 export interface SettingRow {
@@ -27,15 +28,6 @@ function required(settings: ReadonlyMap<string, unknown>, key: string): unknown 
   return settings.get(key);
 }
 
-function hash(text: string): string {
-  let value = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    value ^= text.charCodeAt(index);
-    value = Math.imul(value, 0x01000193);
-  }
-  return (value >>> 0).toString(16).padStart(8, '0');
-}
-
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') {
     for (const child of Object.values(value)) freeze(child);
@@ -47,7 +39,7 @@ function freeze<T>(value: T): T {
 export function configFromSettings(rows: readonly SettingRow[]): Config {
   const settings = parse(rows);
   const config = {
-    version: hash([...rows].sort((left, right) => left.key.localeCompare(right.key)).map(({ key, value }) => `${key}\u0000${value}`).join('\u0001')),
+    version: fingerprint([...rows].sort((left, right) => left.key.localeCompare(right.key)).map(({ key, value }) => `${key}\u0000${value}`).join('\u0001')),
     publish: { bar: required(settings, fields.publish.bar) as number },
     hot: {
       tauHours: required(settings, fields.hot.tauHours) as number,

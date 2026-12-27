@@ -23,7 +23,7 @@ npm run calibrate -- --check
 ```
 
 It replays the recorded runs with the settings in the dump and compares grouping, closed Stories, the
-Relevance check and Hot scores with what production stored. Expect about 100% on all four. Lower
+free check and Hot scores with what production stored. Expect about 100% on all four. Lower
 numbers mean the pipeline changed during the replayed runs, or the replay has a bug: use a later
 `--since`, or fix the tool before trusting it.
 
@@ -65,7 +65,7 @@ npm run calibrate -- --labels tools/calibrate/labels.jsonl
 | `--since` | 14 days before the last run | Replay start, such as `2026-12-13`. The replay begins with the Stories production had then. |
 | `--t-match` | `0.75,0.8,0.85` | Grid for `match.t_match` |
 | `--t-anchor` | `0.65,0.7,0.75` | Grid for `match.t_anchor` |
-| `--relevance` | `0,0.05,0.1,0.15` | Grid for `relevance.threshold` |
+| `--relevance` | `0,0.05,0.1,0.15` | Grid for `relevance.threshold`, the free check's pass mark. For the Haiku Relevance check, see section 5 |
 | `--publish-bar` | `0.8,1,1.2` | Grid for `publish.bar` |
 | `--rss` | `0.7,0.9` | Grid for `hot.rss_contribution` |
 | `--hot-presets` | `baseline,gentle,strict` | Named `hot.map_knots` presets |
@@ -108,12 +108,13 @@ from `apps/pipeline/wrangler.jsonc`.
 From the repo root:
 
 ```sh
-npm run judge -- --db tools/calibrate/data/lexer.db --labels tools/calibrate/labels.jsonl --max-usd 0.05
+npm run judge -- --labels tools/calibrate/labels.jsonl --max-usd 0.05
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--db` | | A SQLite file already loaded from the export, opened read-only. `--dump` loads the SQL export instead, as `calibrate` does |
+| `--dump` | `tools/calibrate/data/dump.sql` | Path to the D1 export |
+| `--db` | | Instead of `--dump`: a SQLite file already loaded from the export, opened read-only. Much faster for repeated rounds |
 | `--labels` | required | Path to the labelled set |
 | `--max-usd` | required | Spend stop. Before every call, none starts once confirmed spend plus a pessimistic estimate for every call in flight would pass it. A call whose billing is unknown counts at its estimate |
 | `--thinking` | production (`disabled`) | Experiment only: `disabled` or `adaptive` |

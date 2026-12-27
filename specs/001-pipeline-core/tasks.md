@@ -463,11 +463,11 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 ### Tuning
 
 - [X] T095 [mechanical] Write `tools/calibrate/src/judge.ts` and the root script `judge`: score labelled Items from a D1 dump with the production prompt and `P/src/ports/haiku.ts` through AI Gateway. It splits the labels into two fixed halves by a hash of the Item id, prints rejected and lost shares per pass mark for each half, plus refusals, tokens and cost, and stops before spending more than `--max-usd`. Results go to `tools/calibrate/data/` (gitignored). Test the split, metrics and spend stop in `tools/calibrate/test/judge.test.ts` with a fake judge. Document it in `tools/calibrate/README.md`.
-- [ ] T096 [US3] Orchestrator: run `judge` for at most 4 rounds and $0.20 in total, tuning on one half and reading the other once per round. Set the wording in `P/src/domain/relevancePrompt.ts` and `relevance.pass_mark` in `P/seed/settings.json`, and write the numbers to `research.md` R14.
+- [X] T096 [US3] Orchestrator: run `judge` for at most 4 rounds and $0.20 in total, tuning on one half and reading the other once per round. Set the wording in `P/src/domain/relevancePrompt.ts` and `relevance.pass_mark` in `P/seed/settings.json`, and write the numbers to `research.md` R14.
 
 ### Finish
 
-- [ ] T097 [P] [mechanical] Update `apps/pipeline/README.md` (stages, settings), `docs/PLAYBOOK.md` step A9 and `specs/001-pipeline-core/launch.md` for the new check, then run `npm run playbook`. Run `docs-guard`.
+- [X] T097 [P] [mechanical] Update `apps/pipeline/README.md` (stages, settings), `docs/PLAYBOOK.md` step A9 and `specs/001-pipeline-core/launch.md` for the new check, then run `npm run playbook`. Run `docs-guard`.
 - [ ] T098 Orchestrator: merge `main`, run `test-guard`, `clean-code-guard` and `/code-review` on the diff against `main`, type check, lint and the affected tests, then open the PR.
 - [ ] T099 Orchestrator, each step after the Admin's yes: merge, apply migration 0008, deploy, and check the next run: `stats.relevance`, stored verdicts, Haiku spend, and that nothing was Published.
 - [ ] T100 [US3] Orchestrator prepares, the Admin labels: 100 fresh Stories (at least 30 off-topic) without Haiku's score shown. Add them to `tools/calibrate/labels.jsonl`, compare with the stored verdicts and record SC-007a in `docs/PLAYBOOK.md`.

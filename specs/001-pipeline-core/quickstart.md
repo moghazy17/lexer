@@ -49,7 +49,7 @@ npx wrangler d1 export lexer --remote --output=tools/calibrate/data/dump.sql
 npm run calibrate -- --labels tools/calibrate/labels.jsonl
 ```
 
-This prints matching accuracy (SC-003), relevance precision and recall (SC-007a) and Published-per-day (SC-009) for candidate settings. Apply the chosen values:
+This prints matching accuracy (SC-003), the free check's precision and recall and Published-per-day (SC-009) for candidate settings. Apply the chosen values:
 
 ```sh
 npx wrangler d1 execute lexer --remote --command "update settings set value='0.82' where key='match.t_match'"

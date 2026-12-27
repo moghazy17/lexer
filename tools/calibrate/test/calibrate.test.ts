@@ -12,7 +12,7 @@ const since = START - 1;
 it('fills missing Haiku Relevance check settings in older dumps and preserves recorded settings', () => {
   const { db } = new DumpFixture();
   db.exec("DELETE FROM settings WHERE key IN ('relevance.check_bar', 'relevance.pass_mark', 'relevance.max_checks_per_run')");
-  expect(loadDump(db).config.relevance).toMatchObject({ checkBar: 1, passMark: 40, maxChecksPerRun: 40 });
+  expect(loadDump(db).config.relevance).toMatchObject({ checkBar: 1, passMark: 50, maxChecksPerRun: 40 });
 
   db.exec("INSERT INTO settings (key, value, updated_at) VALUES ('relevance.max_checks_per_run', '0', 0)");
   expect(loadDump(db).config.relevance.maxChecksPerRun).toBe(0);

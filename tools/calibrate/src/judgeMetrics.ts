@@ -1,3 +1,4 @@
+import { fnv1a } from '../../../apps/pipeline/src/domain/hash.js';
 import { buildRelevancePrompt, parseRelevanceAnswer, RELEVANCE_ANSWER_SCHEMA, RELEVANCE_PROMPT_VERSION, RELEVANCE_REQUEST_OPTIONS } from '../../../apps/pipeline/src/domain/relevancePrompt.js';
 import { haikuInputUsdPerToken, haikuOutputUsdPerToken, type HaikuRequest } from '../../../apps/pipeline/src/ports/haiku.js';
 import type { Label } from './metrics.js';
@@ -14,11 +15,7 @@ export interface JudgeExperiment { readonly thinking?: 'disabled' | 'adaptive'; 
 
 /** Tune or check from the label alone: Items of one Story share it, so they never straddle the halves, and adding labels moves none. */
 export function splitHalf(storyLabel: string): Half {
-  let value = 0x811c9dc5;
-  for (let index = 0; index < storyLabel.length; index += 1) {
-    value ^= storyLabel.charCodeAt(index);
-    value = Math.imul(value, 0x01000193);
-  }
+  let value = fnv1a(storyLabel);
   // A final mix, as in MurmurHash3, spreads labels more evenly over the two halves than the FNV-1a value alone.
   value ^= value >>> 16;
   value = Math.imul(value, 0x85ebca6b);

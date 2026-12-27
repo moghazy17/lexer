@@ -219,7 +219,7 @@ The `matched` stage stays free of network calls. Publishing of un-Pinned Stories
 | `src/run/stages/score.ts` | runs the check and Publishes |
 | `src/domain/storyEngine.ts`, `src/store/stories.ts` | `candidates`, stale mark |
 | `src/domain/health.ts`, `src/run/stages/alert.ts`, `src/ports/alerter.ts` | the new alert and its recovery |
-| `tools/calibrate/src/judge.ts` (new) | scores labelled Items with the production prompt |
+| `tools/calibrate/src/judge.ts` (new) | scores labelled Items with the production prompt (`npm run judge`) |
 
 ## Meeting SC-007a
 
