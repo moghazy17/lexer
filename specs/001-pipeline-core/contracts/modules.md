@@ -64,7 +64,8 @@ interface EngineResult {
   closures: readonly string[];
   baselines: readonly Baseline[];
   scores: readonly { storyId: string; hot: number; breakdown: Record<SourceId, number>; relevant: boolean }[];
-  publish: readonly string[];              // newly Published this run
+  publish: readonly string[];              // Pinned Stories newly Published
+  candidates: readonly { storyId: string; hot: number; relevant: boolean }[];  // need a Relevance check decision, hottest first
   summaryNeeds: readonly { storyId: string; need: 'first' | 'rewrite' | 'upgrade' }[];
 }
 ```
@@ -106,7 +107,28 @@ function checkRelevance(items: readonly { relPos: number; relNeg: number }[], cf
 function referenceSimilarity(vector: Vector, refs: ReferenceSet): { relPos: number; relNeg: number };
 ```
 
-`score = mean over the Story's Items of (relPos − relNeg)`; the Story is relevant when `score ≥ relevance.threshold`. Mean, not max, so one tangential Item can't make a Story relevant. Per-Item values are cached in `item_embeddings` keyed by `relevance.version`.
+`score = mean over the Story's Items of (relPos − relNeg)`; the Story is relevant when `score ≥ relevance.threshold`. Mean, not max, so one tangential Item can't make a Story relevant. Per-Item values are cached in `item_embeddings` keyed by `relevance.version`. This is the free check [FR-018i].
+
+## relevanceVerdict
+
+```ts
+interface StoredVerdict { score?: number; version?: string; stale: boolean; failures: number }
+type Reply = { kind: 'score'; score: number } | { kind: 'unusable' } | { kind: 'no_answer' } | { kind: 'cap' };
+type RelevanceDecision = { kind: 'ask' } | { kind: 'hold' } | { kind: 'decided'; pass: boolean; by: 'haiku' | 'free' };
+function decideFromStored(v: StoredVerdict, currentVersion: string, freeRelevant: boolean, cfg: Config): RelevanceDecision;
+function decideFromReply(reply: Reply, v: StoredVerdict, currentVersion: string, freeRelevant: boolean, cfg: Config): { decision: RelevanceDecision; next: StoredVerdict };
+```
+
+- A stored score for the current version decides, unless it fails and the verdict is stale. Then: ask.
+- 2 unusable answers for the current version: the free check decides, until an Item joins or the version changes.
+- A new version ignores the old score and failure count.
+- `cap` and `no_answer` leave the stored verdict as it was.
+
+```ts
+function buildRelevancePrompt(items: readonly RelevanceItem[]): { system: string; user: string };  // founding Item + 4 newest
+function parseRelevanceAnswer(raw: unknown): number | undefined;                                    // integer 0–100
+const RELEVANCE_PROMPT_VERSION: string;
+```
 
 ## hotScore
 
@@ -174,6 +196,7 @@ function paidSourceEmptyAlert(input: { sourceId: SourceId; sourceName: string; s
 - Alert on exactly the 3rd consecutive failure; recovery notice on the first success after an alert. `skipped` leaves the streak unchanged [FR-034].
 - The error is cut to 300 characters and passed through `redactSecrets` before it is stored or alerted [FR-035, FR-039].
 - `pipelineStallCheck` alerts when `now − lastCompletedAt ≥ 9h`, and again when a stall alert is already open and `now − lastStallAlertAt ≥ 9h`. It runs on its own hourly cron schedule, which does not depend on a run completing.
+- `relevanceCheckAlert` opens after 3 runs in a row that asked Haiku and got no answer, and closes on the first answer. Runs that asked nothing are skipped [FR-018j].
 - `runFailedAlert` names the run, stage and redacted error capped at 300 characters.
 - `paidSourceEmptyAlert` fires only when a paid Source spent money, was not skipped, and stored 0 new Items.
 
@@ -217,6 +240,11 @@ function linksOnly(input: SummaryInput): Summary;                               
 - `SummaryInput` holds only titles, excerpts, README or model-card heads and top comments [FR-024].
 - The output must match `summary.schema.json`.
 - `validateSummary` also rejects any run of 8 or more consecutive words copied verbatim from the input (FR-024, SC-008), and drops key names that aren't in the input (FR-022).
+
+```ts
+interface RelevanceJudge { judge(prompt: { system: string; user: string }): Promise<{ reply: Reply; costUsd?: number }> }
+```
+Adapter: Haiku via AI Gateway, sharing its request and cost code with the summarizer. One HTTP attempt per reservation.
 
 ```ts
 interface Alerter { send(alert: Alert): Promise<void> }

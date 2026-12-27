@@ -172,3 +172,84 @@ Re-checked against data-model.md and contracts. All principles still pass:
 ## Complexity Tracking
 
 No violations.
+
+# Amendment 2026-12-27: Haiku Relevance check
+
+Covers FR-018a to FR-018j, FR-029 and SC-007a. Decision record: [ADR-0011](../../docs/adr/0011-haiku-for-the-relevance-check.md). Research: R14. Where this section disagrees with the text above, this section wins.
+
+## Design
+
+The `matched` stage stays free of network calls. Publishing of un-Pinned Stories moves from it to the `scored` stage, which today only copies a count.
+
+1. **`matched`**: `advance` scores Stories and still Publishes Pinned ones. It no longer Publishes on the free check. It returns `candidates` instead: active, unpublished, un-Pinned, visible Stories at or above the check bar, highest Hot score first. They are saved in `runs.stats` in the same transaction, as `summaryNeeds` is. An Item that joins a Story marks its verdict stale in that transaction.
+2. **`scored`**: for each candidate, a pure function decides *ask*, *pass*, *fail* or *hold* from the stored verdict. The stage asks Haiku for the first 40 that need it and stores each verdict as it arrives. One final transaction then Publishes the Stories that pass and are at the minimum bar, adds their `first` summary needs and records the stage.
+3. **`summarized`** is unchanged and picks those Stories up in the same run.
+4. **`alerted`** raises or closes the "Haiku gave no answer" Admin alert from the last 3 runs that asked anything. No new state is needed.
+
+**Resume**: a stored verdict is not paid for twice, and Publishing happens once in the final transaction. A crash between Haiku's answer and its storage can cost one repeated call; the ledger keeps the reservation.
+
+**Outcomes of one call**
+
+| Haiku's reply | Stored | Decision |
+|---|---|---|
+| Score 0–100 | score, version, time | pass when score ≥ `relevance.pass_mark` |
+| Refusal, cut off, or not the expected JSON | failure count + 1 | hold; the free check from the 2nd time |
+| HTTP error, timeout, missing key | nothing | hold |
+| Not sent: cap reached | nothing | the free check; one cap alert a month |
+| Not sent: over 40, or out of time | nothing | hold |
+
+**Time limit**: 4 calls at once, 20 seconds each, 2 minutes for the stage. Fetching (3 min), checks (2 min) and summaries (6 min) still fit in the 15-minute run.
+
+**Version**: a hash of the prompt, model and request options. A wording change can't be shipped without re-asking.
+
+**Shared Haiku code**: the request, cost reading and reserve-then-correct steps now live inside the summarizer. They move to one shared module used by both, so there is one paid path. Summary behaviour must not change.
+
+**Existing `relevant` and `relevance_score` columns** keep the free check's result, so `tools/calibrate --check` stays valid. Its Published-per-day figure still uses the free check, so read it as an upper estimate.
+
+## New and changed files
+
+| File in `apps/pipeline` | Change |
+|---|---|
+| `migrations/0008_relevance_verdict.sql` | verdict columns, two alert kinds, three settings |
+| `src/domain/relevanceVerdict.ts` (new) | pure: ask, pass, fail or hold |
+| `src/domain/relevancePrompt.ts` (new) | pure: prompt, input limits, version, answer validation |
+| `src/ports/haiku.ts` (new), `src/ports/relevanceJudge.ts` (new) | shared Haiku request; the check's adapter |
+| `src/run/haikuBudget.ts` (new) | reserve, call, correct; used by both stages |
+| `src/store/relevance.ts` (new) | read candidates, save verdicts, final Publish transaction |
+| `src/run/stages/score.ts` | runs the check and Publishes |
+| `src/domain/storyEngine.ts`, `src/store/stories.ts` | `candidates`, stale mark |
+| `src/domain/health.ts`, `src/run/stages/alert.ts`, `src/ports/alerter.ts` | the new alert and its recovery |
+| `tools/calibrate/src/judge.ts` (new) | scores labelled Items with the production prompt |
+
+## Meeting SC-007a
+
+1. **Tune** on the 316 seen labels, split once into two fixed halves. Compare the current wording with and without low-effort thinking, at most 4 rounds. Expected cost: about $0.02 a round without thinking and $0.05 with it, **at most $0.20 in total**. The first call also proves the AI Gateway path.
+2. **Collect** real verdicts in production with `publish.bar` at 99 and the check bar at 1. If 100 Stories take longer than a week, lower the check bar.
+3. **Prove** on 100 fresh Stories that the Admin labels without seeing Haiku's score.
+
+## Rollout
+
+Each step needs the Admin's yes: merge, migration 0008, deploy, settings changes.
+
+- The migration comes first. It only adds columns and settings, and the running version ignores them. Rebuilding `alerts` follows migration 0005.
+- `publish.bar` stays at 99, so a fault can't reach readers.
+- To stop paying for checks, set `relevance.max_checks_per_run` to 0: Stories are then held. Rolling back the Worker needs no schema change.
+
+## Constitution Check
+
+| # | Status | Evidence |
+|---|---|---|
+| I | ✅ | "Relevance check" keeps its glossary meaning. ADR-0011 is accepted. |
+| II | ✅ | The verdict, prompt and alert rules are pure modules, built test-first. |
+| III | ✅ N/A | No reader flow. |
+| IV | ✅ | Delegated diffs are reviewed; guards run before the PR. Haiku fixtures come from the live tuning calls. Done only after a production run is checked. |
+| V | ✅ | Same $3 cap and ledger, no new service. The cap degrades to the free check. |
+| VI | ✅ | Only titles, excerpts, links and Source names already stored. |
+| VII | ✅ N/A | No reader data. |
+| VIII | ✅ | No new deployable, stage or dependency. |
+
+## Risks
+
+- **Parallel work**: the branch `fix/pipeline-leftovers` may touch the same alert code. Merge `main` before the PR.
+- **Stage order**: moving Publishing touches the most sensitive code. Existing engine and publish tests must be changed only where they assert Publishing by the free check.
+- **Security Stories**: Haiku may refuse some. Tuning reports refusals separately.

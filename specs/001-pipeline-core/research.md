@@ -58,6 +58,7 @@ Phase 0 decisions. Sourced platform and API facts (with citations, retrieved 202
 - **Decision**: per-Item `relPos`/`relNeg` = max cosine to the positive and negative reference vectors (~40 short texts in `relevance_references`), cached. The Story score is the mean of `relPos − relNeg` over its Items, and it passes when the score ≥ `relevance.threshold`.
 - **Rationale**: free, because it reuses the embeddings. Using the mean means one tangential Item can't carry the Story. The labelled set includes boundary pairs, such as AI regulation versus unrelated politics that mentions an AI company.
 - **Alternatives**: a Haiku check for borderline cases (the upgrade path); see the off-topic options challenge.
+- **Update (2026-12-27)**: no longer the deciding check. See R14 and ADR-0011.
 
 ## R6. Summaries and budget enforcement
 
@@ -131,8 +132,26 @@ All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexe
 - **Terms check (2026-10-27)**: the X Developer Agreement (last updated 2026-04-27, §IV.B) requires deleting or modifying X Content within 24 hours of a written request from X or the post's author; `npm run clear-item` covers this. The X Developer Policy also asks that stored X Content be kept up to date with X and that deletions on X be mirrored as soon as reasonably possible. Read-once storage does not detect deletions on X. The Compliance Firehose that would detect them is an Enterprise product.
 - **Accepted risk**: the Admin chose to keep read-once storage and the 30-day clearing, and to delete on request within 24 hours. If X raises it, the fallbacks are clearing X text once the Story is summarized, or batch-checking X posts before publishing.
 
+## R14. Haiku Relevance check (2026-12-27)
+
+- **Decision**: `claude-haiku-5-5` returns one score from 0 to 100 per Story as structured output, with thinking off or at low effort (tuning decides). A pass mark in settings turns the score into a verdict.
+- **Evidence**: 316 labelled Items (176 on-topic, 140 off-topic), second prompt, all labels already seen:
+
+  | Rule | Off-topic rejected | On-topic lost |
+  |---|---|---|
+  | Free check alone, threshold 0 | 40.0% | 2.8% |
+  | Haiku ≥ 30 | 72.9% | 1.7% |
+  | Haiku ≥ 40 | 82.9% | 7.4% |
+  | Haiku ≥ 50 | 86.4% | 8.0% |
+  | Haiku ≥ 50 and free check ≥ 0 | 88.6% | 10.2% |
+
+- **Rationale**: a stored score lets the pass mark change without new calls. Requiring the free check as well gains 2 points and loses 2, so it isn't worth a second rule.
+- **Cost**: $0.10 per million input tokens and $0.50 per million output tokens (Claude API reference, cached 2026-12-10). 316 calls cost about $0.02.
+- **Limits**: the test judged single Items through the direct API. Production judges Stories through AI Gateway.
+- **Alternatives**: a yes/no answer (no pass mark to tune); several Stories in one call (cheaper, but one bad answer loses them all, and the cost is already tiny).
+
 ## Open (unconfirmed, low impact)
 
 - bge-m3 max input tokens and batch size: inputs are ≤ ~600 chars and batches of 50 to start; tested.
 - Whether X invoices match the per-resource prices for empty responses. The ledger treats a confirmed zero-post response as free and retains the estimate when the response cannot establish the count.
-- Whether thinking can be fully disabled on Haiku 5.5: use low effort and record actual usage.
+- Thinking can be fully disabled on Haiku 5.5 at effort `high` or lower; the direct API accepted `disabled` with low effort and a JSON schema on 2026-12-25. AI Gateway is not tested yet.
