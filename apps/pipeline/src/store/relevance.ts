@@ -5,23 +5,23 @@ import type { RunStats } from './runs.js';
 interface CandidateRow {
   storyId: string; hot: number; relevant: number;
   score: number | null; scoreVersion: string | null; version: string | null;
-  stale: number; failures: number; answered: number; items: string | null;
+  stale: number; failures: number; savedThisRun: number; items: string | null;
 }
 
-export interface RelevanceCandidate {
-  storyId: string; hot: number; relevant: boolean;
-  verdict: StoredVerdict; answered: boolean; items: RelevanceItem[];
-}
+export type CandidateScore = { storyId: string; hot: number; relevant: boolean };
+export type RelevanceProgress = { noAnswerStoryIds: string[]; repliesWithoutVerdicts: number; capPeriod?: string };
+export type RelevanceStats = RunStats & { candidates?: CandidateScore[]; relevanceProgress?: RelevanceProgress };
+export type RelevanceCandidate = CandidateScore & { verdict: StoredVerdict; savedThisRun: boolean; items: RelevanceItem[] };
 
 const eligible = "s.state = 'active' AND s.hidden = 0 AND s.pinned = 0 AND s.merged_into IS NULL AND s.published_at IS NULL";
 
-export async function loadRelevanceCandidates(db: D1Database, candidates: RunStats[string], startedAt: number) {
-  if (!Array.isArray(candidates) || candidates.length === 0) return { candidates: [], savedAnswers: 0 };
+export async function loadRelevanceCandidates(db: D1Database, candidates: readonly CandidateScore[], startedAt: number) {
+  if (candidates.length === 0) return { candidates: [], savedVerdictCount: 0 };
   // Count saved answers even if an Admin change since the last attempt drops a Story.
   const { results } = await db.prepare(`SELECT s.id AS storyId, json_extract(c.value, '$.hot') AS hot,
     json_extract(c.value, '$.relevant') AS relevant, s.verdict_score AS score, s.verdict_score_version AS scoreVersion,
     s.verdict_version AS version, s.verdict_stale AS stale, s.verdict_failures AS failures,
-    COALESCE(s.verdict_at >= ?1, 0) AS answered,
+    COALESCE(s.verdict_at >= ?1, 0) AS savedThisRun,
     CASE WHEN ${eligible} THEN (
       SELECT json_group_array(json_object('id', i.id, 'firstSeenAt', i.first_seen_at, 'title', i.title, 'excerpt', i.excerpt,
         'canonicalUrl', COALESCE(i.canonical_url, i.url), 'sourceName', src.name,
@@ -32,12 +32,12 @@ export async function loadRelevanceCandidates(db: D1Database, candidates: RunSta
     FROM json_each(?2) c JOIN stories s ON s.id = json_extract(c.value, '$.storyId')
     WHERE (${eligible}) OR s.verdict_at >= ?1 ORDER BY hot DESC, s.id`).bind(startedAt, JSON.stringify(candidates)).all<CandidateRow>();
   const eligibleCandidates = results.flatMap<RelevanceCandidate>(row => row.items === null ? [] : [{
-    storyId: row.storyId, hot: row.hot, relevant: row.relevant === 1, answered: row.answered === 1,
+    storyId: row.storyId, hot: row.hot, relevant: row.relevant === 1, savedThisRun: row.savedThisRun === 1,
     verdict: { score: row.score ?? undefined, scoreVersion: row.scoreVersion ?? undefined,
       version: row.version ?? undefined, stale: row.stale === 1, failures: row.failures },
     items: JSON.parse(row.items) as RelevanceItem[],
   }]);
-  return { candidates: eligibleCandidates, savedAnswers: results.reduce((count, row) => count + row.answered, 0) };
+  return { candidates: eligibleCandidates, savedVerdictCount: results.reduce((count, row) => count + row.savedThisRun, 0) };
 }
 
 export async function saveRelevanceVerdict(db: D1Database, storyId: string, now: number, verdict: StoredVerdict): Promise<void> {
@@ -48,7 +48,7 @@ export async function saveRelevanceVerdict(db: D1Database, storyId: string, now:
 
 export interface RelevancePublication { storyId: string; by: 'haiku' | 'free' }
 
-export async function checkpointRelevanceProgress(db: D1Database, runId: string, progress: RunStats[string]): Promise<void> {
+export async function checkpointRelevanceProgress(db: D1Database, runId: string, progress: RelevanceProgress): Promise<void> {
   await db.prepare("UPDATE runs SET stats = json_set(stats, '$.relevanceProgress', json(?)) WHERE id = ? AND stage = 'matched'")
     .bind(JSON.stringify(progress), runId).run();
 }

@@ -3,22 +3,26 @@ import type { AlertMessage } from '../ports/alerter.js';
 
 export interface PendingAlert { readonly id: string; readonly alert: AlertMessage }
 
+const recoveryCloses: Partial<Record<AlertMessage['kind'], AlertMessage['kind']>> = {
+  source_recovered: 'source_failing',
+  pipeline_recovered: 'pipeline_stalled',
+  relevance_recovered: 'relevance_unavailable',
+};
+
 export async function openAlert(db: D1Database, alert: AlertMessage): Promise<void> {
   await db.batch(alertStatements(db, alert));
 }
 
 export function alertStatements(db: D1Database, alert: AlertMessage): D1PreparedStatement[] {
-  const resolvedAt = alert.kind === 'source_recovered' || alert.kind === 'pipeline_recovered'
-    || alert.kind === 'run_failed' || alert.kind === 'paid_source_empty' || alert.kind === 'relevance_recovered'
+  const openKind = recoveryCloses[alert.kind];
+  const resolvedAt = openKind !== undefined || alert.kind === 'run_failed' || alert.kind === 'paid_source_empty'
     ? alert.openedAt : null;
   const statements: D1PreparedStatement[] = [];
   if (alert.kind === 'pipeline_stalled') statements.push(db.prepare('UPDATE alerts SET resolved_at = ? WHERE kind = ? AND subject = ? AND resolved_at IS NULL')
     .bind(alert.openedAt, 'pipeline_stalled', alert.subject));
-  if (resolvedAt !== null && (alert.kind === 'source_recovered' || alert.kind === 'pipeline_recovered' || alert.kind === 'relevance_recovered')) {
-    const openKind = alert.kind === 'source_recovered' ? 'source_failing'
-      : alert.kind === 'relevance_recovered' ? 'relevance_unavailable' : 'pipeline_stalled';
+  if (openKind !== undefined) {
     statements.push(db.prepare('UPDATE alerts SET resolved_at = ? WHERE kind = ? AND subject = ? AND resolved_at IS NULL')
-      .bind(resolvedAt, openKind, alert.subject));
+      .bind(alert.openedAt, openKind, alert.subject));
   }
   statements.push(db.prepare(`INSERT INTO alerts (id, kind, subject, opened_at, resolved_at, payload) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT DO NOTHING`).bind(ulid(), alert.kind, alert.subject, alert.openedAt, resolvedAt, JSON.stringify(alert)));

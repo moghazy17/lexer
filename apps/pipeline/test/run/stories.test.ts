@@ -38,10 +38,11 @@ it('rechecks candidate eligibility and only appends summary needs for Stories it
     env.DB.prepare("UPDATE stories SET published_at = 1 WHERE id = 'published'"),
   ]);
   const ctx = context();
-  ctx.stats.candidates = ids.map(storyId => ({ storyId, hot: 2, relevant: true }));
+  const candidateScores = ids.map(storyId => ({ storyId, hot: 2, relevant: true }));
+  ctx.stats.candidates = candidateScores;
   ctx.stats.storiesPublished = 1;
   ctx.stats.summaryNeeds = [{ storyId: 'pinned', need: 'first' }];
-  const { candidates } = await loadRelevanceCandidates(env.DB, ctx.stats.candidates, now);
+  const { candidates } = await loadRelevanceCandidates(env.DB, candidateScores, now);
   expect(candidates.map(({ storyId, items }) => [storyId, items.map(item => item.id)])).toEqual([['visible', ['visible']]]);
   await saveRelevanceVerdict(env.DB, 'visible', now, { score: 90, scoreVersion: 'v', version: 'v', stale: false, failures: 0 });
   await finishRelevance(ctx, ids.map(storyId => ({ storyId, by: 'haiku' })));

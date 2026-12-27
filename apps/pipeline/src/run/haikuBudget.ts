@@ -9,11 +9,11 @@ type HaikuAttempt<T> = { readonly status: 'capped' }
 
 // The callback owns the deadline race so a reply after the deadline cannot change the reservation.
 export async function withHaikuBudget<T extends { readonly costUsd?: number }>(
-  ctx: RunContext, estimate: number, call: () => Promise<T>,
+  ctx: RunContext, estimate: number, call: () => Promise<T>, onCap = () => queueHaikuCapAlert(ctx),
 ): Promise<HaikuAttempt<T>> {
   const spend = { period: periodFor('haiku', ctx.now), service: 'haiku', cap: ctx.cfg.budget.haikuUsd } as const;
   if (!await reservePaidCost(ctx.db, { ...spend, estimate })) {
-    await queueHaikuCapAlert(ctx);
+    await onCap();
     return { status: 'capped' };
   }
   let response: T;

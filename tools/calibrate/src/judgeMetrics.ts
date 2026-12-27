@@ -1,17 +1,14 @@
 import { fnv1a } from '../../../apps/pipeline/src/domain/hash.js';
-import { buildRelevancePrompt, parseRelevanceAnswer, RELEVANCE_ANSWER_SCHEMA, RELEVANCE_PROMPT_VERSION, RELEVANCE_REQUEST_OPTIONS } from '../../../apps/pipeline/src/domain/relevancePrompt.js';
-import { haikuInputUsdPerToken, haikuOutputUsdPerToken, type HaikuRequest } from '../../../apps/pipeline/src/ports/haiku.js';
+import { buildRelevancePrompt, RELEVANCE_PROMPT_VERSION, RELEVANCE_REQUEST_OPTIONS } from '../../../apps/pipeline/src/domain/relevancePrompt.js';
+import type { HaikuRequest } from '../../../apps/pipeline/src/ports/haiku.js';
+import { estimateRelevanceCost, readRelevanceAnswer, relevanceRequest, type RelevanceRequestOverrides } from '../../../apps/pipeline/src/ports/relevanceJudge.js';
 import type { Label } from './metrics.js';
 
 export type Half = 'tune' | 'check';
 export const HALVES: readonly Half[] = ['tune', 'check'];
 /** Pass marks 10 to 90 in steps of 5. */
 export const PASS_MARKS: readonly number[] = Array.from({ length: 17 }, (_, index) => 10 + 5 * index);
-/** Room for message framing on top of the prompt text, as in the pipeline's own estimate of a check. */
-const FRAMING_TOKENS = 256;
-
-/** The two options an experiment may change; without them the check runs exactly as in production. */
-export interface JudgeExperiment { readonly thinking?: 'disabled' | 'adaptive'; readonly maxTokens?: number }
+export type JudgeExperiment = RelevanceRequestOverrides;
 
 /** Tune or check from the label alone: Items of one Story share it, so they never straddle the halves, and adding labels moves none. */
 export function splitHalf(storyLabel: string): Half {
@@ -23,20 +20,6 @@ export function splitHalf(storyLabel: string): Half {
   value = Math.imul(value, 0xc2b2ae35);
   value ^= value >>> 16;
   return (value >>> 0) % 2 === 0 ? 'tune' : 'check';
-}
-
-/** The request the Relevance check sends in production, with the experiment's two options applied. */
-export function relevanceRequest(prompt: { readonly system: string; readonly user: string }, experiment: JudgeExperiment): HaikuRequest {
-  const { model, max_tokens, thinking, output_config } = RELEVANCE_REQUEST_OPTIONS;
-  return { ...prompt, model, schema: RELEVANCE_ANSWER_SCHEMA, maxTokens: experiment.maxTokens ?? max_tokens,
-    thinking: experiment.thinking === undefined ? thinking : { type: experiment.thinking }, effort: output_config.effort, cacheSystemPrompt: false };
-}
-
-/** An upper bound on one call's price: UTF-8 bytes bound the input tokens, with room for framing, and every output token is billed. */
-export function estimateCallUsd(request: HaikuRequest): number {
-  const encoder = new TextEncoder();
-  const inputTokens = encoder.encode(request.system).length + encoder.encode(request.user).length + FRAMING_TOKENS;
-  return inputTokens * haikuInputUsdPerToken + request.maxTokens * haikuOutputUsdPerToken;
 }
 
 /** An Item as the judge reads it from the database. */
@@ -74,21 +57,17 @@ export function usageTokens(usage: unknown): { readonly inputTokens: number; rea
 }
 
 /** Sorts one final response: only `end_turn` with a valid score counts, as in production. A refusal is kept apart from other unusable answers. */
-export function scoreAnswer({ text, stop_reason: stopReason, costUsd }: { readonly text: string | undefined; readonly stop_reason: string | undefined; readonly costUsd: number | undefined }, usage: unknown, retries = 0): JudgeAnswer {
+export function scoreAnswer(response: Parameters<typeof readRelevanceAnswer>[0], usage: unknown, retries = 0): JudgeAnswer {
+  const { costUsd } = response;
   const billed = { ...usageTokens(usage), ...(costUsd === undefined ? {} : { costUsd }), retries };
-  if (stopReason === 'refusal') return { kind: 'refusal', reason: 'refusal', ...billed };
-  if (stopReason !== 'end_turn') return { kind: 'unusable', reason: `stop reason ${stopReason ?? 'missing'}`, ...billed };
-  if (text === undefined) return { kind: 'unusable', reason: 'no text block', ...billed };
-  let raw: unknown;
-  try { raw = JSON.parse(text); }
-  catch (error) { if (!(error instanceof SyntaxError)) throw error; return { kind: 'unusable', reason: 'answer was not JSON', ...billed }; }
-  const score = parseRelevanceAnswer(raw);
-  return score === undefined ? { kind: 'unusable', reason: 'answer held no valid score', ...billed } : { kind: 'score', score, ...billed };
+  const answer = readRelevanceAnswer(response);
+  if (answer.kind === 'unusable' && answer.reason === 'refusal') return { kind: 'refusal', reason: answer.reason, ...billed };
+  return { ...answer, ...billed };
 }
 
 /** What a finished call adds to the spend: its confirmed price, else its estimate, plus every retried attempt at the estimate. */
 function answerUsd(answer: JudgeAnswer, request: HaikuRequest): number {
-  const estimate = estimateCallUsd(request);
+  const estimate = estimateRelevanceCost(request);
   return (answer.costUsd ?? estimate) + (answer.retries ?? 0) * estimate;
 }
 
@@ -114,7 +93,7 @@ export async function judgeRows(rows: readonly JudgeRow[], call: JudgeCall, budg
       const row = judged[next]!;
       const { request } = row;
       if (request === undefined) { next += 1; continue; }
-      const estimate = estimateCallUsd(request);
+      const estimate = estimateRelevanceCost(request);
       // The check comes before the claim and nothing waits in between, so a worker that stops strands no Item.
       if (!spend.canStart(estimate)) return;
       const index = next++;

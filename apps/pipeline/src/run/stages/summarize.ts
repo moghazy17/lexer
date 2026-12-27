@@ -147,7 +147,8 @@ async function summarizeStory(ctx: RunContext, story: PreparedStory, run: Summar
   }
   if (story.need === 'upgrade') { run.counts.deferred.haiku++; return false; }
   const fallbackAllowed = decide(run.ledger, { service: 'workers_ai', estimate: estimateFallbackNeurons(story.input), purpose: 'summary' }, ctx.cfg, ctx.now).allow;
-  if (fallbackAllowed && await attemptSummary(ctx, story, 'fallback', run) === 'written') return true;
+  const mode = chooseSummarizer(run.ledger, Infinity, fallbackAllowed, ctx.cfg, ctx.now);
+  if (mode === 'fallback' && await attemptSummary(ctx, story, mode, run) === 'written') return true;
   if (story.summary === null) {
     await writeSummary(ctx, story, 'links_only', linksOnly(story.input)); run.counts.written.links_only++;
   }

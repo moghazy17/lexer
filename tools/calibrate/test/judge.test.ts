@@ -1,10 +1,11 @@
+import { estimateRelevanceCost, relevanceRequest } from '../../../apps/pipeline/src/ports/relevanceJudge.js';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildRelevancePrompt, RELEVANCE_ANSWER_SCHEMA, RELEVANCE_REQUEST_OPTIONS } from '../../../apps/pipeline/src/domain/relevancePrompt.js';
 import type { HaikuRequest } from '../../../apps/pipeline/src/ports/haiku.js';
 import { parseLabels } from '../src/calibrate.js';
 import { haikuCall, readItem } from '../src/judge.js';
-import { estimateCallUsd, judgeMetrics, judgeReport, judgeRows, PASS_MARKS, relevanceRequest, scoreAnswer, splitHalf, toJudgeRow, usageTokens, wrongAnswers, type Half, type JudgeAnswer, type JudgeItemRow, type JudgeRow } from '../src/judgeMetrics.js';
+import { judgeMetrics, judgeReport, judgeRows, PASS_MARKS, scoreAnswer, splitHalf, toJudgeRow, usageTokens, wrongAnswers, type Half, type JudgeAnswer, type JudgeItemRow, type JudgeRow } from '../src/judgeMetrics.js';
 import type { Label } from '../src/metrics.js';
 import { DumpFixture, START } from './fixture.js';
 
@@ -72,11 +73,11 @@ describe('metrics', () => {
     const unknown = row('e', true, { kind: 'failed', reason: 'Haiku request failed with HTTP 503', inputTokens: 0, outputTokens: 0 });
     const rows = [row('a', true, scored(80)), row('b', true, scored(90)),
       row('c', true, { kind: 'refusal', reason: 'refusal', costUsd: 0.0002, inputTokens: 650, outputTokens: 3 }),
-      row('d', true, { kind: 'unusable', reason: 'answer was not JSON', costUsd: 0.0001, inputTokens: 650, outputTokens: 12 }), unknown];
+      row('d', true, { kind: 'unusable', reason: 'Haiku answer was invalid JSON', costUsd: 0.0001, inputTokens: 650, outputTokens: 12 }), unknown];
     const metrics = judgeMetrics(rows);
     expect(metrics).toMatchObject({ items: 5, scored: 2, refusals: 1, unusable: 1, failed: 1, skipped: 0, notCalled: 0, inputTokens: 2700, outputTokens: 31, atEstimate: 1 });
     expect(metrics.curve[6]).toEqual({ passMark: 40, offTopicRejected: undefined, onTopicLost: 0 });
-    expect(metrics.usd).toBeCloseTo(0.0001 + 0.0001 + 0.0002 + 0.0001 + estimateCallUsd(unknown.request!), 15);
+    expect(metrics.usd).toBeCloseTo(0.0001 + 0.0001 + 0.0002 + 0.0001 + estimateRelevanceCost(unknown.request!), 15);
   });
 
   it('counts Items without a prompt and Items the spend stop never called', () => {
@@ -117,11 +118,11 @@ describe('answers', () => {
     expect(scoreAnswer({ text: '{"score": 92}', stop_reason: 'end_turn', costUsd: 0.0001 }, usage, 1))
       .toEqual({ kind: 'score', score: 92, costUsd: 0.0001, inputTokens: 612, outputTokens: 8, retries: 1 });
     expect(scoreAnswer({ text: '{"score": 92}', stop_reason: 'refusal', costUsd: 0.0001 }, usage)).toMatchObject({ kind: 'refusal', costUsd: 0.0001 });
-    expect(scoreAnswer({ text: '{"score": 92}', stop_reason: 'max_tokens', costUsd: 0.0001 }, usage)).toMatchObject({ kind: 'unusable', reason: 'stop reason max_tokens', costUsd: 0.0001 });
-    expect(scoreAnswer({ text: '{"score": 101}', stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'answer held no valid score', inputTokens: 612 });
-    expect(scoreAnswer({ text: '{', stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'answer was not JSON' });
-    expect(scoreAnswer({ text: undefined, stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'no text block' });
-    expect(scoreAnswer({ text: '{"score": 5}', stop_reason: undefined, costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'stop reason missing' });
+    expect(scoreAnswer({ text: '{"score": 92}', stop_reason: 'max_tokens', costUsd: 0.0001 }, usage)).toMatchObject({ kind: 'unusable', reason: 'max_tokens', costUsd: 0.0001 });
+    expect(scoreAnswer({ text: '{"score": 101}', stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Haiku answer did not contain a valid score', inputTokens: 612 });
+    expect(scoreAnswer({ text: '{', stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Haiku answer was invalid JSON' });
+    expect(scoreAnswer({ text: undefined, stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Haiku response did not contain text' });
+    expect(scoreAnswer({ text: '{"score": 5}', stop_reason: undefined, costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Unexpected Haiku stop reason' });
   });
 
   it('sums billed input tokens and ignores fields that are not numbers', () => {
@@ -162,7 +163,7 @@ describe('request', () => {
 });
 
 describe('spend stop', () => {
-  const estimate = estimateCallUsd(sameLengthRows(1)[0]!.request!);
+  const estimate = estimateRelevanceCost(sameLengthRows(1)[0]!.request!);
 
   it('counts a call with an unknown price at its estimate, and stops once confirmed spend would pass the budget', async () => {
     const fake = fakeCall(() => ({ kind: 'score', score: 80, inputTokens: 700, outputTokens: 8 }));

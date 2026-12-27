@@ -27,8 +27,8 @@ async function setting(key: string, value: number): Promise<void> {
   await env.DB.prepare('UPDATE settings SET value = ? WHERE key = ?').bind(JSON.stringify(value), key).run();
 }
 
-async function run(judge?: RelevanceJudge['judge'], offset = 0, overrides: RunOptions = {}): Promise<void> {
-  await runPipeline({ scheduledTime: now + offset }, { ...env, ANTHROPIC_VIA_GATEWAY: '0', HEARTBEAT_URL: undefined }, {
+async function run(judge?: RelevanceJudge['judge'], offset = 0, overrides: RunOptions = {}, db = env.DB): Promise<void> {
+  await runPipeline({ scheduledTime: now + offset }, { ...env, DB: db, ANTHROPIC_VIA_GATEWAY: '0', HEARTBEAT_URL: undefined }, {
     clock: () => now + offset, embedder, summarizers: offlineSummarizers,
     relevance: judge && { judge: { judge } },
     fetchImpl: async () => { throw new Error('Unexpected HTTP request'); },
@@ -138,11 +138,12 @@ it('stores and reuses a verdict between the check bar and the minimum bar', asyn
 });
 
 it('lets the free check decide when concurrent reservations reach the Haiku cap', async () => {
-  for (const id of ['a', 'b', 'c', 'd']) await story(id);
+  for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await story(id);
   const prompt = buildRelevancePrompt([{ id: 'a', firstSeenAt: now, title: 'release', excerpt: null,
     canonicalUrl: null, sourceName: 'hn', isFounding: true }])!;
   const estimate = estimateRelevanceCost(prompt);
   await setting('budget.haiku_usd', estimate * 2 + 1e-10);
+  await setting('relevance.max_checks_per_run', 3);
   await setting('summary.max_per_run', 0);
   const judge = vi.fn<RelevanceJudge['judge']>(async () => {
     await scheduler.wait(20);
@@ -152,9 +153,57 @@ it('lets the free check decide when concurrent reservations reach the Haiku cap'
   expect(judge).toHaveBeenCalledTimes(2);
   expect(await spend()).toBeCloseTo(2 * estimate, 12);
   expect((await env.DB.prepare('SELECT published_by, count(*) AS n FROM stories GROUP BY published_by ORDER BY published_by').all()).results)
-    .toEqual([{ published_by: 'free', n: 2 }, { published_by: 'haiku', n: 2 }]);
+    .toEqual([{ published_by: 'free', n: 4 }, { published_by: 'haiku', n: 2 }]);
   expect(await env.DB.prepare("SELECT count(*) AS n FROM alerts WHERE kind = 'cap_reached' AND subject = 'haiku'").first('n')).toBe(1);
-  expect((await stats()).relevance).toEqual({ asked: 2, answered: 2, passed: 2, failed: 0, held: 0, free: 2 });
+  expect((await stats()).relevance).toEqual({ asked: 2, answered: 2, passed: 2, failed: 0, held: 0, free: 4 });
+});
+
+it('applies a cap refusal beyond the check limit and preserves that decision on resume', async () => {
+  for (const id of ['a', 'b', 'c', 'd', 'e', 'rejected']) await story(id);
+  await setting('relevance.max_checks_per_run', 4);
+  await setting('summary.max_per_run', 0);
+  await env.DB.prepare("UPDATE stories SET verdict_score = 0 WHERE id = 'rejected'").run();
+  await env.DB.prepare("INSERT INTO spend (period, service, spent, cap) VALUES ('2026-10', 'haiku', 3, 3)").run();
+  await env.DB.prepare(`CREATE TRIGGER fail_scored BEFORE UPDATE OF stage ON runs
+    WHEN NEW.stage = 'scored' BEGIN SELECT RAISE(ABORT, 'scored checkpoint interrupted'); END`).run();
+  let reservations = 0;
+  const db = new Proxy(env.DB, { get(target, key) {
+    if (key === 'prepare') return (sql: string) => {
+      if (sql.includes('AND (spend.service')) reservations++;
+      return target.prepare(sql);
+    };
+    const member: unknown = Reflect.get(target, key);
+    return typeof member === 'function' ? member.bind(target) : member;
+  } });
+  const judge = makeJudge();
+  await expect(run(judge, 0, {}, db)).rejects.toThrow('scored checkpoint interrupted');
+  expect(reservations).toBeGreaterThan(0);
+  expect(reservations).toBeLessThanOrEqual(4);
+  await env.DB.prepare('DROP TRIGGER fail_scored').run();
+  await env.DB.prepare("UPDATE spend SET spent = 0 WHERE service = 'haiku'").run();
+  const firstReservations = reservations;
+  await run(judge, 0, {}, db);
+  expect(reservations).toBe(firstReservations);
+  expect(judge).not.toHaveBeenCalled();
+  expect((await stats()).relevance).toEqual({ asked: 0, answered: 0, passed: 0, failed: 0, held: 1, free: 5 });
+  expect(await status('rejected')).toMatchObject({ published_at: null });
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM alerts WHERE kind = 'cap_reached' AND subject = 'haiku'").first('n')).toBe(1);
+});
+
+it('charges the new UTC month on resume and keeps the original verdict and publication time', async () => {
+  const started = Date.parse('2026-10-31T21:00:00Z');
+  const resumed = Date.parse('2026-11-01T00:01:00Z');
+  await story('candidate', { at: started });
+  await env.DB.prepare("INSERT INTO spend (period, service, spent, cap) VALUES ('2026-10', 'haiku', 3, 3)").run();
+  const judge = makeJudge();
+  const offset = started - now;
+  await expect(run(judge, offset, { stages: { fetched: async () => {}, async scored() { throw new Error('interrupted'); } } }))
+    .rejects.toThrow('interrupted');
+  await run(judge, offset, { clock: () => resumed });
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect((await env.DB.prepare("SELECT period, spent FROM spend WHERE service = 'haiku' ORDER BY period").all()).results)
+    .toEqual([{ period: '2026-10', spent: 3 }, { period: '2026-11', spent: costUsd }]);
+  expect(await status('candidate')).toMatchObject({ verdict_at: started, published_at: started, published_by: 'haiku' });
 });
 
 it('holds candidates when the check limit is zero', async () => {
