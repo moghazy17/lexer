@@ -1,0 +1,56 @@
+{
+  "recordedAt": "2026-12-27T03:56:03.339Z",
+  "responses": {
+    "https://hacker-news.firebaseio.com/v0/topstories.json": [
+      51062875,
+      51065904,
+      51066798,
+      51061881,
+      51066416
+    ],
+    "https://hacker-news.firebaseio.com/v0/item/51062875.json": {
+      "id": 51062875,
+      "type": "story",
+      "title": "Frontier AI arrives in laptop-sized open models approximately 11 months later",
+      "url": "https://epoch.ai/data-insights/laptop-open-models-eci-gap",
+      "time": 1798301959,
+      "score": 849,
+      "descendants": 359
+    },
+    "https://hacker-news.firebaseio.com/v0/item/51065904.json": {
+      "id": 51065904,
+      "type": "story",
+      "title": "Filling arbitrary shapes with non-overlapping procedural floral patterns",
+      "url": "https://www.media.mit.edu/projects/non-overlapping-floral-patterns/overview/",
+      "time": 1798315282,
+      "score": 40,
+      "descendants": 0
+    },
+    "https://hacker-news.firebaseio.com/v0/item/51066798.json": {
+      "id": 51066798,
+      "type": "story",
+      "title": "Is buffer overflow detection already clean in Qwen3-32B?",
+      "url": "https://www.lesswrong.com/posts/iq55dAWX7m2EYP6SZ/is-buffer-overflow-detection-already-clean-in-qwen3-32b",
+      "time": 1798319908,
+      "score": 136,
+      "descendants": 30
+    },
+    "https://hacker-news.firebaseio.com/v0/item/51061881.json": {
+      "id": 51061881,
+      "type": "story",
+      "title": "Tell HN: Everyone is building something and no one is using anything",
+      "time": 1798297846,
+      "score": 1432,
+      "descendants": 1028
+    },
+    "https://hacker-news.firebaseio.com/v0/item/51066416.json": {
+      "id": 51066416,
+      "type": "story",
+      "title": "UK Pirate Radio – Archive of British pirate radio stations",
+      "url": "https://ukpirateradio.co.uk/",
+      "time": 1798317860,
+      "score": 142,
+      "descendants": 41
+    }
+  }
+}

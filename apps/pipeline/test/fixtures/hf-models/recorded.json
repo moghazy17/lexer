@@ -1,0 +1,22 @@
+{
+  "recordedAt": "2026-12-27T03:56:03.339Z",
+  "responses": {
+    "https://huggingface.co/api/models?sort=trendingScore&limit=50&expand[]=likes&expand[]=createdAt": [
+      {
+        "id": "meta-models/Muse-Glimmer-1.5-30B",
+        "likes": 2059,
+        "createdAt": "2026-12-10T21:32:05.000Z"
+      },
+      {
+        "id": "zai-org/GLM-5.4",
+        "likes": 978,
+        "createdAt": "2026-12-01T12:44:53.000Z"
+      },
+      {
+        "id": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+        "likes": 2865,
+        "createdAt": "2026-12-16T13:29:19.000Z"
+      }
+    ]
+  }
+}
