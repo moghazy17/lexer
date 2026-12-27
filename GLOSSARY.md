@@ -28,6 +28,18 @@ _Avoid_: Star history, star count (when meaning the saved reading)
 The test a Story must pass before it can be Published: is it about AI, dev tools, open source or security? A Story that fails is kept and keeps absorbing Items, but is not Published unless it is Pinned.
 _Avoid_: Filter, moderation, spam check
 
+**Verdict**:
+The stored result of a Story's Relevance check: Haiku's score, and whether it passes. It is reused until something new joins a rejected Story.
+_Avoid_: Judgement, rating
+
+**Check bar**:
+The Hot score from which a Story gets a Relevance check. It is never above the minimum bar for being Published.
+_Avoid_: Threshold (without saying which)
+
+**Free check**:
+The older test of what a Story is about, which compares its meaning with reference examples and costs nothing. It stands in for Haiku when the budget cap is reached or Haiku won't judge a Story.
+_Avoid_: Fallback check, embedding check
+
 **Hot**:
 Describes a Story whose Hot score is high enough to get a badge in the feed. A Hot Story is not sent to Channels by itself; only a Digest or a Big Story alert is.
 _Avoid_: Trending, viral, top

@@ -126,7 +126,7 @@ function decideFromReply(reply: Reply, v: StoredVerdict, currentVersion: string,
 - `cap` and `no_answer` leave the stored verdict as it was.
 
 ```ts
-function buildRelevancePrompt(items: readonly RelevanceItem[]): { system: string; user: string };  // founding Item + 4 newest
+function buildRelevancePrompt(items: readonly RelevanceItem[]): { system: string; user: string } | undefined;  // founding Item + 4 newest; undefined when no Item has text left
 function parseRelevanceAnswer(raw: unknown): number | undefined;                                    // integer 0–100
 const RELEVANCE_PROMPT_VERSION: string;
 ```

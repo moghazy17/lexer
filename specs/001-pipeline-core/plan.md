@@ -195,7 +195,7 @@ The `matched` stage stays free of network calls. Publishing of un-Pinned Stories
 | Score 0–100 | score, version, time | pass when score ≥ `relevance.pass_mark` |
 | Refusal, cut off, or not the expected JSON | failure count + 1 | hold; the free check from the 2nd time, unless Haiku rejected the Story before |
 | HTTP error, timeout, missing key | nothing | hold |
-| Not sent: cap reached | nothing | the free check, unless Haiku rejected the Story before; one cap alert a month |
+| Not sent: cap reached | nothing | the free check for every Story still waiting, unless Haiku rejected the Story before; one cap alert a month |
 | Not sent: over 40, or out of time | nothing | hold |
 
 **Time limit**: 4 calls at once, 20 seconds each, 2 minutes for the stage. Fetching (3 min), checks (2 min) and summaries (6 min) still fit in the 15-minute run.
