@@ -431,16 +431,16 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 
 ### Domain rules (red → green)
 
-- [ ] T087 [US3] [risky] Failing test `P/test/domain/relevanceVerdict.test.ts` for `decideFromStored` and `decideFromReply` (FR-018e, FR-018g, FR-018h):
+- [X] T087 [US3] [risky] Failing test `P/test/domain/relevanceVerdict.test.ts` for `decideFromStored` and `decideFromReply` (FR-018e, FR-018g, FR-018h):
   - no verdict, or another version: ask; pass or fail exactly at the pass mark; changing the pass mark re-judges without asking;
   - a failed verdict is asked again only when stale; a passed one never is;
   - no answer: hold and leave the stored verdict unchanged;
   - 1st unusable answer: hold; 2nd for the same version: the free check decides; an Item joining or a new version allows another ask;
   - cap: the free check decides and nothing is stored;
   - an earlier Haiku rejection, of any version, is never overturned by the free check.
-- [ ] T088 [US3] [risky] Implement `P/src/domain/relevanceVerdict.ts` to pass T087.
-- [ ] T089 [US3] [risky] Test first in `P/test/domain/relevancePrompt.test.ts`, then implement `P/src/domain/relevancePrompt.ts`, (FR-018a, FR-018d), starting from the second prompt in `D:/Projects/lexer/tools/calibrate/data/experiments/haiku2.mjs`:
-  - founding Item plus the 4 newest; excerpts cut to 500 characters, link paths to 80, no query string; only the host for X Items; removed and cleared Items left out; nothing to send when no text is left;
+- [X] T088 [US3] [risky] Implement `P/src/domain/relevanceVerdict.ts` to pass T087.
+- [X] T089 [US3] [risky] Test first in `P/test/domain/relevancePrompt.test.ts`, then implement `P/src/domain/relevancePrompt.ts`, (FR-018a, FR-018d), starting from the second prompt in `D:/Projects/lexer/tools/calibrate/data/experiments/haiku2.mjs`:
+  - founding Item plus the 4 newest; excerpts cut to 500 characters, link paths to 80, no query string; only the host for links to X; removed and cleared Items left out; nothing to send when no text is left;
   - Item text fenced and escaped the way `summaryPrompt.ts` does it;
   - an answer is valid only as an integer from 0 to 100;
   - `RELEVANCE_PROMPT_VERSION` changes when the prompt, model or request options change.

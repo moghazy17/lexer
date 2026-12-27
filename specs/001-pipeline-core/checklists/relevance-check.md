@@ -54,5 +54,5 @@
 | CHK006, CHK010 | FR-018c: 2-minute limit per run; a limit of 0 turns the checks off and holds new Stories |
 | CHK009 | FR-018j: a missing key counts as asked without an answer |
 | CHK018, CHK019 | SC-007a: at least 30 off-topic Stories in the sample; the bar stays at 99 until it passes |
-| CHK021, CHK022, CHK023 | FR-018d: link paths at most 80 characters, no path for X Items; a Story with no text left is held and not asked about |
+| CHK021, CHK022, CHK023 | FR-018d: link paths at most 80 characters, no path for links to X; a Story with no text left is held and not asked about |
 | Others | Already covered by the referenced sections |
