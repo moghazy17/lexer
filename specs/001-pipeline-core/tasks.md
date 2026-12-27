@@ -431,7 +431,7 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 
 ### Domain rules (red → green)
 
-- [ ] T087 [US3] [risky] Failing test `P/test/domain/relevanceVerdict.test.ts` for `decideFromStored` and `decideFromReply`:
+- [ ] T087 [US3] [risky] Failing test `P/test/domain/relevanceVerdict.test.ts` for `decideFromStored` and `decideFromReply` (FR-018e, FR-018g, FR-018h):
   - no verdict, or another version: ask; pass or fail exactly at the pass mark; changing the pass mark re-judges without asking;
   - a failed verdict is asked again only when stale; a passed one never is;
   - no answer: hold and leave the stored verdict unchanged;
@@ -439,18 +439,18 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
   - cap: the free check decides and nothing is stored;
   - an earlier Haiku rejection, of any version, is never overturned by the free check.
 - [ ] T088 [US3] [risky] Implement `P/src/domain/relevanceVerdict.ts` to pass T087.
-- [ ] T089 [US3] [risky] Test first in `P/test/domain/relevancePrompt.test.ts`, then implement `P/src/domain/relevancePrompt.ts`, starting from the second prompt in `D:/Projects/lexer/tools/calibrate/data/experiments/haiku2.mjs`:
+- [ ] T089 [US3] [risky] Test first in `P/test/domain/relevancePrompt.test.ts`, then implement `P/src/domain/relevancePrompt.ts`, (FR-018a, FR-018d), starting from the second prompt in `D:/Projects/lexer/tools/calibrate/data/experiments/haiku2.mjs`:
   - founding Item plus the 4 newest; excerpts cut to 500 characters, link paths to 80, no query string; only the host for X Items; removed and cleared Items left out; nothing to send when no text is left;
   - Item text fenced and escaped the way `summaryPrompt.ts` does it;
   - an answer is valid only as an integer from 0 to 100;
   - `RELEVANCE_PROMPT_VERSION` changes when the prompt, model or request options change.
-- [ ] T090 [US3] [risky] Test first in `P/test/domain/storyEngine.scoring.test.ts`, then change `advance` in `P/src/domain/storyEngine.ts`: Publish only Pinned Stories, and return `candidates` (active, unpublished, un-Pinned, visible, Hot score ≥ the lower of check bar and minimum bar, hottest first). Summary needs of already Published Stories stay the same. Change existing assertions only where they expected Publishing by the free check. `tools/calibrate` must still type check and pass its tests.
+- [ ] T090 [US3] [risky] Test first in `P/test/domain/storyEngine.scoring.test.ts`, then change `advance` in `P/src/domain/storyEngine.ts`: Publish only Pinned Stories, and return `candidates` (active, unpublished, un-Pinned, visible, Hot score ≥ the lower of check bar and minimum bar, hottest first; FR-018b, FR-018c). The free check is still computed and returned in `scores` (FR-018i). Summary needs of already Published Stories stay the same. Change existing assertions only where they expected Publishing by the free check. `tools/calibrate` must still type check and pass its tests.
 
 ### Stage and storage
 
-- [ ] T091 [US3] [risky] Implement `P/src/ports/relevanceJudge.ts` on `P/src/ports/haiku.ts`. Tests in `P/test/run/relevanceJudge.test.ts`: a score; `refusal`, `max_tokens`, `schema_enforcement_failed` and malformed JSON are unusable but still billed; HTTP errors, timeouts and a missing key are no answer, with cost 0 only for confirmed free rejections. Pass the request through a real `Request` (AGENTS.md, Fakes hide Workers limits).
+- [ ] T091 [US3] [risky] First the orchestrator records one real answer through AI Gateway (under $0.001, part of the $0.20) as `P/test/fixtures/haiku/relevance-response.json`, sanitized, with its date in `P/README.md`. Then implement `P/src/ports/relevanceJudge.ts` on `P/src/ports/haiku.ts`. Tests in `P/test/run/relevanceJudge.test.ts`: a score; `refusal`, `max_tokens`, `schema_enforcement_failed` and malformed JSON are unusable but still billed; HTTP errors, timeouts and a missing key are no answer, with cost 0 only for confirmed free rejections. Pass the request through a real `Request` (AGENTS.md, Fakes hide Workers limits).
 - [ ] T092 [US3] [risky] In `P/src/store/stories.ts`, save `candidates` in `runs.stats`, set `verdict_stale = 1` for un-Published Stories that gain an Item, and set `published_by = 'pin'` for Pinned ones, all in the existing match transaction. Write `P/src/store/relevance.ts`: read candidates with their Items (re-checking hidden, Pinned, merged and Published), save one verdict, and one final transaction that Publishes, sets `published_by`, adds `first` summary needs and stats, and records stage `scored`.
-- [ ] T093 [US3] [US5] [risky] Implement the check in `P/src/run/stages/score.ts`: up to `max_checks_per_run` asks, hottest first, 4 at once, 20 seconds each, 2 minutes in total, each paid through `P/src/run/haikuBudget.ts`. A story past a limit is held. Record `relevance: { asked, answered, passed, failed, held, free }` in `runs.stats`. Integration tests in `P/test/run/relevance.test.ts`:
+- [ ] T093 [US3] [US5] [risky] Implement the check in `P/src/run/stages/score.ts` (FR-018c, FR-018f, FR-029, FR-039): up to `max_checks_per_run` asks, hottest first, 4 at once, 20 seconds each, 2 minutes in total, each paid through `P/src/run/haikuBudget.ts`. A story past a limit is held. Record `relevance: { asked, answered, passed, failed, held, free }` in `runs.stats`. Integration tests in `P/test/run/relevance.test.ts`:
   - US3 scenarios 6, 7 and 11 to 17;
   - a crash after some verdicts, then a resume: no second paid call for them, and each Story Published once;
   - a cap reached halfway, with one cap alert; parallel calls never pass the cap;
@@ -463,7 +463,7 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 ### Tuning
 
 - [ ] T095 [mechanical] Write `tools/calibrate/src/judge.ts` and the root script `judge`: score labelled Items from a D1 dump with the production prompt and `P/src/ports/haiku.ts` through AI Gateway. It splits the labels into two fixed halves by a hash of the Item id, prints rejected and lost shares per pass mark for each half, plus refusals, tokens and cost, and stops before spending more than `--max-usd`. Results go to `tools/calibrate/data/` (gitignored). Test the split, metrics and spend stop in `tools/calibrate/test/judge.test.ts` with a fake judge. Document it in `tools/calibrate/README.md`.
-- [ ] T096 [US3] Orchestrator: run `judge` for at most 4 rounds and $0.20 in total, tuning on one half and reading the other once per round. Record one real, sanitized answer in `P/test/fixtures/haiku/relevance-response.json` with its date. Set the wording in `P/src/domain/relevancePrompt.ts` and `relevance.pass_mark` in `P/seed/settings.json`, and write the numbers to `research.md` R14.
+- [ ] T096 [US3] Orchestrator: run `judge` for at most 4 rounds and $0.20 in total, tuning on one half and reading the other once per round. Set the wording in `P/src/domain/relevancePrompt.ts` and `relevance.pass_mark` in `P/seed/settings.json`, and write the numbers to `research.md` R14.
 
 ### Finish
 
