@@ -32,6 +32,14 @@ _Avoid_: Filter, moderation, spam check
 Describes a Story whose Hot score is high enough to get a badge in the feed. A Hot Story is not sent to Channels by itself; only a Digest or a Big Story alert is.
 _Avoid_: Trending, viral, top
 
+**Hot level**:
+The Hot score at which a Story counts as Hot. It is a setting of its own, separate from the bar for being Published.
+_Avoid_: Hot bar, badge threshold
+
+**Hot feed**:
+The home page list of Published Stories that are trending now: Pinned ones first, then by Hot score.
+_Avoid_: Front page, timeline
+
 **Published**:
 Describes a Story whose Hot score has crossed the minimum bar, so it is summarized and shown. Items below the bar are kept but never shown.
 _Avoid_: Live, visible, approved
