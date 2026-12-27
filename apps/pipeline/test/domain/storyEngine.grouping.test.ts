@@ -3,7 +3,7 @@ import { advance, type Arrival, type EngineInput, type EngineStory } from '../..
 import { cfg, item, now, vector, version } from './helpers/grouping.js';
 
 function input(arrivals: readonly Arrival[], stories: readonly EngineStory[] = []): EngineInput {
-  return { arrivals, stories, baselineSamples: [], priorBaselines: [], failedSourceIds: new Set(), references: { positives: [], negatives: [] }, vectorVersion: version };
+  return { arrivals, stories, baselineSamples: [], baselineKeys: [], failedSourceIds: new Set(), references: { positives: [], negatives: [] }, vectorVersion: version };
 }
 function arrival(id: string, overrides: Partial<Arrival> = {}): Arrival {
   return { ...item(id), embedAttempts: 0, relPos: 0.8, relNeg: 0.1, ...overrides };

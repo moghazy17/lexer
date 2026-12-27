@@ -131,19 +131,16 @@ Still open:
 
 After the deploy, check that a completed run pings the monitor and that `stats.stageMs` is filled.
 
-### A8. Match the scope: relevance examples and the Security Topic
+### A8. Match the scope: the Security Topic and stable baselines
 
-**When:** after A6 · **Where:** own branch and PR · **Who:** Claude drafts, you approve the examples
+**When:** after A6 · **Where:** branch `feat/a8-scope` · **Who:** Gemini, reviewed by Claude
 
-Rewrite `seed/relevance_references.json`: AI, dev tools, open source and security are on-topic;
-general news, science, gadgets and startup business are off-topic. Today there are 30 on-topic
-examples and only 10 off-topic ones, which tilts the check towards passing. Balance them, using real
-off-topic Items from production. Bump `relevance.version`. Add
-`Security` to the Topic type, the summary schema and prompt, and the D1 check constraint. The
-glossary already has five Topics; the code still has four.
+Built, waiting for merge and deploy:
 
-In the same PR, make each Hot score baseline shrink towards `hot.defaults`. It shrinks towards the
-previous run's baseline today, so changing the defaults has almost no effect on existing Sources.
+- A balanced set of 89 relevance examples was tried and dropped: on the A9 labels it was no better than
+  the old one. The old examples stay until a model check replaces them.
+- `Security` is a Topic in the types, summary schema, prompt and D1 (migration 0006).
+- Hot score baselines shrink towards `hot.defaults`, not the previous run's baseline.
 
 ### A9. Label and calibrate
 
@@ -172,7 +169,25 @@ previous run's baseline today, so changing the defaults has almost no effect on 
    `wrangler d1 execute lexer --remote --command "update settings ..."`. The bar stays at 99 until
    A10 passes.
 
-If no relevance threshold meets SC-007a, spec a Haiku on-topic check before Publishing. New match
+**Result (2026-12-25), 316 labels (176 on-topic, 140 off-topic).** No setting meets every target, so none was
+applied. Matching passes (F1 98.6% at the current settings), but many labelled groups came from pairs the
+pipeline had already joined, so read that as an upper bound. The Relevance check fails SC-007a:
+
+| Check | Off-topic rejected | On-topic lost |
+|---|---|---|
+| Target (SC-007a) | 90% | 5% |
+| Old examples, threshold 0 (production today) | 40.7% | 1.1% |
+| 89 new examples (dropped), threshold -0.02 | 39.3% | 5.7% |
+| Claude Haiku, title, link and excerpt, held-out halves | 73-75% | 2% |
+
+The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: spec
+a Haiku on-topic check before Publishing. Testing Gemini Decision 2 was skipped (2026-12-25).
+
+Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn't; opinion posts
+about AI aren't; maths, retro computing and hardware hobby posts aren't, unless they are about software or
+AI; privacy and internet law are.
+
+New match
 settings only affect new Items: existing Stories stay as they are and stay unpublished.
 
 ### A10. Test real summaries in private

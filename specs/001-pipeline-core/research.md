@@ -21,7 +21,7 @@ Phase 0 decisions. Sourced platform and API facts (with citations, retrieved 202
 
 - **Decision**: the bounded additive hybrid from the hot-score options challenge.
   - Velocity: positive activity deltas per hour. X uses engagement per hour since posting.
-  - Normalization: `log1p` against a shrunk median with a floored MAD per normalization key, using the window `[now−15d, now−24h)`.
+  - Normalization: `log1p` against a median and floored MAD per normalization key, using the window `[now−15d, now−24h)`, each run shrunk toward the key's configured default (`hot.defaults`) rather than the previous run's baseline so changes to `hot.defaults` take effect immediately and shrinkage does not compound. Known keys with no samples in the window still get a row equal to the default.
   - Map and decay: the result goes through a piecewise map into `[0, cap]` and decays per piece of evidence by `exp(−age/τ)`.
   - Combine: take the best Item per Source, then sum across distinct Sources. RSS adds a one-time contribution per publisher.
   - Starting values (calibrated later, not fixed): `T = 1.0`, `r = 0.90`, `c = 1.50`, `τ = 24h`, map knots `(0,0) (2,.35) (5,1.40) (6,1.50)`.

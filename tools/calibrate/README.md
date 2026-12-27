@@ -29,14 +29,14 @@ numbers mean the pipeline changed during the replayed runs, or the replay has a 
 
 ## 2. Label at least 100 real Items
 
-`labels.jsonl` holds one JSON object per line. The 20 rows committed here are examples with made-up
-ids; replace them with real Items from the dump.
+`labels.jsonl` holds one JSON object per line. It has 316 real Items, first seen 2026-12-13 to 2026-12-25,
+labelled on 2026-12-25. Add newer Items when the scope or the Sources change.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `item_id` | string | `items.id` from the dump |
 | `story_label` | string | Any name you choose for the real-world event. Items about the same event share a label; everything else gets a different one. |
-| `on_topic` | boolean | `true` if the event is about AI models, software, dev tools or repos (the Relevance check's question) |
+| `on_topic` | boolean | `true` if the event is about AI, dev tools, open source or security (the Relevance check's question) |
 | `boundary_pair` | string, optional | A name shared by two Items that sit on either side of the topic line, such as AI regulation versus unrelated politics that mentions an AI company |
 
 How to label:

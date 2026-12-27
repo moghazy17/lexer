@@ -137,28 +137,45 @@ describe('baseline fitting', () => {
     expect(fitted.find(b => b.normKey === 'x:other')?.median).toBeCloseTo(14 / 11);
   });
 
-  const prior = { ...baseline, median: 1, mad: 0.5 };
   const sample = (logVelocity: number, at = now - 2 * day, normKey = 'hn'): VelocitySample => ({ normKey, at, velocity: Math.expm1(logVelocity) });
 
-  it('uses [now-15d, now-24h), per-key log1p median and MAD, shrunk toward the prior', () => {
+  it('uses [now-15d, now-24h), per-key log1p median and MAD, shrunk toward the configured default', () => {
     const fitted = fitBaselines([sample(2, now - 15 * day), sample(4), sample(6),
-      sample(100, now - day), sample(100, now - 15 * day - 1), sample(8, now - 2 * day, 'x:lab')], [prior], now, cfg);
+      sample(100, now - day), sample(100, now - 15 * day - 1), sample(8, now - 2 * day, 'x:lab')], ['hn'], now, cfg);
     const hn = fitted.find(value => value.normKey === 'hn')!;
     expect(hn.n).toBe(3);
-    expect(hn.median).toBeCloseTo((10 + 12) / 13);
+    expect(hn.median).toBeCloseTo((10 * 1.15 + 12) / 13);
     expect(hn.mad).toBeCloseTo((5 + 6) / 13);
     expect(hn.fittedAt).toBe(now);
     expect(fitted.find(value => value.normKey === 'x:lab')?.n).toBe(1);
   });
 
-  it('uses the midpoint for even medians, floors MAD, and retains priors for empty windows', () => {
-    const flatPrior = { ...prior, median: 3, mad: 0 };
-    const [even] = fitBaselines([sample(2), sample(4)], [flatPrior], now, cfg);
+  it('uses the midpoint for even medians, floors MAD, and returns defaults for empty windows', () => {
+    const flatCfg = { ...cfg, hot: { ...cfg.hot, defaults: { ...cfg.hot.defaults, hn: { median: 3, mad: 0 } } } };
+    const [even] = fitBaselines([sample(2), sample(4)], ['hn'], now, flatCfg);
     expect(even?.median).toBeCloseTo(3);
     expect(even?.mad).toBeCloseTo(2 / (BASELINE_PRIOR_COUNT + 2));
-    const [flat] = fitBaselines([sample(3)], [flatPrior], now, cfg);
+    const [flat] = fitBaselines([sample(3)], ['hn'], now, flatCfg);
     expect(flat?.mad).toBe(MAD_FLOOR);
-    expect(fitBaselines([], [prior], now, cfg)).toEqual([{ ...prior, n: 0, fittedAt: now }]);
+    expect(fitBaselines([], ['hn'], now, cfg)).toEqual([{ normKey: 'hn', median: 1.15, mad: 0.5, n: 0, fittedAt: now }]);
     expect(fitBaselines([], [], now, cfg)).toEqual([]);
+  });
+
+  it('reflects changes to hot.defaults for a key with an earlier baseline', () => {
+    const samples = [sample(4), sample(6)];
+    const lowDefault = { ...cfg, hot: { ...cfg.hot, defaults: { ...cfg.hot.defaults, hn: { median: 1, mad: 0.5 } } } };
+    const highDefault = { ...cfg, hot: { ...cfg.hot, defaults: { ...cfg.hot.defaults, hn: { median: 4, mad: 0.5 } } } };
+    const [before] = fitBaselines(samples, ['hn'], now, lowDefault);
+    const [after] = fitBaselines(samples, [before!.normKey], now, highDefault);
+    expect(after!.median).toBeGreaterThan(before!.median);
+    expect(after!.median).toBeCloseTo((10 * 4 + 2 * 5) / 12);
+    expect(fitBaselines([], [before!.normKey], now, highDefault)).toEqual([{ normKey: 'hn', median: 4, mad: 0.5, n: 0, fittedAt: now }]);
+  });
+
+  it('gives the same baseline when fitted repeatedly on the same samples', () => {
+    const samples = [sample(2), sample(4), sample(6)];
+    const first = fitBaselines(samples, ['hn'], now, cfg);
+    const second = fitBaselines(samples, first.map(value => value.normKey), now, cfg);
+    expect(second).toEqual(first);
   });
 });

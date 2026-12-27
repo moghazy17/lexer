@@ -39,7 +39,7 @@ function isSummary(raw: unknown): raw is Summary {
   const fields = raw as Record<string, unknown>;
   if (Object.keys(fields).length !== 4 || !Object.keys(fields).every(key => ['headline', 'summary', 'topic', 'key_names'].includes(key))) return false;
   return sizedString(fields.headline, 8, 110) && sizedString(fields.summary, 40, 480)
-    && typeof fields.topic === 'string' && ['Models', 'Tools', 'Repos', 'Industry'].includes(fields.topic)
+    && typeof fields.topic === 'string' && ['Models', 'Tools', 'Repos', 'Security', 'Industry'].includes(fields.topic)
     && Array.isArray(fields.key_names) && fields.key_names.length <= 8
     && fields.key_names.every(name => sizedString(name, 1, 60))
     && new Set(fields.key_names).size === fields.key_names.length;

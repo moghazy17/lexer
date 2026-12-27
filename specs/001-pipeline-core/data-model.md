@@ -125,7 +125,7 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
 | merged_into | TEXT NULL FK | **Admin** (Merge); a merged Story is treated as closed for matching and its Items' later matches go to the survivor |
 | headline | TEXT NULL | |
 | summary | TEXT NULL | 2 sentences |
-| topic | TEXT NULL | `Models` \| `Tools` \| `Repos` \| `Industry` |
+| topic | TEXT NULL | `Models` \| `Tools` \| `Repos` \| `Security` \| `Industry` |
 | key_names | TEXT NULL | JSON array of strings |
 | summary_mode | TEXT | `none` \| `haiku` \| `fallback` \| `links_only` |
 | summary_sources | TEXT | JSON array of Source ids (publisher-deduped) present at last summary [FR-023] |
@@ -158,7 +158,7 @@ Closed Stories retain their keys indefinitely for recurrence back-links [FR-013]
 Bump timeline [FR-027]. PK(`story_id`, `run_id`): `at`, `reason` (`new_item` \| `activity`), `sources` JSON. One Bump per Story per run at most, which also makes repeats safe.
 
 ### `baselines`
-Normal level per normalization key [FR-015]. PK(`norm_key`, `run_id`): `norm_key` (`hn`, `hf-models`, `hf-papers`, `github`, `x:<handle>`), `median`, `mad`, `n`, `fitted_at`. Window `[now−15d, now−24h)`, shrunk toward the per-key default when `n` is small.
+Normal level per normalization key [FR-015]. PK(`norm_key`, `run_id`): `norm_key` (`hn`, `hf-models`, `hf-papers`, `github`, `x:<handle>`), `median`, `mad`, `n`, `fitted_at`. Window `[now−15d, now−24h)`, each run shrunk toward the per-key configured default (`hot.defaults`) rather than the previous run's baseline so changes to `hot.defaults` take effect immediately without compounding. Known keys with no samples in the window still get a row equal to the default.
 
 ## Operations
 

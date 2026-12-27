@@ -3,7 +3,7 @@ import { fitBaselines, hotScore } from './hotScore.js';
 import { checkRelevance } from './relevance.js';
 import { decidePublication } from './publication.js';
 import { advanceLifetime, type ActivityEvent } from './lifetime.js';
-import type { Baseline, Config, ItemFacts, Ms, ReferenceSet, SourceId, StoryState, VelocitySample } from './types.js';
+import type { Baseline, Config, ItemFacts, Ms, NormKey, ReferenceSet, SourceId, StoryState, VelocitySample } from './types.js';
 
 export type Arrival = MatchItem & { readonly embedAttempts: number; readonly relPos: number; readonly relNeg: number };
 // Scoring does not consume vectors; an absent relevance pair denotes no embedding.
@@ -17,7 +17,7 @@ export interface EngineInput {
   readonly arrivals: readonly Arrival[];
   readonly stories: readonly EngineStory[];
   readonly baselineSamples: readonly VelocitySample[];
-  readonly priorBaselines: readonly Baseline[];
+  readonly baselineKeys: readonly NormKey[];
   /** Source ids whose run_sources record failed in this run, not historical health streaks. */
   readonly failedSourceIds: ReadonlySet<SourceId>;
   readonly references: ReferenceSet;
@@ -181,7 +181,7 @@ function compareIds(a: string, b: string): number {
 export function advance(input: EngineInput, cfg: Config, now: Ms): EngineResult {
   const grouping = groupArrivals(input, cfg, now);
   const lifetime = maintainStories(assignedStories(input, grouping, now), input, cfg, now);
-  const baselines = fitBaselines(input.baselineSamples, input.priorBaselines, now, cfg);
+  const baselines = fitBaselines(input.baselineSamples, input.baselineKeys, now, cfg);
   const scores = scoreStories(lifetime.stories, baselines, cfg, now);
   return { ...grouping, bumps: lifetime.bumps, closures: lifetime.closures, baselines, scores,
     ...publication(lifetime.stories, scores, cfg) };

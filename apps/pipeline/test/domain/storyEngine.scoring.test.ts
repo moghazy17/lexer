@@ -23,18 +23,18 @@ it('scores assigned arrivals in the same run and publishes relevant Stories abov
   expect(advance(state, cfg, now)).toEqual(result);
 });
 
-it('fits historical samples with priors and gives equal activity more Hot score against a lower baseline', () => {
+it('fits historical samples with configured defaults and gives equal activity more Hot score against a lower baseline', () => {
+  const configured = { ...cfg, hot: { ...cfg.hot, defaults: { ...cfg.hot.defaults, high: { median: 12, mad: 1 } } } };
   const result = advance(input({
     stories: [story('low', { itemFacts: [arrival('l', { normKey: 'low' })] }),
       story('high', { itemFacts: [arrival('h', { normKey: 'high' })] })],
-    priorBaselines: [{ normKey: 'low', median: 0, mad: 1, n: 0, fittedAt: now - DAY },
-      { normKey: 'high', median: 12, mad: 1, n: 0, fittedAt: now - DAY }],
+    baselineKeys: ['low', 'high'],
     baselineSamples: [
       ...Array.from({ length: 10 }, () => ({ normKey: 'high', velocity: Math.expm1(8), at: now - 2 * DAY })),
       { normKey: 'high', velocity: 1e12, at: now - DAY },
       { normKey: 'high', velocity: 1e12, at: now - 15 * DAY - 1 },
     ],
-  }), cfg, now);
+  }), configured, now);
   expect(result.baselines).toEqual([
     { normKey: 'low', median: 0, mad: 1, n: 0, fittedAt: now },
     { normKey: 'high', median: 10, mad: 0.5, n: 10, fittedAt: now },

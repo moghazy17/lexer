@@ -47,14 +47,15 @@ function factsAt(dump: Dump, itemId: string, now: Ms): DumpItem {
 function baselinesByRun(dump: Dump, runs: readonly DumpRun[], since: Ms): Map<string, Baseline[]> {
   const evidence = [...dump.items.values()].filter(item => item.sourceKind !== 'rss').map(item => ({ item,
     samples: velocityEvidence({ ...item, vector: new Float32Array(0) }, Infinity) }));
-  let prior: Baseline[] = [...new Map<NormKey, Baseline>(dump.baselines.filter(row => row.fittedAt <= since).map(row => [row.normKey, row])).values()];
+  const knownKeys = new Set<NormKey>(dump.baselines.filter(row => row.fittedAt <= since).map(row => row.normKey));
   return new Map(runs.map(run => {
     const from = run.now - BASELINE_WINDOW_START_MS;
     const to = run.now - BASELINE_WINDOW_END_MS;
     const samples: VelocitySample[] = evidence.flatMap(({ item, samples }) => removedBy(item, run.now) ? []
       : samples.filter(sample => sample.at >= from && sample.at < to).map(sample => ({ ...sample, normKey: item.normKey })));
-    prior = fitBaselines(samples, prior, run.now, dump.config);
-    return [run.id, prior];
+    const fitted = fitBaselines(samples, [...knownKeys], run.now, dump.config);
+    for (const baseline of fitted) knownKeys.add(baseline.normKey);
+    return [run.id, fitted];
   }));
 }
 
@@ -169,11 +170,10 @@ function takeArrivals(dump: Dump, state: GroupState, now: Ms): DumpItem[] {
 }
 
 /** Groups one run's arrivals, updates the state and returns the Stories to score. */
-function groupRun(dump: Dump, state: GroupState, run: DumpRun, engine: { readonly cfg: Config; readonly baselines: readonly Baseline[] }): EngineStory[] {
+function groupRun(dump: Dump, state: GroupState, run: DumpRun, cfg: Config): EngineStory[] {
   const input = new Map([...state.stories.values()].map(story => [story.id, toEngineStory(dump, story, run.now)]));
-  // No samples: the baselines are already fitted, and fitting nothing returns them unchanged.
-  const result = advance({ arrivals: takeArrivals(dump, state, run.now), stories: [...input.values()], baselineSamples: [], priorBaselines: engine.baselines,
-    failedSourceIds: run.failedSourceIds, references: { positives: [], negatives: [] }, vectorVersion: VECTOR_VERSION }, engine.cfg, run.now);
+  const result = advance({ arrivals: takeArrivals(dump, state, run.now), stories: [...input.values()], baselineSamples: [], baselineKeys: [],
+    failedSourceIds: run.failedSourceIds, references: { positives: [], negatives: [] }, vectorVersion: VECTOR_VERSION }, cfg, run.now);
   applyGrouping(state.stories, input, result, run.now);
   for (const { itemId, storyId } of result.assignments) state.assignments.set(itemId, storyId);
   for (const id of result.closures) { state.stories.delete(id); state.closed.add(id); }
@@ -190,7 +190,7 @@ function replayGroup({ dump, runs, baselines, since }: GroupReplay, points: read
   const state = initialState(dump, since);
   for (const run of runs) {
     const fitted = baselines.get(run.id)!;
-    const stories = groupRun(dump, state, run, { cfg: scored[0]!.cfg, baselines: fitted });
+    const stories = groupRun(dump, state, run, scored[0]!.cfg);
     scoreRun(stories, groups, new Map(fitted.map(baseline => [baseline.normKey, baseline])), run.now);
   }
   const { assignments, closed } = state;

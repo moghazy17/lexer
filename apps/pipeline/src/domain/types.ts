@@ -4,7 +4,7 @@ export type SourceId = string;
 export type SourceKind = 'hn' | 'hf_models' | 'hf_papers' | 'rss' | 'x' | 'github';
 export type NormKey = string;
 export type Vector = Float32Array;
-export type Topic = 'Models' | 'Tools' | 'Repos' | 'Industry';
+export type Topic = 'Models' | 'Tools' | 'Repos' | 'Security' | 'Industry';
 
 export interface Config {
   readonly version: string;
