@@ -210,7 +210,7 @@ The `matched` stage stays free of network calls. Publishing of un-Pinned Stories
 
 | File in `apps/pipeline` | Change |
 |---|---|
-| `migrations/0008_relevance_verdict.sql` | verdict columns, two alert kinds, three settings |
+| `migrations/0008_relevance_verdict.sql` | verdict columns, two alert kinds (the three settings go in `seed/settings.json`) |
 | `src/domain/relevanceVerdict.ts` (new) | pure: ask, pass, fail or hold |
 | `src/domain/relevancePrompt.ts` (new) | pure: prompt, input limits, version, answer validation |
 | `src/ports/haiku.ts` (new), `src/ports/relevanceJudge.ts` (new) | shared Haiku request; the check's adapter |
@@ -231,7 +231,7 @@ The `matched` stage stays free of network calls. Publishing of un-Pinned Stories
 
 Each step needs the Admin's yes: merge, migration 0008, deploy, settings changes.
 
-- The migration comes first. It only adds columns and settings, and the running version ignores them. Rebuilding `alerts` follows migration 0005.
+- The migration comes first. It only adds columns, and the running version ignores them. `npm run deploy` then inserts the missing settings. Rebuilding `alerts` follows migration 0005.
 - `publish.bar` stays at 99, so a fault can't reach readers.
 - To stop paying for checks, set `relevance.max_checks_per_run` to 0: Stories are then held. Rolling back the Worker needs no schema change.
 

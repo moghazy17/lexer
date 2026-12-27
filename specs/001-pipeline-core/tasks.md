@@ -413,6 +413,71 @@ description: "Task list for Feature 1: Pipeline core"
 
 ---
 
+## Phase 11: Haiku Relevance check (amendment 2026-12-27)
+
+Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `contracts/modules.md` (relevanceVerdict, RelevanceJudge), `data-model.md` (`stories`).
+
+**Lanes in this phase**: `[risky]` Codex `gpt-6.2-sol` medium · `[feature]` Cursor `grok-4.7` · `[mechanical]` OpenCode `zai-coding-plan/glm-5.4`, also for test-only tasks.
+
+**Goal**: every Story near the bar gets a stored Haiku verdict before it can be Published, inside the $3 cap.
+
+**Independent test**: a run with a fake judge and local D1 Publishes the Story that passes, keeps the one that fails, holds the one without an answer, and a second run pays for nothing that already has a verdict.
+
+### Foundation
+
+- [ ] T084 [risky] Write `P/migrations/0008_relevance_verdict.sql`: add the `verdict_*` and `published_by` columns to `stories` with `ALTER TABLE ... ADD COLUMN` (no table rebuild), and add `relevance_unavailable` and `relevance_recovered` to the `alerts.kind` CHECK the way `0005_alert_kinds.sql` does. Existing rows and the open-alert index must survive; prove both in `P/test/run/db.test.ts`.
+- [ ] T085 [risky] Add `relevance.check_bar` (1), `relevance.pass_mark` (40 until T096) and `relevance.max_checks_per_run` (40) to `P/seed/settings.json`, `Config` in `P/src/domain/types.ts` and `P/src/domain/config.ts`. Test first in `P/test/domain/config.test.ts`. Existing settings must not change: `npm run deploy` inserts only missing ones.
+- [ ] T086 [risky] Refactor without changing behaviour: move the Haiku request, cost reading and response parsing from `P/src/ports/summarizer.ts` to `P/src/ports/haiku.ts`, and the reserve, call and correct steps from `P/src/run/stages/summarize.ts` to `P/src/run/haikuBudget.ts`. The existing `P/test/run/{summarizer,summarize,spend,budget}.test.ts` must pass without edits to their assertions.
+
+### Domain rules (red → green)
+
+- [ ] T087 [US3] [risky] Failing test `P/test/domain/relevanceVerdict.test.ts` for `decideFromStored` and `decideFromReply`:
+  - no verdict, or another version: ask; pass or fail exactly at the pass mark; changing the pass mark re-judges without asking;
+  - a failed verdict is asked again only when stale; a passed one never is;
+  - no answer: hold and leave the stored verdict unchanged;
+  - 1st unusable answer: hold; 2nd for the same version: the free check decides; an Item joining or a new version allows another ask;
+  - cap: the free check decides and nothing is stored;
+  - an earlier Haiku rejection, of any version, is never overturned by the free check.
+- [ ] T088 [US3] [risky] Implement `P/src/domain/relevanceVerdict.ts` to pass T087.
+- [ ] T089 [US3] [risky] Test first in `P/test/domain/relevancePrompt.test.ts`, then implement `P/src/domain/relevancePrompt.ts`, starting from the second prompt in `D:/Projects/lexer/tools/calibrate/data/experiments/haiku2.mjs`:
+  - founding Item plus the 4 newest; excerpts cut to 500 characters, link paths to 80, no query string; only the host for X Items; removed and cleared Items left out; nothing to send when no text is left;
+  - Item text fenced and escaped the way `summaryPrompt.ts` does it;
+  - an answer is valid only as an integer from 0 to 100;
+  - `RELEVANCE_PROMPT_VERSION` changes when the prompt, model or request options change.
+- [ ] T090 [US3] [risky] Test first in `P/test/domain/storyEngine.scoring.test.ts`, then change `advance` in `P/src/domain/storyEngine.ts`: Publish only Pinned Stories, and return `candidates` (active, unpublished, un-Pinned, visible, Hot score ≥ the lower of check bar and minimum bar, hottest first). Summary needs of already Published Stories stay the same. Change existing assertions only where they expected Publishing by the free check. `tools/calibrate` must still type check and pass its tests.
+
+### Stage and storage
+
+- [ ] T091 [US3] [risky] Implement `P/src/ports/relevanceJudge.ts` on `P/src/ports/haiku.ts`. Tests in `P/test/run/relevanceJudge.test.ts`: a score; `refusal`, `max_tokens`, `schema_enforcement_failed` and malformed JSON are unusable but still billed; HTTP errors, timeouts and a missing key are no answer, with cost 0 only for confirmed free rejections. Pass the request through a real `Request` (AGENTS.md, Fakes hide Workers limits).
+- [ ] T092 [US3] [risky] In `P/src/store/stories.ts`, save `candidates` in `runs.stats`, set `verdict_stale = 1` for un-Published Stories that gain an Item, and set `published_by = 'pin'` for Pinned ones, all in the existing match transaction. Write `P/src/store/relevance.ts`: read candidates with their Items (re-checking hidden, Pinned, merged and Published), save one verdict, and one final transaction that Publishes, sets `published_by`, adds `first` summary needs and stats, and records stage `scored`.
+- [ ] T093 [US3] [US5] [risky] Implement the check in `P/src/run/stages/score.ts`: up to `max_checks_per_run` asks, hottest first, 4 at once, 20 seconds each, 2 minutes in total, each paid through `P/src/run/haikuBudget.ts`. A story past a limit is held. Record `relevance: { asked, answered, passed, failed, held, free }` in `runs.stats`. Integration tests in `P/test/run/relevance.test.ts`:
+  - US3 scenarios 6, 7 and 11 to 17;
+  - a crash after some verdicts, then a resume: no second paid call for them, and each Story Published once;
+  - a cap reached halfway, with one cap alert; parallel calls never pass the cap;
+  - a limit of 0 asks nothing and holds; a Story Published here is summarized in the same run.
+
+### Alert
+
+- [ ] T094 [US7] [feature] Test first in `P/test/domain/health.test.ts`, then add `relevanceCheckAlert` to `P/src/domain/health.ts` (FR-018j). Wire it in `P/src/run/stages/alert.ts`, reading the last 3 runs whose `runs.stats` show `relevance.asked > 0`. Add both messages and the new cap wording from `contracts/alerts.md` to `P/src/ports/alerter.ts`, and close the open alert on recovery in `P/src/store/alerts.ts`. Cover it in `P/test/run/alerts.test.ts`: opens once at the 3rd run, stays silent after, ignores runs that asked nothing, recovers once.
+
+### Tuning
+
+- [ ] T095 [mechanical] Write `tools/calibrate/src/judge.ts` and the root script `judge`: score labelled Items from a D1 dump with the production prompt and `P/src/ports/haiku.ts` through AI Gateway. It splits the labels into two fixed halves by a hash of the Item id, prints rejected and lost shares per pass mark for each half, plus refusals, tokens and cost, and stops before spending more than `--max-usd`. Results go to `tools/calibrate/data/` (gitignored). Test the split, metrics and spend stop in `tools/calibrate/test/judge.test.ts` with a fake judge. Document it in `tools/calibrate/README.md`.
+- [ ] T096 [US3] Orchestrator: run `judge` for at most 4 rounds and $0.20 in total, tuning on one half and reading the other once per round. Record one real, sanitized answer in `P/test/fixtures/haiku/relevance-response.json` with its date. Set the wording in `P/src/domain/relevancePrompt.ts` and `relevance.pass_mark` in `P/seed/settings.json`, and write the numbers to `research.md` R14.
+
+### Finish
+
+- [ ] T097 [P] [mechanical] Update `apps/pipeline/README.md` (stages, settings), `docs/PLAYBOOK.md` step A9 and `specs/001-pipeline-core/launch.md` for the new check, then run `npm run playbook`. Run `docs-guard`.
+- [ ] T098 Orchestrator: merge `main`, run `test-guard`, `clean-code-guard` and `/code-review` on the diff against `main`, type check, lint and the affected tests, then open the PR.
+- [ ] T099 Orchestrator, each step after the Admin's yes: merge, apply migration 0008, deploy, and check the next run: `stats.relevance`, stored verdicts, Haiku spend, and that nothing was Published.
+- [ ] T100 [US3] Orchestrator prepares, the Admin labels: 100 fresh Stories (at least 30 off-topic) without Haiku's score shown. Add them to `tools/calibrate/labels.jsonl`, compare with the stored verdicts and record SC-007a in `docs/PLAYBOOK.md`.
+
+**Order**: T084 → T085 → T086 first. T087 → T088 and T089 can run beside T086. T090 needs T085. T091 needs T086 and T089. T092 needs T084 and T090. T093 needs T088, T091 and T092. T094 needs T084, and T093 for its stats. T095 needs T089 and T086; T096 needs T095. Delegates share one worktree, so run one at a time unless their files don't overlap.
+
+**Checkpoint**: verdicts are stored in production at a bar of 99, and SC-007a is measured on fresh labels.
+
+---
+
 ## Dependencies & execution order
 
 - **Setup (T001–T006)**: no dependencies. Do T001 first; T003–T006 can then run in parallel.
@@ -425,6 +490,7 @@ description: "Task list for Feature 1: Pipeline core"
 - **US6 (Phase 8)**: needs US3 (`advance` scoring). It is independent of US4 and US5, so it can run in parallel with them.
 - **US7 (Phase 9)**: needs only Foundational and US1's `run_sources`, so it can run in parallel with US2–US6 after US1.
 - **Polish (Phase 10)**: after all stories. T078 can start after US3.
+- **Haiku Relevance check (Phase 11)**: after everything above; its own order is listed in the phase.
 
 ```
 Setup → Foundational → US1 ─┬→ US2 → US3 ─┬→ US4 → US5
@@ -449,9 +515,10 @@ Setup → Foundational → US1 ─┬→ US2 → US3 ─┬→ US4 → US5
 5. **Calibrate (T078–T079), then launch (T082).**
 
 **Lane totals:**
-- `[risky]`: 31
-- `[feature]`: 40
-- `[mechanical]`: 12
+- `[risky]`: 41
+- `[feature]`: 41
+- `[mechanical]`: 14
+- Orchestrator: 4
 - `[ui]`: 0
 
 Route each lane through its delegate per `docs/PLAYBOOK.md` step 8.
