@@ -1,0 +1,271 @@
+import { env } from 'cloudflare:workers';
+import { beforeEach, expect, it, vi } from 'vitest';
+import settings from '../../seed/settings.json';
+import { buildRelevancePrompt, RELEVANCE_PROMPT_VERSION } from '../../src/domain/relevancePrompt.js';
+import type { Reply } from '../../src/domain/relevanceVerdict.js';
+import { ModelError } from '../../src/ports/haiku.js';
+import { estimateRelevanceCost, type RelevanceJudge } from '../../src/ports/relevanceJudge.js';
+import { runPipeline, type RunOptions } from '../../src/run/runPipeline.js';
+import { matchStage } from '../../src/run/stages/match.js';
+import { scoreStage } from '../../src/run/stages/score.js';
+import { day, embedder, item, now, offlineSummarizers, reset, story } from '../fixtures/vectors/setup.js';
+
+const slot = 3 * 3600_000;
+const runId = new Date(now).toISOString().slice(0, 13);
+const pass: Reply = { kind: 'score', score: 100 };
+const costUsd = 0.00001;
+const makeJudge = (reply: Reply = pass) => vi.fn<RelevanceJudge['judge']>(async () => ({ reply, costUsd }));
+
+beforeEach(async () => {
+  await reset();
+  await env.DB.prepare('DELETE FROM alerts').run();
+  await env.DB.batch(Object.entries(settings).map(([key, value]) => env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+    .bind(key, JSON.stringify(value), now)));
+});
+
+async function setting(key: string, value: number): Promise<void> {
+  await env.DB.prepare('UPDATE settings SET value = ? WHERE key = ?').bind(JSON.stringify(value), key).run();
+}
+
+async function run(judge?: RelevanceJudge['judge'], offset = 0, overrides: RunOptions = {}): Promise<void> {
+  await runPipeline({ scheduledTime: now + offset }, { ...env, ANTHROPIC_VIA_GATEWAY: '0', HEARTBEAT_URL: undefined }, {
+    clock: () => now + offset, embedder, summarizers: offlineSummarizers,
+    relevance: judge && { judge: { judge } },
+    fetchImpl: async () => { throw new Error('Unexpected HTTP request'); },
+    stages: { fetched: async () => {} },
+    alerter: { async send() {} },
+    ...overrides,
+  });
+}
+
+async function stats(offset = 0) {
+  const row = await env.DB.prepare('SELECT stats FROM runs WHERE id = ?')
+    .bind(new Date(now + offset).toISOString().slice(0, 13)).first<{ stats: string }>();
+  return JSON.parse(row!.stats);
+}
+
+function status(id: string) {
+  return env.DB.prepare(`SELECT published_at, published_by, verdict_score, verdict_at, verdict_failures, verdict_stale, summary_mode
+    FROM stories WHERE id = ?`).bind(id).first();
+}
+
+function spend() {
+  return env.DB.prepare("SELECT spent FROM spend WHERE service = 'haiku'").first<number>('spent');
+}
+
+it('rejects an off-topic Story, reuses the verdict, and checks again when an Item joins', async () => {
+  const url = 'https://example.test/politics';
+  await story('politics', { url });
+  const judge = makeJudge({ kind: 'score', score: 0 });
+  await run(judge);
+  expect(await status('politics')).toMatchObject({ published_at: null, verdict_score: 0, verdict_at: now });
+  expect((await stats()).relevance).toEqual({ asked: 1, answered: 1, passed: 0, failed: 1, held: 0, free: 0 });
+  await run(judge, slot);
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(await spend()).toBeCloseTo(costUsd, 12);
+  expect((await stats(slot)).relevance).toMatchObject({ asked: 0, answered: 0, failed: 1 });
+  await item('second', { url, title: 'Second Item', at: now + 2 * slot });
+  judge.mockResolvedValue({ reply: pass, costUsd });
+  await run(judge, 2 * slot);
+  expect(judge).toHaveBeenCalledTimes(2);
+  expect(judge.mock.calls[1]![0].user).toContain('Second Item');
+  expect(await status('politics')).toMatchObject({ published_at: now + 2 * slot, verdict_stale: 0 });
+});
+
+it('Publishes a Pinned Story with a failing verdict and keeps a hidden Story absorbing Items', async () => {
+  const url = 'https://example.test/hidden';
+  await story('hidden', { url, hidden: true, pinned: true });
+  await story('pin', { pinned: true });
+  await env.DB.prepare("UPDATE stories SET verdict_score = 0, verdict_score_version = ? WHERE id = 'pin'")
+    .bind(RELEVANCE_PROMPT_VERSION).run();
+  await item('join', { url });
+  const judge = makeJudge();
+  await run(judge);
+  expect(judge).not.toHaveBeenCalled();
+  expect(await status('pin')).toMatchObject({ published_at: now, published_by: 'pin', verdict_score: 0 });
+  expect(await status('hidden')).toMatchObject({ published_at: null });
+  expect(await env.DB.prepare("SELECT story_id FROM items WHERE id = 'join'").first('story_id')).toBe('hidden');
+  expect((await stats()).storiesPublished).toBe(1);
+});
+
+it('checks, Publishes and summarizes a Story in the same run', async () => {
+  await item('on-topic');
+  const judge = makeJudge();
+  await run(judge);
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(await status('s_on-topic')).toMatchObject({ published_at: now, published_by: 'haiku', verdict_score: 100, summary_mode: 'links_only' });
+  expect(await stats()).toMatchObject({ storiesPublished: 1, summaryNeeds: [{ storyId: 's_on-topic', need: 'first' }],
+    relevance: { asked: 1, answered: 1, passed: 1, failed: 0, held: 0, free: 0 } });
+});
+
+it('holds a Story during a model outage, retains its reservation and retries next run', async () => {
+  await story('retry');
+  const judge = makeJudge().mockRejectedValueOnce(new ModelError('model offline'));
+  await run(judge);
+  expect(await status('retry')).toMatchObject({ published_at: null, verdict_at: null });
+  expect((await stats()).relevance).toMatchObject({ asked: 1, answered: 0, held: 1 });
+  expect(await spend()).toBeCloseTo(estimateRelevanceCost(judge.mock.calls[0]![0]), 12);
+  await run(judge, slot);
+  expect(judge).toHaveBeenCalledTimes(2);
+  expect(await status('retry')).toMatchObject({ published_at: now + slot, published_by: 'haiku' });
+});
+
+it('fails the run on a bug in the judge instead of reporting an outage', async () => {
+  await story('bug');
+  const judge = makeJudge().mockRejectedValueOnce(new TypeError('not a function'));
+  await expect(run(judge)).rejects.toThrow('not a function');
+  expect(await status('bug')).toMatchObject({ published_at: null, verdict_at: null });
+});
+
+it('counts a missing judge without reserving Haiku spend', async () => {
+  await story('missing');
+  await run(undefined);
+  expect((await stats()).relevance).toMatchObject({ asked: 1, answered: 0, held: 1 });
+  expect(await spend()).toBeNull();
+  expect(await status('missing')).toMatchObject({ verdict_at: null, published_at: null });
+});
+
+it('stores and reuses a verdict between the check bar and the minimum bar', async () => {
+  await setting('publish.bar', 99);
+  await story('below');
+  const judge = makeJudge();
+  await run(judge);
+  expect(await status('below')).toMatchObject({ published_at: null, verdict_at: now, verdict_score: 100 });
+  await run(judge, slot);
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(await spend()).toBeCloseTo(costUsd, 12);
+  expect((await stats(slot)).relevance).toMatchObject({ asked: 0, answered: 0, passed: 1 });
+});
+
+it('lets the free check decide when concurrent reservations reach the Haiku cap', async () => {
+  for (const id of ['a', 'b', 'c', 'd']) await story(id);
+  const prompt = buildRelevancePrompt([{ id: 'a', firstSeenAt: now, title: 'release', excerpt: null,
+    canonicalUrl: null, sourceName: 'hn', isFounding: true }])!;
+  const estimate = estimateRelevanceCost(prompt);
+  await setting('budget.haiku_usd', estimate * 2 + 1e-10);
+  await setting('summary.max_per_run', 0);
+  const judge = vi.fn<RelevanceJudge['judge']>(async () => {
+    await scheduler.wait(20);
+    return { reply: pass };
+  });
+  await run(judge);
+  expect(judge).toHaveBeenCalledTimes(2);
+  expect(await spend()).toBeCloseTo(2 * estimate, 12);
+  expect((await env.DB.prepare('SELECT published_by, count(*) AS n FROM stories GROUP BY published_by ORDER BY published_by').all()).results)
+    .toEqual([{ published_by: 'free', n: 2 }, { published_by: 'haiku', n: 2 }]);
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM alerts WHERE kind = 'cap_reached' AND subject = 'haiku'").first('n')).toBe(1);
+  expect((await stats()).relevance).toEqual({ asked: 2, answered: 2, passed: 2, failed: 0, held: 0, free: 2 });
+});
+
+it('holds candidates when the check limit is zero', async () => {
+  await setting('relevance.max_checks_per_run', 0);
+  await story('held');
+  const judge = makeJudge();
+  await run(judge);
+  expect(judge).not.toHaveBeenCalled();
+  expect((await stats()).relevance).toEqual({ asked: 0, answered: 0, passed: 0, failed: 0, held: 1, free: 0 });
+  expect(await spend()).toBeNull();
+});
+
+it('spends the limit on the hottest Stories with text and reuses a scored checkpoint', async () => {
+  await setting('relevance.max_checks_per_run', 1);
+  for (const id of ['blank', 'hottest', 'cooler']) await story(id, { at: id === 'cooler' ? now - slot : now });
+  await env.DB.prepare("UPDATE items SET title = '', text_cleared_at = ? WHERE id = 'blank'").bind(now).run();
+  await env.DB.prepare("UPDATE items SET title = 'Hottest Item' WHERE id = 'hottest'").run();
+  const judge = makeJudge();
+  await run(judge, 0, { stages: { fetched: async () => {}, async scored(ctx) {
+    await scoreStage(ctx, { judge: { judge } });
+    const replay = { ...ctx, stats: {} };
+    await scoreStage(replay, { judge: { judge } });
+    expect(replay.stats).toMatchObject({ storiesPublished: 1, summaryNeeds: [{ storyId: 'hottest', need: 'first' }] });
+  } } });
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(judge.mock.calls[0]![0].user).toContain('Hottest Item');
+  expect((await stats()).relevance).toMatchObject({ asked: 1, held: 2 });
+});
+
+it('keeps the reservation for a reply that misses its deadline', async () => {
+  await story('timeout');
+  let current = now;
+  const judge = makeJudge().mockImplementationOnce(async () => {
+    current += 20_001;
+    return { reply: pass, costUsd: 0 };
+  });
+  await run(judge, 0, { relevance: { judge: { judge }, clock: () => current } });
+  expect(await spend()).toBeCloseTo(estimateRelevanceCost(judge.mock.calls[0]![0]), 12);
+  expect(await status('timeout')).toMatchObject({ verdict_at: null, published_at: null });
+  expect((await stats()).relevance).toMatchObject({ asked: 1, answered: 0, held: 1 });
+});
+
+it('runs four checks in parallel and holds the next Story when the stage deadline elapses', async () => {
+  for (const id of ['a', 'b', 'c', 'd', 'e']) await story(id);
+  let current = now;
+  let inFlight = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const judge = vi.fn<RelevanceJudge['judge']>(async () => {
+    inFlight++;
+    if (inFlight === 4) {
+      current += 120_001;
+      release();
+    }
+    await gate;
+    return { reply: pass, costUsd: 0 };
+  });
+  await run(judge, 0, { relevance: { judge: { judge }, clock: () => current } });
+  expect(judge).toHaveBeenCalledTimes(4);
+  expect((await stats()).relevance).toEqual({ asked: 4, answered: 0, passed: 0, failed: 0, held: 5, free: 0 });
+});
+
+it('uses the free check only after the second unusable answer', async () => {
+  await story('refusals');
+  const judge = makeJudge({ kind: 'unusable' });
+  await run(judge);
+  expect(await status('refusals')).toMatchObject({ verdict_failures: 1, verdict_at: now, published_at: null });
+  await run(judge, slot);
+  expect(judge).toHaveBeenCalledTimes(2);
+  expect(await status('refusals')).toMatchObject({ verdict_failures: 2, verdict_at: now + slot, published_at: now + slot, published_by: 'free' });
+  expect((await stats(slot)).relevance).toEqual({ asked: 1, answered: 1, passed: 0, failed: 0, held: 0, free: 1 });
+});
+
+it('settles in-flight checks after a verdict write fails and resumes without paying for saved replies again', async () => {
+  await story('a-score'); await story('b-unusable'); await story('c-write-fails'); await story('d-no-answer');
+  for (const id of ['a-score', 'b-unusable', 'c-write-fails', 'd-no-answer']) {
+    await env.DB.prepare('UPDATE items SET title = ? WHERE id = ?').bind(id, id).run();
+  }
+  await env.DB.prepare(`CREATE TRIGGER fail_verdict BEFORE UPDATE OF verdict_at ON stories
+    WHEN NEW.id = 'c-write-fails' BEGIN SELECT RAISE(ABORT, 'verdict write interrupted'); END`).run();
+  const judge = vi.fn<RelevanceJudge['judge']>(async ({ user }) => {
+    if (!user.includes('c-write-fails')) await scheduler.wait(30);
+    const reply = user.includes('b-unusable') ? { kind: 'unusable' } as const
+      : user.includes('d-no-answer') ? { kind: 'no_answer' } as const : pass;
+    return { reply, costUsd };
+  });
+  await expect(run(judge)).rejects.toThrow('verdict write interrupted');
+  expect(judge).toHaveBeenCalledTimes(4);
+  expect(await spend()).toBeCloseTo(4 * costUsd, 12);
+  expect(await status('a-score')).toMatchObject({ verdict_at: now, published_at: null, verdict_score: 100 });
+  expect(await status('b-unusable')).toMatchObject({ verdict_at: now, verdict_failures: 1 });
+  expect(await env.DB.prepare('SELECT stage FROM runs WHERE id = ?').bind(runId).first('stage')).toBe('matched');
+  await env.DB.prepare('DROP TRIGGER fail_verdict').run();
+  await run(judge, 0, { clock: () => now + day });
+  expect(judge).toHaveBeenCalledTimes(5);
+  expect(judge.mock.calls[4]![0].user).toContain('c-write-fails');
+  expect(await spend()).toBeCloseTo(5 * costUsd, 12);
+  expect(await status('a-score')).toMatchObject({ published_at: now });
+  expect(await status('c-write-fails')).toMatchObject({ published_at: now });
+  expect(await status('b-unusable')).toMatchObject({ published_at: null, verdict_failures: 1 });
+  expect(await stats()).toMatchObject({ storiesPublished: 2, summaryNeeds: [{ storyId: 'a-score', need: 'first' }, { storyId: 'c-write-fails', need: 'first' }],
+    relevance: { asked: 5, answered: 4, passed: 2, failed: 0, held: 2, free: 0 } });
+});
+
+it('drops a Story hidden after matching and before scoring', async () => {
+  await story('late-hidden');
+  const judge = makeJudge();
+  await run(judge, 0, { stages: { fetched: async () => {}, async matched(ctx) {
+    await matchStage(ctx);
+    await ctx.db.prepare("UPDATE stories SET hidden = 1 WHERE id = 'late-hidden'").run();
+  } } });
+  expect(judge).not.toHaveBeenCalled();
+  expect(await status('late-hidden')).toMatchObject({ published_at: null, verdict_at: null });
+});

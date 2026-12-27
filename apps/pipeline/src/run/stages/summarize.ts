@@ -11,6 +11,7 @@ import { listSummaryItems, listSummaryNeeds, saveSummary, recordSummaryFailure, 
 import { addActualCost, readLedger } from '../../store/spend.js';
 import { queueHaikuCapAlert, recordSpendStats } from '../budgetAlerts.js';
 import { withHaikuBudget } from '../haikuBudget.js';
+import { productionHaikuOptions } from '../productionHaiku.js';
 import { buildSummaryInput } from '../summaryInput.js';
 import { isOptionalInputFailure } from '../summaryInput.js';
 import type { RunContext } from '../runPipeline.js';
@@ -48,10 +49,8 @@ function estimateFallbackNeurons(input: SummaryInput): number {
 }
 
 function productionHaiku(ctx: RunContext): Summarizer | undefined {
-  if (ctx.env.ANTHROPIC_VIA_GATEWAY !== '1' || !ctx.env.ANTHROPIC_API_KEY) return undefined;
-  return new HaikuSummarizer({ account: ctx.env.AI_GATEWAY_ACCOUNT, gatewayId: ctx.env.AI_GATEWAY_ID,
-    apiKey: ctx.env.ANTHROPIC_API_KEY, gatewayToken: ctx.env.AI_GATEWAY_TOKEN,
-    fetch: (input, init) => ctx.http.fetchOnce(input instanceof Request ? input.url : String(input), init) });
+  const options = productionHaikuOptions(ctx);
+  return options && new HaikuSummarizer(options);
 }
 
 async function callSummarizer(ctx: RunContext, summarizer: Summarizer, input: SummaryInput): Promise<SummarizeResult | ModelError | 'invalid_json' | undefined> {

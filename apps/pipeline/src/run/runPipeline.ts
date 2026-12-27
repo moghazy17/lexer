@@ -13,7 +13,7 @@ import { alertStage } from './stages/alert.js';
 import { embedStage } from './stages/embed.js';
 import type { Embedder } from '../ports/embedder.js';
 import { matchStage } from './stages/match.js';
-import { scoreStage } from './stages/score.js';
+import { scoreStage, type ScoreOptions } from './stages/score.js';
 import { maintainStage } from './stages/maintain.js';
 import { summarizeStage, type SummarizeOptions } from './stages/summarize.js';
 
@@ -32,6 +32,7 @@ export interface RunContext {
 type Stage = (ctx: RunContext) => Promise<void>;
 export interface RunOptions {
   summarizers?: SummarizeOptions;
+  relevance?: ScoreOptions;
   embedder?: Embedder;
   fetchImpl?: FetchImplementation;
   clock?: () => number;
@@ -80,7 +81,8 @@ export async function runPipeline(event: Pick<ScheduledController, 'scheduledTim
     for (const stage of remaining) {
       const execute = options.stages?.[stage] ?? (stage === 'summarized' && options.summarizers
         ? (ctx: RunContext) => summarizeStage(ctx, options.summarizers) : stage === 'embedded' && options.embedder
-        ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : defaultStages[stage]) ?? emptyStage;
+        ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : stage === 'scored' && options.relevance
+        ? (ctx: RunContext) => scoreStage(ctx, options.relevance) : defaultStages[stage]) ?? emptyStage;
       current = stage;
       const startedAt = clock();
       await execute(ctx);
