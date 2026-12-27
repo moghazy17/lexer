@@ -56,6 +56,7 @@ function haikuCost(payload: unknown): number | undefined {
 }
 
 export interface HaikuRequest {
+  readonly model: string;
   readonly system: string;
   readonly user: string;
   readonly schema: unknown;
@@ -73,7 +74,7 @@ interface HaikuResponse {
 
 function requestBody(request: HaikuRequest): string {
   return JSON.stringify({
-    model: 'claude-haiku-5-5',
+    model: request.model,
     max_tokens: request.maxTokens,
     thinking: request.thinking,
     system: [{
@@ -104,8 +105,9 @@ export async function requestHaiku(options: HaikuOptions, request: HaikuRequest)
   if (!options.apiKey) throw new ModelError('ANTHROPIC_API_KEY is required for Haiku', { costUsd: 0 });
   const headers = new Headers({ 'content-type': 'application/json', 'x-api-key': options.apiKey, 'anthropic-version': '2023-06-01' });
   if (options.gatewayToken) headers.set('cf-aig-authorization', `Bearer ${options.gatewayToken}`);
+  const body = requestBody(request);
   const response = await modelCall('Haiku request', () => options.fetch(`https://gateway.ai.cloudflare.com/v1/${options.account}/${options.gatewayId}/anthropic/v1/messages`, {
-    method: 'POST', headers, body: requestBody(request),
+    method: 'POST', headers, body,
   }));
   if (!response.ok) throw new ModelError(`Haiku request failed with HTTP ${response.status}`,
     isFreeRejection(response.status) ? { costUsd: 0 } : undefined);

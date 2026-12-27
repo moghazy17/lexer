@@ -86,6 +86,7 @@ npm run record -- x --allow-x-spend          # X costs real budget, about $0.005
 ```
 
 Responses are written to `test/fixtures/<source>/<yyyy-mm-dd>.json`, keyed by URL.
+The Relevance check fixture `test/fixtures/haiku/relevance-response.json` was recorded through AI Gateway on 2026-12-27 with the message ID sanitized.
 
 ## Change settings
 

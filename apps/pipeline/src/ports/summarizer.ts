@@ -80,7 +80,7 @@ export class HaikuSummarizer implements Summarizer {
   async summarize(input: SummaryInput): Promise<SummarizeResult> {
     const prompt = buildPrompt(input);
     const { text, costUsd } = await requestHaiku(this.#options, {
-      ...prompt, schema: schemaForModel(schema), maxTokens: SUMMARY_MAX_TOKENS,
+      ...prompt, model: 'claude-haiku-5-5', schema: schemaForModel(schema), maxTokens: SUMMARY_MAX_TOKENS,
       thinking: { type: 'disabled' }, effort: 'low', cacheSystemPrompt: true,
     });
     if (text === undefined) throw new ModelError('Haiku response did not contain a text block', { costUsd });
