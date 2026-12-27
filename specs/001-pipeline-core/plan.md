@@ -193,9 +193,9 @@ The `matched` stage stays free of network calls. Publishing of un-Pinned Stories
 | Haiku's reply | Stored | Decision |
 |---|---|---|
 | Score 0–100 | score, version, time | pass when score ≥ `relevance.pass_mark` |
-| Refusal, cut off, or not the expected JSON | failure count + 1 | hold; the free check from the 2nd time |
+| Refusal, cut off, or not the expected JSON | failure count + 1 | hold; the free check from the 2nd time, unless Haiku rejected the Story before |
 | HTTP error, timeout, missing key | nothing | hold |
-| Not sent: cap reached | nothing | the free check; one cap alert a month |
+| Not sent: cap reached | nothing | the free check, unless Haiku rejected the Story before; one cap alert a month |
 | Not sent: over 40, or out of time | nothing | hold |
 
 **Time limit**: 4 calls at once, 20 seconds each, 2 minutes for the stage. Fetching (3 min), checks (2 min) and summaries (6 min) still fit in the 15-minute run.
@@ -225,7 +225,7 @@ The `matched` stage stays free of network calls. Publishing of un-Pinned Stories
 
 1. **Tune** on the 316 seen labels, split once into two fixed halves. Compare the current wording with and without low-effort thinking, at most 4 rounds. Expected cost: about $0.02 a round without thinking and $0.05 with it, **at most $0.20 in total**. The first call also proves the AI Gateway path.
 2. **Collect** real verdicts in production with `publish.bar` at 99 and the check bar at 1. If 100 Stories take longer than a week, lower the check bar.
-3. **Prove** on 100 fresh Stories that the Admin labels without seeing Haiku's score.
+3. **Prove** on 100 fresh Stories, at least 30 off-topic, that the Admin labels without seeing Haiku's score.
 
 ## Rollout
 

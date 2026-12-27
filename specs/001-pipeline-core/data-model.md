@@ -120,7 +120,8 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
 | relevant | INTEGER | latest free check result |
 | relevance_score | REAL | free check score; with `relevant`, always the free check's result [FR-018i] |
 | verdict_score | INTEGER NULL | Haiku's score, 0–100 [FR-018e] |
-| verdict_version | TEXT NULL | hash of the check's prompt, model and options |
+| verdict_version | TEXT NULL | hash of the check's prompt, model and options that gave the last answer |
+| verdict_score_version | TEXT NULL | version that gave `verdict_score`; differs from `verdict_version` after an unusable answer to new wording |
 | verdict_at | INTEGER NULL | time of the last answer, usable or not |
 | verdict_stale | INTEGER | 1 when an Item joined since the last answer; only matters after a failed verdict |
 | verdict_failures | INTEGER | refused or unusable answers for this version [FR-018g] |

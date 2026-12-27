@@ -112,7 +112,7 @@ function referenceSimilarity(vector: Vector, refs: ReferenceSet): { relPos: numb
 ## relevanceVerdict
 
 ```ts
-interface StoredVerdict { score?: number; version?: string; stale: boolean; failures: number }
+interface StoredVerdict { score?: number; scoreVersion?: string; version?: string; stale: boolean; failures: number }
 type Reply = { kind: 'score'; score: number } | { kind: 'unusable' } | { kind: 'no_answer' } | { kind: 'cap' };
 type RelevanceDecision = { kind: 'ask' } | { kind: 'hold' } | { kind: 'decided'; pass: boolean; by: 'haiku' | 'free' };
 function decideFromStored(v: StoredVerdict, currentVersion: string, freeRelevant: boolean, cfg: Config): RelevanceDecision;
@@ -121,7 +121,8 @@ function decideFromReply(reply: Reply, v: StoredVerdict, currentVersion: string,
 
 - A stored score for the current version decides, unless it fails and the verdict is stale. Then: ask.
 - 2 unusable answers for the current version: the free check decides, until an Item joins or the version changes.
-- A new version ignores the old score and failure count.
+- The free check never overturns a stored score below the pass mark, whatever its version: the Story is held [FR-018h].
+- A new version asks again and resets the failure count. The old score is kept until Haiku gives a new one.
 - `cap` and `no_answer` leave the stored verdict as it was.
 
 ```ts
