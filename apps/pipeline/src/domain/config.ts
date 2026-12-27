@@ -9,7 +9,10 @@ const fields = {
   publish: { bar: 'publish.bar' },
   hot: { tauHours: 'hot.tau_hours', rssContribution: 'hot.rss_contribution', cap: 'hot.cap', mapKnots: 'hot.map_knots', defaults: 'hot.defaults' },
   match: { tMatch: 'match.t_match', tAnchor: 'match.t_anchor' },
-  relevance: { threshold: 'relevance.threshold', version: 'relevance.version' },
+  relevance: {
+    threshold: 'relevance.threshold', version: 'relevance.version', checkBar: 'relevance.check_bar',
+    passMark: 'relevance.pass_mark', maxChecksPerRun: 'relevance.max_checks_per_run',
+  },
   hn: { minPoints: 'hn.min_points' },
   summary: { maxPerRun: 'summary.max_per_run' },
   budget: { haikuUsd: 'budget.haiku_usd', xUsd: 'budget.x_usd', workersAiNeuronsDay: 'budget.workers_ai_neurons_day' },
@@ -54,7 +57,13 @@ export function configFromSettings(rows: readonly SettingRow[]): Config {
       defaults: required(settings, fields.hot.defaults) as Config['hot']['defaults'],
     },
     match: { tMatch: required(settings, fields.match.tMatch) as number, tAnchor: required(settings, fields.match.tAnchor) as number },
-    relevance: { threshold: required(settings, fields.relevance.threshold) as number, version: required(settings, fields.relevance.version) as string },
+    relevance: {
+      threshold: required(settings, fields.relevance.threshold) as number,
+      version: required(settings, fields.relevance.version) as string,
+      checkBar: required(settings, fields.relevance.checkBar) as number,
+      passMark: required(settings, fields.relevance.passMark) as number,
+      maxChecksPerRun: required(settings, fields.relevance.maxChecksPerRun) as number,
+    },
     hn: { minPoints: required(settings, fields.hn.minPoints) as number },
     summary: { maxPerRun: required(settings, fields.summary.maxPerRun) as number },
     budget: {

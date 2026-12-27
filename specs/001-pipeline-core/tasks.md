@@ -425,9 +425,9 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 
 ### Foundation
 
-- [ ] T084 [risky] Write `P/migrations/0008_relevance_verdict.sql`: add the `verdict_*` and `published_by` columns to `stories` with `ALTER TABLE ... ADD COLUMN` (no table rebuild), and add `relevance_unavailable` and `relevance_recovered` to the `alerts.kind` CHECK the way `0005_alert_kinds.sql` does. Existing rows and the open-alert index must survive; prove both in `P/test/run/db.test.ts`.
-- [ ] T085 [risky] Add `relevance.check_bar` (1), `relevance.pass_mark` (40 until T096) and `relevance.max_checks_per_run` (40) to `P/seed/settings.json`, `Config` in `P/src/domain/types.ts` and `P/src/domain/config.ts`. Test first in `P/test/domain/config.test.ts`. Existing settings must not change: `npm run deploy` inserts only missing ones.
-- [ ] T086 [risky] Refactor without changing behaviour: move the Haiku request, cost reading and response parsing from `P/src/ports/summarizer.ts` to `P/src/ports/haiku.ts`, and the reserve, call and correct steps from `P/src/run/stages/summarize.ts` to `P/src/run/haikuBudget.ts`. The existing `P/test/run/{summarizer,summarize,spend,budget}.test.ts` must pass without edits to their assertions.
+- [X] T084 [risky] Write `P/migrations/0008_relevance_verdict.sql`: add the `verdict_*` and `published_by` columns to `stories` with `ALTER TABLE ... ADD COLUMN` (no table rebuild), and add `relevance_unavailable` and `relevance_recovered` to the `alerts.kind` CHECK the way `0005_alert_kinds.sql` does. Existing rows and the open-alert index must survive; prove both in `P/test/run/db.test.ts`.
+- [X] T085 [risky] Add `relevance.check_bar` (1), `relevance.pass_mark` (40 until T096) and `relevance.max_checks_per_run` (40) to `P/seed/settings.json`, `Config` in `P/src/domain/types.ts` and `P/src/domain/config.ts`. Test first in `P/test/domain/config.test.ts`. Existing settings must not change: `npm run deploy` inserts only missing ones.
+- [X] T086 [risky] Refactor without changing behaviour: move the Haiku request, cost reading and response parsing from `P/src/ports/summarizer.ts` to `P/src/ports/haiku.ts`, and the reserve, call and correct steps from `P/src/run/stages/summarize.ts` to `P/src/run/haikuBudget.ts`. The existing `P/test/run/{summarizer,summarize,spend,budget}.test.ts` must pass without edits to their assertions.
 
 ### Domain rules (red → green)
 
