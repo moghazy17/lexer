@@ -2,7 +2,7 @@
 
 `tools/calibrate` replays recorded pipeline runs through the pure `storyEngine` and scores candidate
 settings against a hand-labelled set. Use it before launch, and again whenever matching, the Relevance
-check or Publishing looks off. It never touches D1 or the network.
+check or Publishing looks off. Nothing here touches D1, and only `judge` (section 5) calls the network.
 
 ## 1. Export the recorded data
 
@@ -97,3 +97,34 @@ npx wrangler d1 execute lexer --remote --command "update settings set value='0.8
 ```
 
 Values are JSON, so `hot.map_knots` takes an array such as `'[[0,0],[2,0.35],[5,1.4],[6,1.5]]'`.
+
+## 5. Judge the Relevance check
+
+`judge` measures the Haiku Relevance check itself. It sends each labelled Item to Haiku alone, with the
+production prompt and options, and scores the answers against the labels. It spends money: the keys
+come from `ANTHROPIC_API_KEY` and `AI_GATEWAY_TOKEN` in the environment, and the gateway route is read
+from `apps/pipeline/wrangler.jsonc`.
+
+From the repo root:
+
+```sh
+npm run judge -- --db tools/calibrate/data/lexer.db --labels tools/calibrate/labels.jsonl --max-usd 0.05
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--db` | | A SQLite file already loaded from the export, opened read-only. `--dump` loads the SQL export instead, as `calibrate` does |
+| `--labels` | required | Path to the labelled set |
+| `--max-usd` | required | Spend stop. Before every call, none starts once confirmed spend plus a pessimistic estimate for every call in flight would pass it. A call whose billing is unknown counts at its estimate |
+| `--thinking` | production (`disabled`) | Experiment only: `disabled` or `adaptive` |
+| `--max-tokens` | production (`64`) | Experiment only |
+| `--out` | `tools/calibrate/data/judge-<date-time>.json` | Where the full result goes |
+
+The labelled set is split into two fixed halves, **tune** and **check**, by a hash of `story_label`, so
+Items of one Story always share a half and adding labels moves none. For each half and in total, the
+report prints the share of off-topic Items rejected and of on-topic Items lost at every pass mark from
+10 to 90, then the counts of refusals, other unusable answers, failed calls, skipped Items (no prompt),
+tokens and dollars. Unusable answers stay out of the shares.
+
+Wrong answers at the current pass mark (`relevance.pass_mark`) are listed for the tune half only; the
+check half prints counts. Tune on `tune`, then confirm once on `check`.

@@ -462,7 +462,7 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 
 ### Tuning
 
-- [ ] T095 [mechanical] Write `tools/calibrate/src/judge.ts` and the root script `judge`: score labelled Items from a D1 dump with the production prompt and `P/src/ports/haiku.ts` through AI Gateway. It splits the labels into two fixed halves by a hash of the Item id, prints rejected and lost shares per pass mark for each half, plus refusals, tokens and cost, and stops before spending more than `--max-usd`. Results go to `tools/calibrate/data/` (gitignored). Test the split, metrics and spend stop in `tools/calibrate/test/judge.test.ts` with a fake judge. Document it in `tools/calibrate/README.md`.
+- [X] T095 [mechanical] Write `tools/calibrate/src/judge.ts` and the root script `judge`: score labelled Items from a D1 dump with the production prompt and `P/src/ports/haiku.ts` through AI Gateway. It splits the labels into two fixed halves by a hash of the Item id, prints rejected and lost shares per pass mark for each half, plus refusals, tokens and cost, and stops before spending more than `--max-usd`. Results go to `tools/calibrate/data/` (gitignored). Test the split, metrics and spend stop in `tools/calibrate/test/judge.test.ts` with a fake judge. Document it in `tools/calibrate/README.md`.
 - [ ] T096 [US3] Orchestrator: run `judge` for at most 4 rounds and $0.20 in total, tuning on one half and reading the other once per round. Set the wording in `P/src/domain/relevancePrompt.ts` and `relevance.pass_mark` in `P/seed/settings.json`, and write the numbers to `research.md` R14.
 
 ### Finish
