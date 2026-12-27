@@ -182,11 +182,11 @@ A reader, or a site owner who saw Lexer's fetches, learns what Lexer is, how it 
 **About and privacy**
 
 - **FR-022**: `/about` MUST say what Lexer is, how Stories are chosen, that summaries are written by AI, what its fetcher does, and how to contact the Admin and ask for a removal.
-- **FR-023**: The privacy page MUST say what is and isn't collected. The site MUST NOT set cookies for readers or load anything from third parties, except Cloudflare Web Analytics. The pre-launch sign-in cookie is the one exception, and ends at launch.
+- **FR-023**: The privacy page MUST say what is and isn't collected, including the hosting provider's short-lived request logs. The site MUST NOT set cookies for readers or load anything from third parties, except Cloudflare Web Analytics. The pre-launch sign-in cookie is the one exception, and ends at launch.
 
 **Admin**
 
-- **FR-024**: The admin page and every admin action MUST be refused to anyone but the Admin. The site MUST verify the Admin's identity itself on each request, so a mistake in the outer sign-in setup doesn't open it.
+- **FR-024**: The admin page and every admin action MUST be refused to anyone but the Admin. The site MUST verify the Admin's identity itself on each request, so a mistake in the outer sign-in setup doesn't open it. An Admin sign-in lasts at most 24 hours.
 - **FR-025**: An admin action MUST be accepted only from the admin page itself, so another website can't trigger it through the Admin's browser.
 - **FR-026**: The admin page MUST list Stories, including those not Published, with Headline or first Item title, state, Hot score, relevance, and Pinned and hidden marks. The Admin MUST be able to narrow them by state and by words in the Headline or Item titles.
 - **FR-027**: The Admin MUST be able to Pin and unpin, and Hide and unhide. Pin is offered for active or Published Stories only.
@@ -198,8 +198,12 @@ A reader, or a site owner who saw Lexer's fetches, learns what Lexer is, how it 
 
 **Before launch**
 
-- **FR-033**: Until the Admin launches the site, only invited people MUST be able to open any page. Launching MUST NOT need a code change.
+- **FR-033**: Until the Admin launches the site, only invited people MUST be able to open any page. Launching MUST NOT need a code change. The invited people's email addresses MUST be removed from the sign-in setup at launch.
 - **FR-034**: Search engines MUST NOT index the site before launch.
+
+**Monitoring**
+
+- **FR-036**: From launch on, an outside check MUST tell the Admin when the home page stops answering.
 
 **Testing**
 

@@ -4,6 +4,8 @@ The site uses the pipeline's D1 database (`specs/001-pipeline-core/data-model.md
 
 ## Migration `0010_web_feed.sql`
 
+It only adds a table, a setting and indexes. The deployed pipeline works the same before and after it, so it can be applied before the site is deployed and needs no rollback.
+
 ### New table `admin_actions` (Admin action log, FR-032)
 
 | Column | Type | Notes |
