@@ -91,7 +91,7 @@ export interface ReferenceSet {
 }
 
 export interface Alert {
-  readonly kind: 'source_failing' | 'source_recovered' | 'pipeline_stalled' | 'pipeline_recovered' | 'cap_reached' | 'run_failed' | 'paid_source_empty';
+  readonly kind: 'source_failing' | 'source_recovered' | 'pipeline_stalled' | 'pipeline_recovered' | 'cap_reached' | 'run_failed' | 'paid_source_empty' | 'relevance_unavailable' | 'relevance_recovered';
   readonly subject: string;
   readonly openedAt: Ms;
 }

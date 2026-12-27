@@ -458,7 +458,7 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 
 ### Alert
 
-- [ ] T094 [US7] [feature] Test first in `P/test/domain/health.test.ts`, then add `relevanceCheckAlert` to `P/src/domain/health.ts` (FR-018j). Wire it in `P/src/run/stages/alert.ts`, reading the last 3 runs whose `runs.stats` show `relevance.asked > 0`. Add both messages and the new cap wording from `contracts/alerts.md` to `P/src/ports/alerter.ts`, and close the open alert on recovery in `P/src/store/alerts.ts`. Cover it in `P/test/run/alerts.test.ts`: opens once at the 3rd run, stays silent after, ignores runs that asked nothing, recovers once.
+- [X] T094 [US7] [feature] Test first in `P/test/domain/health.test.ts`, then add `relevanceCheckAlert` to `P/src/domain/health.ts` (FR-018j). Wire it in `P/src/run/stages/alert.ts`, reading the last 3 runs whose `runs.stats` show `relevance.asked > 0`. Add both messages and the new cap wording from `contracts/alerts.md` to `P/src/ports/alerter.ts`, and close the open alert on recovery in `P/src/store/alerts.ts`. Cover it in `P/test/run/alerts.test.ts`: opens once at the 3rd run, stays silent after, ignores runs that asked nothing, recovers once.
 
 ### Tuning
 
