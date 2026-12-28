@@ -1,0 +1,23 @@
+---
+import { TOPICS, feedPath, type FeedView } from '../domain/feedPath.js';
+
+interface Props {
+  view: FeedView;
+}
+
+const { view } = Astro.props;
+
+const allHref = feedPath({ tab: view.tab, page: 1 });
+---
+
+<nav class="topic-chips" aria-label="Topics">
+  <a href={allHref} aria-current={!view.topic ? 'page' : undefined}>All</a>
+  {TOPICS.map((topic) => (
+    <a
+      href={feedPath({ tab: view.tab, topic, page: 1 })}
+      aria-current={view.topic === topic ? 'page' : undefined}
+    >
+      {topic}
+    </a>
+  ))}
+</nav>

@@ -1,0 +1,30 @@
+---
+import { storyPath } from '@lexer/shared';
+import type { ListedStory } from '../store/readerStories.js';
+import StoryTime from './StoryTime.astro';
+
+interface Props {
+  story: ListedStory;
+  time: 'activity' | 'published';
+}
+
+const { story, time } = Astro.props;
+
+const sourceLabel = story.sourceCount === 1 ? '1 Source' : `${story.sourceCount} Sources`;
+const timestamp = time === 'activity' ? story.lastActivityAt : story.publishedAt;
+const timeLabel = time === 'activity' ? 'Active' : 'Published';
+---
+
+<article class="story-row" data-story-id={story.id}>
+  <h2 class="story-headline">
+    <a href={storyPath(story.id)}>{story.headline}</a>
+  </h2>
+  {story.summary && <p class="story-summary">{story.summary}</p>}
+  <div class="story-details">
+    {story.isHot && <span class="badge-hot">Hot</span>}
+    {story.isPinned && <span class="story-pinned">Pinned</span>}
+    <span class="story-topic">{story.topic}</span>
+    <span class="story-sources">{sourceLabel}</span>
+    <StoryTime timestamp={timestamp} label={timeLabel} />
+  </div>
+</article>
