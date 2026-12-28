@@ -1,0 +1,33 @@
+---
+import { itemLink, type StoryItem } from '../domain/itemLabel.js';
+
+interface Props {
+  items: readonly StoryItem[];
+}
+
+const { items } = Astro.props;
+const links = items.map(itemLink);
+---
+
+<section class="story-section" aria-labelledby="story-items-heading">
+  <h2 id="story-items-heading">Items</h2>
+  {links.length === 0 ? (
+    <p class="story-empty">The original posts are no longer available.</p>
+  ) : (
+    <ul class="story-items-list">
+      {links.map((link) => (
+        <li class="story-item">
+          {link.href ? (
+            <a class="story-item-link" href={link.href} rel="noopener">{link.label}</a>
+          ) : (
+            <span class="story-item-label">{link.label}</span>
+          )}
+          <span class="story-item-source">{link.sourceName}</span>
+          {link.discussionHref && (
+            <a class="story-item-discussion" href={link.discussionHref} rel="noopener">Discussion</a>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+</section>

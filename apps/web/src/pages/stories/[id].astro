@@ -1,0 +1,63 @@
+---
+import { env } from 'cloudflare:workers';
+import { storyPath } from '@lexer/shared';
+import BumpTimeline from '../../components/BumpTimeline.astro';
+import StoryItems from '../../components/StoryItems.astro';
+import StoryTime from '../../components/StoryTime.astro';
+import { feedPath } from '../../domain/feedPath.js';
+import Page from '../../layouts/Page.astro';
+import { findStoryPage } from '../../store/readerStories.js';
+
+const id = Astro.params.id ?? '';
+const result = await findStoryPage(env.DB, id);
+
+if (result.kind === 'missing') {
+  return Astro.rewrite('/404');
+}
+
+if (result.kind === 'moved') {
+  return Astro.redirect(storyPath(result.id), 301);
+}
+
+const { story } = result;
+const canonicalPath = storyPath(story.id);
+const description = story.summary ?? 'Links and Bump timeline for this Story.';
+const topicHref = feedPath({ tab: 'hot', topic: story.topic, page: 1 });
+const sourceLabel = story.sourceCount === 1 ? '1 Source' : `${story.sourceCount} Sources`;
+---
+
+<Page
+  title={story.headline}
+  description={description}
+  canonicalPath={canonicalPath}
+  ogType="article"
+>
+  <article class="story-page">
+    <header class="story-page-header">
+      <h1 class="story-page-headline">{story.headline}</h1>
+      <div class="story-details story-page-details">
+        {story.isHot && <span class="badge-hot">Hot</span>}
+        {story.isPinned && <span class="story-pinned">Pinned</span>}
+        <a class="story-topic-link" href={topicHref}>{story.topic}</a>
+        <span class="story-sources">{sourceLabel}</span>
+        <StoryTime timestamp={story.publishedAt} label="Published" />
+      </div>
+    </header>
+
+    {story.summary ? (
+      <p class="story-page-summary">{story.summary}</p>
+    ) : (
+      <p class="story-page-summary story-page-summary-empty">No summary yet.</p>
+    )}
+
+    {story.previous && (
+      <p class="story-previous">
+        <span class="story-previous-label">Previously:</span>{' '}
+        <a href={storyPath(story.previous.id)}>{story.previous.headline}</a>
+      </p>
+    )}
+
+    <StoryItems items={story.items} />
+    <BumpTimeline bumps={story.bumps} />
+  </article>
+</Page>

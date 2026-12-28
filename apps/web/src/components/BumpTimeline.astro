@@ -1,0 +1,33 @@
+---
+import { bumpTimeline, type Bump } from '../domain/bumpTimeline.js';
+import BumpDayGroup from './BumpDayGroup.astro';
+
+interface Props {
+  bumps: readonly Bump[];
+}
+
+const { bumps } = Astro.props;
+const days = bumpTimeline(bumps);
+const visibleDays = 3;
+const recentDays = days.slice(0, visibleDays);
+const olderDays = days.slice(visibleDays);
+const olderBumpCount = olderDays.reduce((total, day) => total + day.bumps.length, 0);
+---
+
+{days.length > 0 && (
+  <section class="story-section" aria-labelledby="story-bumps-heading">
+    <h2 id="story-bumps-heading">Bump timeline</h2>
+    <p class="story-section-note">Each time this Story gained new Items or activity.</p>
+    {recentDays.map((day) => (
+      <BumpDayGroup day={day} />
+    ))}
+    {olderDays.length > 0 && (
+      <details class="bump-older">
+        <summary>Earlier Bumps ({olderBumpCount})</summary>
+        {olderDays.map((day) => (
+          <BumpDayGroup day={day} />
+        ))}
+      </details>
+    )}
+  </section>
+)}

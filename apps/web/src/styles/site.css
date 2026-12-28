@@ -514,7 +514,6 @@ time {
 .admin-status {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border-strong);
-  border-left-width: 3px;
   border-radius: var(--radius-sm);
   background-color: var(--color-surface);
   font-size: var(--text-detail);
@@ -522,12 +521,11 @@ time {
 }
 
 .admin-status-done {
-  border-left-color: var(--color-accent);
+  border-color: var(--color-accent);
 }
 
 .admin-status-refused {
   border-color: var(--color-hot-border);
-  border-left-color: var(--color-hot-text);
   background-color: var(--color-hot-bg);
   color: var(--color-hot-text);
 }
@@ -926,4 +924,206 @@ time {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch-target-main);
+}
+
+/* Story page */
+.story-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.story-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.story-page-headline {
+  font-size: 1.5rem;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.story-page-details {
+  align-items: center;
+  margin-top: 0;
+}
+
+.story-topic-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  font-weight: var(--weight-medium);
+}
+
+.story-page-summary {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  max-width: 65ch;
+}
+
+.story-page-summary-empty {
+  color: var(--color-text-muted);
+}
+
+.story-previous {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-detail);
+  line-height: var(--leading-detail);
+}
+
+.story-previous-label {
+  color: var(--color-text-muted);
+}
+
+.story-previous a {
+  display: inline-block;
+  min-height: var(--touch-target-min);
+  line-height: 1.5rem;
+  font-weight: var(--weight-medium);
+}
+
+.story-section {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.story-section-note {
+  margin-top: calc(var(--space-2) * -1);
+  font-size: var(--text-detail);
+  color: var(--color-text-muted);
+}
+
+.story-empty {
+  font-size: var(--text-detail);
+  color: var(--color-text-muted);
+}
+
+.story-items-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.story-items-list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.story-item {
+  padding-block: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.story-item-link {
+  display: inline-block;
+  min-height: var(--touch-target-min);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
+}
+
+.story-item-label {
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.story-item-source {
+  font-size: var(--text-detail);
+  color: var(--color-text-muted);
+}
+
+.story-item-discussion {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-min);
+  font-size: var(--text-detail);
+}
+
+.bump-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.bump-day + .bump-day {
+  margin-top: var(--space-3);
+}
+
+.bump-day-heading {
+  font-size: var(--text-detail);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.bump-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bump-list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.bump-entry {
+  padding-block: var(--space-1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-detail);
+  line-height: var(--leading-detail);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bump-time {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bump-reason {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.bump-sources {
+  color: var(--color-text-muted);
+}
+
+.bump-older {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.bump-older > summary {
+  display: list-item;
+  line-height: 1.5rem;
+  padding-block: var(--space-1);
+  font-size: var(--text-detail);
+  font-weight: var(--weight-medium);
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.bump-older > summary:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+}
+
+.bump-older[open] > summary {
+  margin-bottom: var(--space-3);
 }
