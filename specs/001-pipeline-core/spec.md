@@ -218,7 +218,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
   - An "official API" is an endpoint the Source operator serves for programmatic use on its own API host, used within its published limits and terms. That includes public endpoints the operator does not list in its reference docs, such as the HF trending sort. It never includes HTML pages.
   - The User-Agent names the product, its version and a contact URL (e.g. `LexerBot/1.0 (+https://lexer.news/about)`).
   - RSS feeds are read at most once per run, using conditional requests (ETag / Last-Modified).
-- **FR-004**: The X Watchlist MUST be a curated list of about 20 accounts that the Admin can change without a code change.
+- **FR-004**: The X Watchlist MUST be a curated list of at most about 20 accounts that the Admin can change without a code change.
 - **FR-005**: The set of lab and vendor RSS feeds MUST be configurable without a code change; labs without a feed are not covered directly. Any Source MUST be possible to disable without a code change, for example if its terms or API access change. A disabled Source is not fetched.
 - **FR-006**: Each run MUST save a Star snapshot for every GitHub repo found by the Search API and for every GitHub repo linked from an Item of another Source.
 - **FR-007**: The pipeline MUST store each Item once, keyed by its Source and Source-specific identity, and record its activity each time it is seen.

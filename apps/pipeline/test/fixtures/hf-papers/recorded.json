@@ -1,0 +1,34 @@
+{
+  "recordedAt": "2026-12-26T03:56:03.339Z",
+  "responses": {
+    "https://huggingface.co/api/daily_papers?date=2026-12-26&limit=100": [],
+    "https://huggingface.co/api/daily_papers?date=2026-12-25&limit=100": [
+      {
+        "paper": {
+          "id": "2612.41450",
+          "title": "RSIBench: Can AI Agents Improve Their Own Harnesses?",
+          "upvotes": 181,
+          "publishedAt": "2026-12-24T00:00:00.000Z",
+          "githubRepo": "https://github.com/AgentExams/RSIBench"
+        }
+      },
+      {
+        "paper": {
+          "id": "2612.41291",
+          "title": "3DGameAgentBench: Evaluating Coding Agents under Changing Game Requirements",
+          "upvotes": 147,
+          "publishedAt": "2026-12-24T00:00:00.000Z",
+          "githubRepo": "https://github.com/suyoumo/3DGameAgentBench"
+        }
+      },
+      {
+        "paper": {
+          "id": "2612.32186",
+          "title": "ReSink: Why Retaining Recurrent State Breaks Attention Sinks in Hybrid LLM",
+          "upvotes": 77,
+          "publishedAt": "2026-12-19T00:00:00.000Z"
+        }
+      }
+    ]
+  }
+}

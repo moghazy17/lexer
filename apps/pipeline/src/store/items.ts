@@ -116,3 +116,10 @@ export async function listTrackedRepos(db: D1Database, runId: string) {
       AND (s.state = 'active' OR (i.story_id IS NULL AND i.first_seen_at >= (SELECT started_at FROM runs WHERE id = ?)))
     ORDER BY s.last_activity_at DESC, i.repo`).bind(runId).all<{ repo: string }>();
 }
+
+/** New Items of one Source in one run, counted from D1 because a run that resumes after a crash has lost its counters. */
+export async function countNewItems(db: D1Database, runId: string, sourceId: string): Promise<number> {
+  const row = await db.prepare(`SELECT COUNT(*) AS count FROM items WHERE source_id = ?
+    AND first_seen_at >= (SELECT started_at FROM runs WHERE id = ?)`).bind(sourceId, runId).first<{ count: number }>();
+  return row?.count ?? 0;
+}

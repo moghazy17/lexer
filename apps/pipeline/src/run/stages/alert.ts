@@ -35,10 +35,11 @@ function sourceStatements(ctx: RunContext, row: SourceHealthRow): D1PreparedStat
 }
 
 async function relevanceAlertStatements(ctx: RunContext): Promise<D1PreparedStatement[]> {
+  // A run that asked nothing must not open or close the alert.
+  const { asked = 0 } = (ctx.stats.relevance ?? {}) as { asked?: number };
+  if (asked === 0) return [];
   const recent = (await listRecentRelevanceRuns(ctx.db)).results;
-  // The current run is newest when it asked; a run that asked nothing must not open or close the alert.
-  if (recent[0]?.id !== ctx.runId) return [];
-  const { alert } = relevanceCheckAlert(recent, await hasOpenAlert(ctx.db, 'relevance_unavailable', 'haiku'), ctx.now);
+  const { alert } = relevanceCheckAlert(recent, recent[0]?.alertOpen === 1, ctx.now);
   return alert ? alertStatements(ctx.db, alert) : [];
 }
 

@@ -71,10 +71,11 @@ export function sourceHealthStatement(db: D1Database, health: import('../domain/
 }
 
 export async function listRecentRelevanceRuns(db: D1Database) {
-  return db.prepare(`SELECT id, json_extract(stats, '$.relevance.asked') AS asked,
-    json_extract(stats, '$.relevance.answered') AS answered FROM runs
+  return db.prepare(`SELECT json_extract(stats, '$.relevance.asked') AS asked,
+    json_extract(stats, '$.relevance.answered') AS answered, EXISTS (SELECT 1 FROM alerts
+      WHERE kind = 'relevance_unavailable' AND subject = 'haiku' AND resolved_at IS NULL) AS alertOpen FROM runs
     WHERE json_extract(stats, '$.relevance.asked') > 0 ORDER BY scheduled_for DESC LIMIT 3`)
-    .all<{ id: string; asked: number; answered: number }>();
+    .all<{ asked: number; answered: number; alertOpen: number }>();
 }
 
 export async function readHealthApplied(db: D1Database, runId: string) {

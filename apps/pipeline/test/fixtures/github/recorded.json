@@ -1,0 +1,30 @@
+{
+  "recordedAt": "2026-12-27T03:56:03.339Z",
+  "responses": {
+    "https://api.github.com/search/repositories?q=created%3A%3E2026-12-20&sort=stars&order=desc&per_page=100&page=1": {
+      "items": [
+        {
+          "full_name": "fursonek/smooth",
+          "html_url": "https://github.com/fursonek/smooth",
+          "created_at": "2026-12-24T22:29:12Z",
+          "stargazers_count": 6524,
+          "description": "A bar, home panel, Start and window switcher for Windows 11, written in Rust"
+        },
+        {
+          "full_name": "yetone/alma",
+          "html_url": "https://github.com/yetone/alma",
+          "created_at": "2026-12-24T12:09:19Z",
+          "stargazers_count": 6228,
+          "description": "AI agent harness and the GUI client for herdr on macOS, Windows, Linux, iPhone and Android"
+        },
+        {
+          "full_name": "21ar/open-ui",
+          "html_url": "https://github.com/21ar/open-ui",
+          "created_at": "2026-12-21T06:15:06Z",
+          "stargazers_count": 5026,
+          "description": "A curated collection of real-world UI interactions, motion patterns, and design guides for designers"
+        }
+      ]
+    }
+  }
+}

@@ -184,7 +184,7 @@ Singleton operational state [FR-035a], created by migration 0003. `id INTEGER PK
 | lease_until | INTEGER | run lock; a new run may start only if no `running` row has an unexpired lease |
 | stage | TEXT | last completed stage, in order: `fetched`, `embedded`, `matched`, `scored`, `maintained`, `summarized`, `alerted`; used for resuming |
 | config_version | TEXT | |
-| stats | TEXT | JSON: per-Source counts, Stories created/Bumped/Published/summarized, `paidSpend` (USD spent in this run per paid Source id) and `xNewItems` (new X Items stored so far in this run, kept across a fetch resume) |
+| stats | TEXT | JSON: per-Source counts, Stories created/Bumped/Published/summarized and `paidSpend` (USD spent in this run per paid Source id). The number of new X Items in a run is not kept here: the fetch stage counts them from `items` (that Source, `first_seen_at >= runs.started_at`), so a run that resumes after a crash still has the number |
 
 ### `run_sources`
 PK(`run_id`, `source_id`): `status` (`ok`\|`failed`\|`skipped_cap`), `fetched`, `new_items`, `error`.

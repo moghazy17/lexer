@@ -20,7 +20,7 @@ npm run test:domain         # pure modules only; fastest red-green loop
 npx tsc -b                  # type check
 ```
 
-Domain tests are the test-first entry point (Constitution II). Source tests replay `test/fixtures/<source>/*.json`.
+Domain tests are the test-first entry point (Constitution II). Source tests replay `test/fixtures/`: handwritten files for edge cases, and each free Source's real, sanitized `recorded.json` (Constitution IV).
 
 ## Run one pipeline run locally
 
@@ -36,9 +36,11 @@ A local run calls real Sources and Workers AI. Haiku is called only when `ANTHRO
 ## Record fixtures
 
 ```sh
-npm run record -- hn hf-models hf-papers github rss:openai   # writes test/fixtures/<source>/<date>.json
+npm run record -- hn hf-models hf-papers github rss:openai rss:deepmind rss:huggingface rss:github rss:cloudflare   # overwrites test/fixtures/<source>/recorded.json
 npm run record -- x --allow-x-spend                          # X only with the explicit flag
 ```
+
+Each recording holds the sanitized responses the Source's adapter asks for, so a real, allow-listed sample of every free Source may be committed. `test/sources/recorded.test.ts` replays them through the adapters. The rules are in `apps/pipeline/README.md`.
 
 Recording X spends real budget (about $0.005 per post). Record it rarely.
 

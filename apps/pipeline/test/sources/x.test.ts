@@ -107,3 +107,22 @@ it('does not charge for a lookup that returns no user', async () => {
   const result = await new XSource('token', [{ handle: 'alice' }]).fetch(context(fakeHttp({ [lookupUrl]: JSON.stringify(missing) })));
   expect(result).toMatchObject({ costUsd: 0, malformed: 1 });
 });
+
+const postUrl = 'https://x.com/alice/status/12';
+const entry = (expanded_url: unknown) => ({ expanded_url });
+
+it.each([
+  { scenario: 'own photo, then the link the post is about', entities: { urls: [entry('https://x.com/alice/status/12/photo/1'), entry('https://example.com/release')] }, url: 'https://example.com/release' },
+  { scenario: 'quoted post on twitter.com, then the link', entities: { urls: [entry('https://twitter.com/bob/status/99'), entry('https://example.com/release')] }, url: 'https://example.com/release' },
+  { scenario: 'subdomains of x.com and twitter.com are X', entities: { urls: [entry('https://mobile.x.com/alice/status/12/photo/1'), entry('https://WWW.Twitter.com/bob/status/99'), entry('https://example.com/release')] }, url: 'https://example.com/release' },
+  { scenario: 'only links to X', entities: { urls: [entry('https://x.com/alice/status/12/photo/1'), entry('https://mobile.twitter.com/bob/status/99')] }, url: postUrl },
+  ...['x.com.evil.example', 'notx.com', 'netflix.com'].map(host => ({ scenario: `a lookalike host (${host}) is kept`, entities: { urls: [entry(`https://${host}/release`)] }, url: `https://${host}/release` })),
+  { scenario: 'no entities', entities: undefined, url: postUrl },
+  { scenario: 'null entities', entities: null, url: postUrl },
+  { scenario: 'urls is not an array', entities: { urls: 'https://example.com/release' }, url: postUrl },
+  { scenario: 'only unusable entries', entities: { urls: [null, 7, 'https://example.com/release', {}, entry(null), entry(7), entry('not a url'), entry('ftp://example.com/release')] }, url: postUrl },
+  { scenario: 'unusable entries before a link', entities: { urls: [null, entry(7), entry('not a url'), entry('https://example.com/release')] }, url: 'https://example.com/release' },
+])('uses the first link that leaves X: $scenario', async ({ entities, url }) => {
+  const result = await new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }]).fetch(context(fakeHttp({ [readUrl]: JSON.stringify({ data: [{ ...tweets.data[0], entities }] }) })));
+  expect(result.items.map(item => item.url)).toEqual([url]);
+});
