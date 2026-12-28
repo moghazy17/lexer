@@ -1,9 +1,17 @@
 import { env } from 'cloudflare:workers';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import settings from '../../../pipeline/seed/settings.json';
 import { configFromSettings } from '../../../pipeline/src/domain/config.js';
+import { RELEVANCE_PROMPT_VERSION } from '../../../pipeline/src/domain/relevancePrompt.js';
 import { advance } from '../../../pipeline/src/domain/storyEngine.js';
+import type { RelevanceJudge } from '../../../pipeline/src/ports/relevanceJudge.js';
+import type { RunContext } from '../../../pipeline/src/run/runPipeline.js';
+import { matchStage } from '../../../pipeline/src/run/stages/match.js';
+import { scoreStage } from '../../../pipeline/src/run/stages/score.js';
+import { Http } from '../../../pipeline/src/sources/http.js';
+import { acquireRun } from '../../../pipeline/src/store/runs.js';
 import { loadEngineInput, persistGrouping } from '../../../pipeline/src/store/stories.js';
+import { listSummaryNeeds } from '../../../pipeline/src/store/summary.js';
 import { applyAction, type AdminAction } from '../../src/store/adminActions.js';
 import { putItem, putRun, putSource, putStory } from './storyRows.js';
 
@@ -33,7 +41,7 @@ async function refuses(action: AdminAction, reason: string, at = now) {
 beforeEach(async () => {
   expect(await db.prepare('PRAGMA foreign_keys').first()).toEqual({ foreign_keys: 1 });
   await db.batch([
-    ...['admin_actions', 'bumps', 'story_keys', 'baselines'].map(table => db.prepare(`DELETE FROM ${table}`)),
+    ...['admin_actions', 'bumps', 'story_keys', 'baselines', 'spend'].map(table => db.prepare(`DELETE FROM ${table}`)),
     db.prepare('UPDATE items SET story_id = NULL'),
     ...['stories', 'items', 'sources', 'runs'].map(table => db.prepare(`DELETE FROM ${table}`)),
   ]);
@@ -162,7 +170,7 @@ it.each([[null, null], [null, 2], [1, 2]])('Merges with Published times %s and %
   expect(await applyAction(db, merge, now)).toEqual({ ok: true });
   expect(await rows('SELECT * FROM stories ORDER BY id')).toEqual([
     { ...before[0], state: 'closed', closed_at: now, pinned: 0, merged_into: 'b' },
-    { ...before[1], last_activity_at: now - 1, pinned: 1, previous_story_id: 'older' },
+    { ...before[1], last_activity_at: now - 1, pinned: 1, previous_story_id: 'older', verdict_stale: survivorPublished === null ? 1 : 0 },
     before[2],
   ]);
   expect(await rows('SELECT id, story_id FROM items ORDER BY id')).toEqual([
@@ -289,4 +297,134 @@ it.each([['before', -1], ['after', 1]] as const)('links back to the closed survi
   await newMatchingItem('canonical_url', 'https://example.test/release', at);
   expect((await runGrouping(at)).newStories).toEqual([{ id: 's_matching', anchorItemId: 'matching', previousStoryId: 'b' }]);
   expect(await rows("SELECT previous_story_id FROM stories WHERE id = 's_matching'")).toEqual([{ previous_story_id: 'b' }]);
+});
+
+it.each([
+  { publishedAt: null, publishedBy: null, stale: 1 },
+  { publishedAt: now - 1, publishedBy: 'haiku', stale: 0 },
+] as const)('preserves the survivor Verdict with stale=$stale for Published time $publishedAt', async ({ publishedAt, publishedBy, stale }) => {
+  await db.prepare(`UPDATE stories SET published_at = ?, published_by = ?, verdict_score = 10, verdict_score_version = 'score-version',
+    verdict_version = 'version', verdict_at = ?, verdict_failures = 1 WHERE id = 'b'`).bind(publishedAt, publishedBy, now - day).run();
+  const survivor = db.prepare('SELECT * FROM stories WHERE id = ?').bind('b');
+  const before = await survivor.first();
+
+  expect(await applyAction(db, merge, now)).toEqual({ ok: true });
+  expect(await survivor.first()).toEqual({ ...before, last_activity_at: now - 1, verdict_stale: stale });
+});
+
+const relevanceCfg = { ...cfg, publish: { ...cfg.publish, bar: 0 }, relevance: { ...cfg.relevance, checkBar: 0, maxChecksPerRun: 10 } };
+const slotMs = 3 * 3_600_000;
+
+async function startRun(scheduledAt: number, at = scheduledAt) {
+  const lease = await acquireRun(db, scheduledAt, at, relevanceCfg.version);
+  if (!lease) throw new Error('Could not acquire test run');
+  const ctx: RunContext = {
+    db, runId: lease.runId, now: at, cfg: relevanceCfg, stats: lease.stats,
+    env: { DB: db, AI: {} as Ai, AI_GATEWAY_ACCOUNT: '', AI_GATEWAY_ID: '' },
+    http: new Http(async () => { throw new Error('Unexpected HTTP request'); }),
+  };
+  return { lease, ctx };
+}
+
+async function failMatchedRun(ctx: RunContext) {
+  await db.prepare("UPDATE runs SET status = 'failed', lease_until = 0 WHERE id = ? AND stage = 'matched'").bind(ctx.runId).run();
+}
+
+async function score(ctx: RunContext, judge: RelevanceJudge['judge']) {
+  await scoreStage(ctx, { clock: () => ctx.now, judge: { judge } });
+}
+
+const pass = { reply: { kind: 'score', score: 100 }, costUsd: 0 } as const;
+const itemFromA = 'Item from Story A';
+
+async function storeRejectedVerdict(storyId: string) {
+  await db.prepare(`UPDATE stories SET verdict_score = 0, verdict_version = ?, verdict_score_version = ?, verdict_at = ?
+    WHERE id = ?`).bind(RELEVANCE_PROMPT_VERSION, RELEVANCE_PROMPT_VERSION, now - day, storyId).run();
+}
+
+const relevanceCases = [
+  ['pin', '', true],
+  ['unpin', 'pinned = 1', false],
+  ['hide', '', true],
+  ['unhide', 'hidden = 1', false],
+  ['merge', '', true],
+] as const;
+
+it.each(relevanceCases.flatMap(([kind, initial, candidate]) =>
+  ([false, true] as const).map(resume => ({ kind, initial, candidate, resume }))),
+)('checks $kind after matching with resume=$resume', async ({ kind, initial, candidate, resume }) => {
+  // Give the judge an eligible control Story and distinguish it from A in the prompt.
+  await db.prepare("UPDATE items SET title = ? WHERE id = 'a-anchor'").bind(itemFromA).run();
+  if (kind === 'merge' && resume) await storeRejectedVerdict('b');
+  if (initial) await db.prepare(`UPDATE stories SET ${initial} WHERE id = 'a'`).run();
+  const { ctx } = await startRun(now);
+  await matchStage(ctx);
+  const candidateIds = (ctx.stats.candidates as { storyId: string }[]).map(({ storyId }) => storyId).sort();
+  expect(candidateIds).toEqual(candidate ? ['a', 'b'] : ['b']);
+
+  if (resume) await failMatchedRun(ctx);
+  const action = kind === 'merge' ? merge : { ...pin, kind };
+  const actionAt = now + 120_000;
+  if (kind === 'merge' && !resume) {
+    expect(await applyAction(db, action, actionAt)).toEqual({ ok: false, reason: 'run_in_progress' });
+  } else {
+    expect(await applyAction(db, action, actionAt)).toEqual({ ok: true });
+  }
+  const scoring = resume ? await startRun(now, actionAt + 1) : { ctx };
+  if ('lease' in scoring) expect(scoring.lease.stage).toBe('matched');
+  const judge = vi.fn<RelevanceJudge['judge']>(async () => pass);
+  await score(scoring.ctx, judge);
+
+  const aWasChecked = kind === 'merge' && !resume;
+  expect(judge).toHaveBeenCalledTimes(aWasChecked ? 2 : 1);
+  expect(judge.mock.calls.some(([prompt]) => prompt.user.includes(itemFromA)))
+    .toBe(kind === 'merge'); // On resume the Item belongs to the survivor's prompt.
+  const aWasPublished = aWasChecked || kind === 'unpin'; // Before unpin, matching already Published A by Pin.
+  expect(await rows("SELECT id, published_at, published_by, verdict_score FROM stories ORDER BY id")).toEqual([
+    { id: 'a', published_at: aWasPublished ? now : null, published_by: aWasChecked ? 'haiku' : kind === 'unpin' ? 'pin' : null,
+      verdict_score: aWasChecked ? 100 : null },
+    { id: 'b', published_at: now, published_by: 'haiku', verdict_score: 100 },
+  ]);
+  expect(scoring.ctx.stats.summaryNeeds).toEqual([
+    ...(aWasPublished ? [{ storyId: 'a', need: 'first' }] : []), { storyId: 'b', need: 'first' },
+  ]);
+
+  if (kind === 'pin' || kind === 'unhide') {
+    await db.prepare("UPDATE runs SET status = 'completed', lease_until = 0 WHERE id = ?").bind(ctx.runId).run();
+    const next = await startRun(now + slotMs);
+    await matchStage(next.ctx);
+    judge.mockClear();
+    await score(next.ctx, judge);
+    expect(judge).toHaveBeenCalledTimes(kind === 'unhide' ? 1 : 0);
+    expect(await rows("SELECT published_at, published_by FROM stories WHERE id = 'a'"))
+      .toEqual([{ published_at: now + slotMs, published_by: kind === 'pin' ? 'pin' : 'haiku' }]);
+  }
+});
+
+it('stores an in-flight Verdict after Hide but does not Publish or add a summary need', async () => {
+  await db.prepare("UPDATE stories SET hidden = 1 WHERE id = 'b'").run();
+  const { ctx } = await startRun(now);
+  await matchStage(ctx);
+  const judge = vi.fn<RelevanceJudge['judge']>(async () => {
+    expect(await applyAction(db, { ...pin, kind: 'hide' }, now + 1)).toEqual({ ok: true });
+    return pass;
+  });
+  await score(ctx, judge);
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(await rows("SELECT hidden, verdict_score, published_at FROM stories WHERE id = 'a'"))
+    .toEqual([{ hidden: 1, verdict_score: 100, published_at: null }]);
+  expect(ctx.stats.summaryNeeds).toEqual([]);
+});
+
+it('skips a summary need queued before Hide when the run resumes', async () => {
+  await db.prepare("UPDATE stories SET published_at = ?, published_by = 'haiku'").bind(now - day).run();
+  const { ctx } = await startRun(now);
+  await matchStage(ctx);
+  expect(ctx.stats.summaryNeeds).toContainEqual({ storyId: 'a', need: 'first' });
+  await failMatchedRun(ctx);
+  expect(await applyAction(db, { ...pin, kind: 'hide' }, now + 1)).toEqual({ ok: true });
+  const resumed = await startRun(now, now + 2);
+  await score(resumed.ctx, async () => pass);
+  const needs = await listSummaryNeeds(db, ctx.runId, resumed.ctx.stats.summaryNeeds ?? []);
+  expect(needs.results.map(({ storyId }) => storyId)).toEqual(['b']);
 });

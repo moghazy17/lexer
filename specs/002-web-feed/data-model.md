@@ -62,6 +62,7 @@ The Archive day of a Story is the UTC day of `published_at`.
 4. A's Bumps move to B. When both were Bumped in the same run, one Bump stays, with both sets of Sources, and `new_item` wins over `activity`.
 5. A becomes closed, un-Pinned, with `merged_into = B`.
 6. B takes the later `last_activity_at`, is Pinned if either was, and takes A's `previous_story_id` if it has none. A "previously" link that would lead back to B is cleared.
+   If B's `published_at` is NULL, set `verdict_stale` to 1, as when an Item joins an existing Story during matching. B keeps its other Verdict fields.
 
 B keeps its Headline, summary, Topic and Published time. The next run recalculates its Hot score and applies the pipeline's rewrite rule.
 

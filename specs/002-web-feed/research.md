@@ -37,6 +37,8 @@ Read from the pipeline's code (`store/stories.ts`, `domain/matching.ts`, `domain
 - The run fails with "Missing merged Story survivor" if it loads a Merged Story without its survivor. It loads closed Stories for 30 days, or longer when a new Item matches one of their keys. Moving the keys to the survivor and requiring an active survivor rule this out: the survivor always closes later than the Story Merged into it.
 - A run whose lease expired could still write old decisions after a Merge, because the grouping writes don't check the lease. It can't happen in production: Cloudflare stops a scheduled run after 15 minutes and the lease lasts 20 (`RUN_LEASE_MS`). Keep the lease longer than that limit.
 - The engine skips Merged Stories when scoring, and scores the survivor from its Items. So moving the Items is enough; no pipeline change is needed.
+- Since ADR-0011 the pipeline judges Stories after matching. It skips hidden and Merged Stories when it loads them and again before Publishing. A Merge marks an unpublished survivor's verdict as stale, so it is judged again with its new Items.
+- Known and accepted: when a failed run resumes after a Merge, it may still write a summary for the closed Story. Nobody sees it, and it costs a fraction of a cent.
 - **Decision**: one D1 batch, which is a transaction. Its first statement writes the log entry only if every rule holds. The other statements act only if that entry exists.
 
 ## R6. Hot level
