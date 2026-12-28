@@ -341,20 +341,20 @@ export async function listRecent(db: D1Database, limit: number): Promise<FeedSto
   }));
 }
 
-export async function countSitemapFiles(db: D1Database, filesOf = sitemapPageSize): Promise<number> {
+export async function countSitemapFiles(db: D1Database, storiesPerFile = sitemapPageSize): Promise<number> {
   const row = await db.prepare(visibleStoryCountSql).first<{ count: number }>();
   const count = row?.count ?? 0;
-  return count === 0 ? 0 : Math.ceil(count / filesOf);
+  return count === 0 ? 0 : Math.ceil(count / storiesPerFile);
 }
 
 export async function listSitemapStories(
   db: D1Database,
   file: number,
-  filesOf = sitemapPageSize,
+  storiesPerFile = sitemapPageSize,
 ): Promise<SitemapStory[]> {
   if (!Number.isInteger(file) || file < 1) return [];
-  const offset = (file - 1) * filesOf;
-  const { results } = await db.prepare(sitemapStoriesSql).bind(filesOf, offset).all<SitemapStoryRow>();
+  const offset = (file - 1) * storiesPerFile;
+  const { results } = await db.prepare(sitemapStoriesSql).bind(storiesPerFile, offset).all<SitemapStoryRow>();
   return results.map(row => ({
     id: row.id,
     publishedAt: row.published_at,

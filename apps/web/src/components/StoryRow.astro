@@ -1,5 +1,6 @@
 ---
 import { storyPath } from '@lexer/shared';
+import { countLabel } from '../domain/countLabel.js';
 import type { ListedStory } from '../store/readerStories.js';
 import StoryTime from './StoryTime.astro';
 
@@ -10,7 +11,7 @@ interface Props {
 
 const { story, time } = Astro.props;
 
-const sourceLabel = story.sourceCount === 1 ? '1 Source' : `${story.sourceCount} Sources`;
+const sourceLabel = countLabel(story.sourceCount, 'Source', 'Sources');
 const timestamp = time === 'activity' ? story.lastActivityAt : story.publishedAt;
 const timeLabel = time === 'activity' ? 'Active' : 'Published';
 ---

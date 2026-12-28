@@ -92,6 +92,17 @@ test('a POST from another origin is refused even with a valid token', async () =
   expect(queryOne<{ pinned: number }>(`SELECT pinned FROM stories WHERE id = ${sqlString(SAMPLE.pinnedStoryId)}`).pinned).toBe(1);
 });
 
+test('a 200-letter search answers 200 with the empty message', async ({ browser }) => {
+  const page = await signedIn(browser);
+  try {
+    const response = await page.goto(`/admin?q=${'a'.repeat(200)}`);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByText('No Stories match these criteria.')).toBeVisible();
+  } finally {
+    await page.context().close();
+  }
+});
+
 test('Pin puts a Story on top of the Hot feed and unpin removes it', async ({ browser }) => {
   const target = pinTarget();
   const page = await signedIn(browser);

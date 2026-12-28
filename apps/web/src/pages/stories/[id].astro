@@ -4,6 +4,7 @@ import { storyPath } from '@lexer/shared';
 import BumpTimeline from '../../components/BumpTimeline.astro';
 import StoryItems from '../../components/StoryItems.astro';
 import StoryTime from '../../components/StoryTime.astro';
+import { countLabel } from '../../domain/countLabel.js';
 import { feedPath } from '../../domain/feedPath.js';
 import Page from '../../layouts/Page.astro';
 import { findStoryPage } from '../../store/readerStories.js';
@@ -23,7 +24,7 @@ const { story } = result;
 const canonicalPath = storyPath(story.id);
 const description = story.summary ?? 'Links and Bump timeline for this Story.';
 const topicHref = feedPath({ tab: 'hot', topic: story.topic, page: 1 });
-const sourceLabel = story.sourceCount === 1 ? '1 Source' : `${story.sourceCount} Sources`;
+const sourceLabel = countLabel(story.sourceCount, 'Source', 'Sources');
 ---
 
 <Page

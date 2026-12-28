@@ -1,8 +1,9 @@
 ---
-import { isStoryId } from '@lexer/shared';
 import { env } from 'cloudflare:workers';
 import { refusedMessage } from '../../admin/messages.js';
 import MergeStoryCard from '../../components/admin/MergeStoryCard.astro';
+import { countLabel } from '../../domain/countLabel.js';
+import { parseStoryRef, pickDefaultSurvivor } from '../../domain/mergePick.js';
 import { checkMerge, type MergeSide } from '../../domain/mergeRules.js';
 import Page from '../../layouts/Page.astro';
 import {
@@ -12,12 +13,6 @@ import {
   type MergeCandidate,
 } from '../../store/adminStories.js';
 
-/** Accepts a Story id or a Story page address. */
-function parseStoryRef(value: string): string | undefined {
-  const id = value.trim().split('/stories/').at(-1)?.split(/[/?#]/)[0] ?? '';
-  return isStoryId(id) ? id : undefined;
-}
-
 function toMergeSide(candidate: MergeCandidate): MergeSide {
   return {
     id: candidate.id,
@@ -26,13 +21,6 @@ function toMergeSide(candidate: MergeCandidate): MergeSide {
     isMerged: candidate.isMerged,
     isPublished: candidate.isPublished,
   };
-}
-
-function pickDefaultSurvivor(a: MergeCandidate, b: MergeCandidate): string {
-  if (a.isPublished && !b.isPublished) return a.id;
-  if (b.isPublished && !a.isPublished) return b.id;
-  if (b.itemCount > a.itemCount) return b.id;
-  return a.id;
 }
 
 const searchParams = Astro.url.searchParams;
@@ -167,7 +155,7 @@ const onlyOnePublished =
                       {candidate.isPinned && <span class="admin-mark">Pinned</span>}
                       {candidate.topic && <span>{candidate.topic}</span>}
                       <span>
-                        {candidate.itemCount === 1 ? '1 Item' : `${candidate.itemCount} Items`}
+                        {countLabel(candidate.itemCount, 'Item', 'Items')}
                       </span>
                     </div>
                   </div>

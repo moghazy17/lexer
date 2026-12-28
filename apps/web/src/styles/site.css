@@ -881,6 +881,13 @@ time {
   margin-bottom: var(--space-3);
 }
 
+.page-note {
+  margin-top: calc(var(--space-2) * -1);
+  margin-bottom: var(--space-4);
+  font-size: var(--text-detail);
+  color: var(--color-text-muted);
+}
+
 .archive-month {
   margin-top: var(--space-5);
 }

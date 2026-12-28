@@ -1,5 +1,7 @@
 ---
 import { isStoryId, storyPath } from '@lexer/shared';
+import { adminMarks } from '../../admin/marks.js';
+import { countLabel } from '../../domain/countLabel.js';
 import type { AdminStory } from '../../store/adminStories.js';
 import StoryTime from '../StoryTime.astro';
 
@@ -14,18 +16,14 @@ const canLinkToStory =
 const canPin = !story.isPinned && (story.lifecycle === 'active' || story.isPublished);
 const canMerge = story.lifecycle === 'active' && !story.isHidden;
 
-const marks: string[] = [];
-if (story.isPublished) marks.push('Published');
-if (story.isPinned) marks.push('Pinned');
-if (story.isHidden) marks.push('Hidden');
-if (story.lifecycle === 'closed') marks.push('Closed');
-if (!story.hasHeadline) marks.push('No Headline');
-
-const sourceLabel = story.sourceCount === 1 ? '1 Source' : `${story.sourceCount} Sources`;
-const itemLabel = story.itemCount === 1 ? '1 Item' : `${story.itemCount} Items`;
-const verdictLabel = story.verdict === undefined
-  ? 'Not checked yet'
-  : `${story.verdict.passes ? 'On topic' : 'Off topic'} ${story.verdict.score}/100`;
+const marks = adminMarks(story);
+const sourceLabel = countLabel(story.sourceCount, 'Source', 'Sources');
+const itemLabel = countLabel(story.itemCount, 'Item', 'Items');
+const verdictLabel = story.verdict
+  ? `${story.verdict.passes ? 'On topic' : 'Off topic'} ${story.verdict.score}/100`
+  : story.publishedBy === 'free'
+    ? 'On topic (free check)'
+    : 'Not checked yet';
 ---
 
 <article class="admin-story-row" data-story-id={story.id}>

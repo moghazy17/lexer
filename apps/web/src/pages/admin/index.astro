@@ -4,9 +4,7 @@ import { statusMessage } from '../../admin/messages.js';
 import AdminStoryRow from '../../components/admin/AdminStoryRow.astro';
 import { parsePage } from '../../domain/feedPath.js';
 import Page from '../../layouts/Page.astro';
-import { listAdminStories } from '../../store/adminStories.js';
-
-type AdminState = 'published' | 'unpublished' | 'hidden' | 'pinned';
+import { listAdminStories, type AdminState } from '../../store/adminStories.js';
 
 const validStates: readonly AdminState[] = ['published', 'unpublished', 'hidden', 'pinned'];
 
@@ -103,6 +101,7 @@ const stateLinks: readonly { label: string; value: AdminState | undefined }[] = 
             </a>
           )}
         </div>
+        <p class="admin-hint">Searches active and Published Stories.</p>
       </form>
     </div>
 

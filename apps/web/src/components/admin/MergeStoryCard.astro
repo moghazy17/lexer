@@ -1,5 +1,7 @@
 ---
 import { isStoryId, storyPath } from '@lexer/shared';
+import { adminMarks } from '../../admin/marks.js';
+import { countLabel } from '../../domain/countLabel.js';
 import { itemLink } from '../../domain/itemLabel.js';
 import type { MergeCandidate } from '../../store/adminStories.js';
 import StoryTime from '../StoryTime.astro';
@@ -14,23 +16,11 @@ const { story, heading } = Astro.props;
 const canLinkToStory =
   story.isPublished && story.hasHeadline && !story.isHidden && !story.isMerged && isStoryId(story.id);
 
-const marks: string[] = [];
-if (story.isPublished) marks.push('Published');
-if (story.isPinned) marks.push('Pinned');
-if (story.isHidden) marks.push('Hidden');
-if (story.lifecycle === 'closed') marks.push('Closed');
-if (story.isMerged) marks.push('Merged');
-if (!story.hasHeadline) marks.push('No Headline');
-
-const safeItems = story.items.map((item) =>
-  itemLink({
-    sourceKind: 'rss',
-    sourceKey: '',
-    sourceName: item.sourceName,
-    title: item.label,
-    url: item.href,
-  }),
-);
+const marks = adminMarks(story);
+const itemLinks = story.items.map((storyItem) => {
+  const link = itemLink(storyItem);
+  return { ...link, label: storyItem.title || link.label };
+});
 ---
 
 <section class="admin-merge-card" data-story-id={story.id}>
@@ -57,23 +47,26 @@ const safeItems = story.items.map((item) =>
     ) : (
       <span>Not Published</span>
     )}
-    <span>{story.itemCount === 1 ? '1 Item' : `${story.itemCount} Items`}</span>
+    <span>{countLabel(story.itemCount, 'Item', 'Items')}</span>
   </div>
 
   <div class="admin-merge-items">
     <h3>Items</h3>
-    {safeItems.length === 0 ? (
+    {itemLinks.length === 0 ? (
       <p class="admin-hint">No active Items.</p>
     ) : (
       <ul class="admin-item-list">
-        {safeItems.map((item) => (
+        {itemLinks.map((link) => (
           <li>
-            {item.href ? (
-              <a href={item.href}>{item.label}</a>
+            {link.href ? (
+              <a href={link.href}>{link.label}</a>
             ) : (
-              <span>{item.label}</span>
+              <span>{link.label}</span>
             )}
-            <span class="admin-item-source">({item.sourceName})</span>
+            <span class="admin-item-source">({link.sourceName})</span>
+            {link.discussionHref && (
+              <a href={link.discussionHref}>Discussion</a>
+            )}
           </li>
         ))}
       </ul>

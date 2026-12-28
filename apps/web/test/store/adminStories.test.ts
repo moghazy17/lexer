@@ -131,6 +131,7 @@ it('maps an Admin Story and falls back from Headline to the anchor Item title, t
     isHidden: false,
     hotScore: 4,
     verdict: { score: 72, passes: true },
+    publishedBy: undefined,
     topic: 'Tools',
     sourceCount: 1,
     itemCount: 1,
@@ -178,6 +179,52 @@ it('uses an X Item title as the label when the Story has no Headline', async () 
   expect(page.stories[0]?.label).toBe('Lab shipped a new model today');
 });
 
+it('falls back from an empty anchor title to the first not-removed Item title, then the id', async () => {
+  await putStory(env.DB, {
+    id: 's_fallback',
+    headline: null,
+    publishedAt: null,
+    lastActivityAt: 30,
+    anchorTitle: '',
+  });
+  await env.DB.prepare("UPDATE items SET removed_at = 1 WHERE id = 's_fallback-anchor'").run();
+  await putItem(env.DB, {
+    id: 'i_later',
+    storyId: 's_fallback',
+    sourceId: 'hn',
+    title: 'Later Item title',
+    firstSeenAt: 20,
+  });
+  await putItem(env.DB, {
+    id: 'i_removed_title',
+    storyId: 's_fallback',
+    sourceId: 'hn',
+    title: 'Removed Item title',
+    firstSeenAt: 5,
+    removedAt: 9,
+  });
+  await putStory(env.DB, {
+    id: 's_no_title',
+    headline: null,
+    publishedAt: null,
+    lastActivityAt: 10,
+    anchorTitle: '',
+  });
+  await putItem(env.DB, {
+    id: 'i_blank',
+    storyId: 's_no_title',
+    sourceId: 'hn',
+    title: '',
+    firstSeenAt: 2,
+  });
+
+  const page = await listAdminStories(env.DB, { page: 1 });
+  expect(page.stories.map(story => [story.id, story.label])).toEqual([
+    ['s_fallback', 'Later Item title'],
+    ['s_no_title', 's_no_title'],
+  ]);
+});
+
 it('requires every word in the Headline or in a not-removed Item title, ignoring case', async () => {
   await putStory(env.DB, { id: 's_headline', headline: 'OpenAI ships GPT', publishedAt: 20 });
   await putStory(env.DB, { id: 's_item', headline: 'Other news', publishedAt: 10 });
@@ -222,7 +269,7 @@ it('searches X Item titles and treats an empty words string as no filter', async
   expect(ids(unfiltered.stories).sort()).toEqual(['s_other', 's_x']);
 });
 
-it('escapes LIKE wildcards and keeps only the first five words', async () => {
+it('matches %, _ and a backslash as literal characters and keeps only the first five words', async () => {
   await putStory(env.DB, { id: 's_percent', headline: 'Score 100% today', publishedAt: 40 });
   await putStory(env.DB, { id: 's_plain', headline: 'Score 1000 today', publishedAt: 30 });
   await putStory(env.DB, { id: 's_under', headline: 'model_v2 released', publishedAt: 20 });
@@ -240,6 +287,15 @@ it('escapes LIKE wildcards and keeps only the first five words', async () => {
   expect(ids((await listAdminStories(env.DB, { words: 'path\\name', page: 1 })).stories)).toEqual(['s_slash']);
   expect(ids((await listAdminStories(env.DB, { words: 'one two three four five missing', page: 1 })).stories))
     .toEqual(['s_five']);
+});
+
+it('finds a Story by a 200-character word and returns none when that word is absent', async () => {
+  const word = 'a'.repeat(200);
+  await putStory(env.DB, { id: 's_long', headline: `Prefix ${word} suffix`, publishedAt: 20 });
+  await putStory(env.DB, { id: 's_other', headline: 'Other Headline', publishedAt: 10 });
+
+  expect(ids((await listAdminStories(env.DB, { words: word, page: 1 })).stories)).toEqual(['s_long']);
+  expect(ids((await listAdminStories(env.DB, { words: 'b'.repeat(200), page: 1 })).stories)).toEqual([]);
 });
 
 it('restricts a words search to Stories that are active or Published', async () => {
@@ -343,9 +399,26 @@ it('returns both Merge sides with Items, and undefined when either Story is miss
     isMerged: false,
   });
   expect(pair?.closing.items).toEqual([
-    { label: 'Older Item', sourceName: 'Hacker News', href: 'https://example.com/old' },
-    { label: 'https://example.com/new', sourceName: 'Ars Technica', href: 'https://example.com/new' },
-    { label: 'Anchor', sourceName: 'Hacker News', href: undefined },
+    {
+      sourceKind: 'hn',
+      sourceKey: 'i_old',
+      sourceName: 'Hacker News',
+      title: 'Older Item',
+      url: 'https://example.com/old',
+    },
+    {
+      sourceKind: 'rss',
+      sourceKey: 'i_new',
+      sourceName: 'Ars Technica',
+      title: '',
+      url: 'https://example.com/new',
+    },
+    {
+      sourceKind: 'hn',
+      sourceKey: 's_closing-anchor',
+      sourceName: 'Hacker News',
+      title: 'Anchor',
+    },
   ]);
 
   await expect(findMergePair(env.DB, 's_closing', 's_missing', 100)).resolves.toBeUndefined();
@@ -377,8 +450,50 @@ it('lists at most 50 not-removed Items, oldest first', async () => {
 
   const pair = await findMergePair(env.DB, 's_many', 's_other', 1);
   expect(pair?.closing.items).toHaveLength(50);
-  expect(pair?.closing.items[0]?.label).toBe('Anchor');
-  expect(pair?.closing.items[49]?.label).toBe('Item 49');
+  expect(pair?.closing.items[0]?.title).toBe('Anchor');
+  expect(pair?.closing.items[49]?.title).toBe('Item 49');
+});
+
+it('returns X and Hacker News Item fields so links can use the real Source kind', async () => {
+  await putSource(env.DB, { id: 'x', kind: 'x', name: 'X' });
+  await putStory(env.DB, { id: 's_links', publishedAt: 10 });
+  await putStory(env.DB, { id: 's_other', publishedAt: 1 });
+  await putItem(env.DB, {
+    id: 'i_hn',
+    storyId: 's_links',
+    sourceId: 'hn',
+    sourceKey: '4242',
+    title: 'Ask HN',
+    url: 'https://example.com/ask',
+    firstSeenAt: 5,
+  });
+  await putItem(env.DB, {
+    id: 'i_x',
+    storyId: 's_links',
+    sourceId: 'x',
+    sourceKey: '1234567890',
+    title: 'Lab shipped a new model today',
+    author: 'OpenAI',
+    firstSeenAt: 8,
+  });
+
+  const pair = await findMergePair(env.DB, 's_links', 's_other', 1);
+  expect(pair?.closing.items).toEqual(expect.arrayContaining([
+    {
+      sourceKind: 'hn',
+      sourceKey: '4242',
+      sourceName: 'Hacker News',
+      title: 'Ask HN',
+      url: 'https://example.com/ask',
+    },
+    {
+      sourceKind: 'x',
+      sourceKey: '1234567890',
+      sourceName: 'X',
+      title: 'Lab shipped a new model today',
+      author: 'OpenAI',
+    },
+  ]));
 });
 
 it.each([
@@ -409,6 +524,28 @@ it('judges stored verdict_score against relevance.pass_mark in list and Merge pa
   const pair = await findMergePair(env.DB, 's_fail', 's_pass', 1);
   expect(pair?.closing.verdict).toEqual({ score: 12, passes: false });
   expect(pair?.survivor.verdict).toEqual({ score: 50, passes: true });
+});
+
+it('returns publishedBy, including free without a score', async () => {
+  await putStory(env.DB, { id: 's_haiku', hotScore: 4, verdictScore: 80, publishedAt: 40 });
+  await putStory(env.DB, { id: 's_free', hotScore: 3, verdictScore: null, publishedAt: 30 });
+  await putStory(env.DB, { id: 's_pin', hotScore: 2, verdictScore: null, publishedAt: 20 });
+  await putStory(env.DB, { id: 's_none', hotScore: 1, verdictScore: null, publishedAt: null });
+  await env.DB.prepare("UPDATE stories SET published_by = 'haiku' WHERE id = 's_haiku'").run();
+  await env.DB.prepare("UPDATE stories SET published_by = 'free' WHERE id = 's_free'").run();
+  await env.DB.prepare("UPDATE stories SET published_by = 'pin' WHERE id = 's_pin'").run();
+
+  const page = await listAdminStories(env.DB, { page: 1 });
+  expect(page.stories.map(story => [story.id, story.publishedBy, story.verdict])).toEqual([
+    ['s_haiku', 'haiku', { score: 80, passes: true }],
+    ['s_free', 'free', undefined],
+    ['s_pin', 'pin', undefined],
+    ['s_none', undefined, undefined],
+  ]);
+
+  const pair = await findMergePair(env.DB, 's_free', 's_haiku', 1);
+  expect(pair?.closing.publishedBy).toBe('free');
+  expect(pair?.survivor.publishedBy).toBe('haiku');
 });
 
 it.each([

@@ -1,4 +1,5 @@
 ---
+import { siteOrigin } from '@lexer/shared';
 import { env } from 'cloudflare:workers';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
@@ -26,8 +27,7 @@ const {
 const pageTitle = canonicalPath === '/' ? 'Lexer' : `${title} | Lexer`;
 const metaDescription =
   description ?? 'AI, dev tools, open source and security Stories.';
-const siteUrl = Astro.site ?? new URL('https://lexer.news');
-const canonicalUrl = new URL(canonicalPath, siteUrl).href;
+const canonicalUrl = new URL(canonicalPath, siteOrigin).href;
 const analyticsToken = env.WEB_ANALYTICS_TOKEN?.trim();
 const analyticsBeacon = analyticsToken
   ? JSON.stringify({ token: analyticsToken })

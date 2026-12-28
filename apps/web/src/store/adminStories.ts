@@ -1,5 +1,8 @@
 import type { Topic } from '@lexer/shared';
+import type { StoryItem } from '../domain/itemLabel.js';
 import { numberSetting, type SettingRow } from './numberSetting.js';
+
+export type AdminState = 'published' | 'unpublished' | 'hidden' | 'pinned';
 
 export interface AdminStory {
   id: string;
@@ -11,6 +14,7 @@ export interface AdminStory {
   isHidden: boolean;
   hotScore: number;
   verdict: { score: number; passes: boolean } | undefined;
+  publishedBy: 'haiku' | 'free' | 'pin' | undefined;
   topic: Topic | undefined;
   sourceCount: number;
   itemCount: number;
@@ -18,19 +22,11 @@ export interface AdminStory {
   publishedAt: number | undefined;
 }
 
-export interface MergeItem {
-  label: string;
-  sourceName: string;
-  href: string | undefined;
-}
-
 export interface MergeCandidate extends AdminStory {
   summary: string | undefined;
   isMerged: boolean;
-  items: MergeItem[];
+  items: StoryItem[];
 }
-
-type AdminState = 'published' | 'unpublished' | 'hidden' | 'pinned';
 
 interface AdminStoryRow {
   id: string;
@@ -40,6 +36,7 @@ interface AdminStoryRow {
   state: 'active' | 'closed';
   hot_score: number;
   verdict_score: number | null;
+  published_by: 'haiku' | 'free' | 'pin' | null;
   pinned: 0 | 1;
   hidden: 0 | 1;
   published_at: number | null;
@@ -59,20 +56,33 @@ interface AnchorRow {
   title: string;
 }
 
+interface FallbackTitleRow {
+  story_id: string;
+  title: string;
+}
+
+interface StoryDetails {
+  anchors: Map<string, string>;
+  fallbackTitles: Map<string, string>;
+  counts: Map<string, CountRow>;
+}
+
 interface MergeItemRow {
+  source_kind: StoryItem['sourceKind'];
+  source_key: string;
+  source_name: string;
   title: string;
   url: string | null;
-  source_name: string;
+  author: string | null;
 }
 
 const pageSize = 50;
 const maxWords = 5;
 const mergeItemLimit = 50;
-const likeEscape = '\\';
 
 const storyColumns = `
   stories.id, stories.headline, stories.summary, stories.topic, stories.state,
-  stories.hot_score, stories.verdict_score, stories.pinned,
+  stories.hot_score, stories.verdict_score, stories.published_by, stories.pinned,
   stories.hidden, stories.published_at, stories.last_activity_at, stories.merged_into,
   stories.anchor_item_id
 `;
@@ -150,20 +160,15 @@ function searchWords(words: string | undefined): string[] {
   return trimmed.split(/\s+/).slice(0, maxWords);
 }
 
-function likeContains(word: string): string {
-  const escaped = word.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-  return `%${escaped}%`;
-}
-
 function listSql(state: AdminState | undefined, wordCount: number): string {
   const wordSql = Array.from({ length: wordCount }, () => `
     AND (
-      stories.headline LIKE ? ESCAPE ?
+      instr(lower(stories.headline), lower(?)) > 0
       OR EXISTS (
         SELECT 1 FROM items
         WHERE items.story_id = stories.id
           AND items.removed_at IS NULL
-          AND items.title LIKE ? ESCAPE ?
+          AND instr(lower(items.title), lower(?)) > 0
       )
     )
   `).join('');
@@ -181,17 +186,16 @@ function listSql(state: AdminState | undefined, wordCount: number): string {
 }
 
 function listBinds(words: string[], limit: number, offset: number): unknown[] {
-  return [...words.flatMap(word => {
-    const pattern = likeContains(word);
-    return [pattern, likeEscape, pattern, likeEscape];
-  }), limit, offset];
+  return [...words.flatMap(word => [word, word]), limit, offset];
 }
 
 async function loadDetails(
   db: D1Database,
   rows: AdminStoryRow[],
-): Promise<{ anchors: Map<string, string>; counts: Map<string, CountRow> }> {
-  if (rows.length === 0) return { anchors: new Map(), counts: new Map() };
+): Promise<StoryDetails> {
+  if (rows.length === 0) {
+    return { anchors: new Map(), fallbackTitles: new Map(), counts: new Map() };
+  }
   const ids = rows.map(row => row.id);
   const marks = ids.map(() => '?').join(', ');
   const [anchors, counts] = await db.batch([
@@ -214,37 +218,78 @@ async function loadDetails(
     `).bind(...ids),
   ]);
   if (!anchors || !counts) throw new Error('admin Story details batch returned no result');
+  const anchorTitles = new Map((anchors.results as AnchorRow[]).map(row => [row.id, row.title]));
   return {
-    anchors: new Map((anchors.results as AnchorRow[]).map(row => [row.id, row.title])),
+    anchors: anchorTitles,
+    fallbackTitles: await loadFallbackTitles(db, rows, anchorTitles),
     counts: new Map((counts.results as CountRow[]).map(row => [row.story_id, row])),
   };
 }
 
-async function loadMergeItems(db: D1Database, storyId: string): Promise<MergeItem[]> {
+async function loadFallbackTitles(
+  db: D1Database,
+  rows: AdminStoryRow[],
+  anchors: Map<string, string>,
+): Promise<Map<string, string>> {
+  const ids = rows
+    .filter(row => !row.headline && !anchors.get(row.id))
+    .map(row => row.id);
+  if (ids.length === 0) return new Map();
+  const marks = ids.map(() => '?').join(', ');
   const { results } = await db.prepare(`
-    SELECT items.title, items.url, sources.name AS source_name
+    SELECT items.story_id, items.title
+    FROM items
+    WHERE items.story_id IN (${marks})
+      AND items.removed_at IS NULL
+      AND items.title != ''
+    ORDER BY items.first_seen_at, items.id
+  `).bind(...ids).all<FallbackTitleRow>();
+  const titles = new Map<string, string>();
+  for (const row of results) {
+    if (!titles.has(row.story_id)) titles.set(row.story_id, row.title);
+  }
+  return titles;
+}
+
+async function loadMergeItems(db: D1Database, storyId: string): Promise<StoryItem[]> {
+  const { results } = await db.prepare(`
+    SELECT
+      sources.kind AS source_kind, items.source_key, sources.name AS source_name,
+      items.title, items.url, items.author
     FROM items
     JOIN sources ON sources.id = items.source_id
     WHERE items.story_id = ? AND items.removed_at IS NULL
     ORDER BY items.first_seen_at, items.id
     LIMIT ?
   `).bind(storyId, mergeItemLimit).all<MergeItemRow>();
-  return results.map(row => ({
-    label: row.title || row.url || '',
+  return results.map(storyItem);
+}
+
+function storyItem(row: MergeItemRow): StoryItem {
+  return {
+    sourceKind: row.source_kind,
+    sourceKey: row.source_key,
     sourceName: row.source_name,
-    href: row.url ?? undefined,
-  }));
+    title: row.title,
+    ...(row.url ? { url: row.url } : {}),
+    ...(row.author ? { author: row.author } : {}),
+  };
 }
 
 function adminStory(
   row: AdminStoryRow,
-  storyDetails: { anchors: Map<string, string>; counts: Map<string, CountRow> },
+  storyDetails: StoryDetails,
   passMark: number,
 ): AdminStory {
   const counts = storyDetails.counts.get(row.id);
   return {
     id: row.id,
-    label: storyLabel(row.id, row.headline, storyDetails.anchors.get(row.id)),
+    label: storyLabel(
+      row.id,
+      row.headline,
+      storyDetails.anchors.get(row.id),
+      storyDetails.fallbackTitles.get(row.id),
+    ),
     hasHeadline: Boolean(row.headline),
     lifecycle: row.state,
     isPublished: row.published_at !== null,
@@ -254,6 +299,7 @@ function adminStory(
     verdict: row.verdict_score === null
       ? undefined
       : { score: row.verdict_score, passes: row.verdict_score >= passMark },
+    publishedBy: row.published_by ?? undefined,
     topic: row.topic ?? undefined,
     sourceCount: counts?.source_count ?? 0,
     itemCount: counts?.item_count ?? 0,
@@ -264,8 +310,8 @@ function adminStory(
 
 function mergeCandidate(
   row: AdminStoryRow,
-  storyDetails: { anchors: Map<string, string>; counts: Map<string, CountRow> },
-  items: MergeItem[],
+  storyDetails: StoryDetails,
+  items: StoryItem[],
   passMark: number,
 ): MergeCandidate {
   return {
@@ -276,8 +322,14 @@ function mergeCandidate(
   };
 }
 
-function storyLabel(id: string, headline: string | null, anchorTitle: string | undefined): string {
+function storyLabel(
+  id: string,
+  headline: string | null,
+  anchorTitle: string | undefined,
+  fallbackTitle: string | undefined,
+): string {
   if (headline) return headline;
   if (anchorTitle) return anchorTitle;
+  if (fallbackTitle) return fallbackTitle;
   return id;
 }
