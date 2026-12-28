@@ -19,6 +19,7 @@ export interface StoryRow {
   publishedAt?: number | null;
   lastActivityAt?: number;
   mergedInto?: string | null;
+  previousStoryId?: string | null;
   relevant?: 0 | 1;
   relevanceScore?: number;
   anchorTitle?: string;
@@ -30,9 +31,19 @@ export interface ItemRow {
   sourceId: string;
   title?: string;
   url?: string | null;
+  sourceKey?: string;
+  author?: string | null;
   firstSeenAt?: number;
   removedAt?: number | null;
   trackedOnly?: 0 | 1;
+}
+
+export interface BumpRow {
+  storyId: string;
+  runId: string;
+  at: number;
+  reason?: 'new_item' | 'activity';
+  sources?: readonly string[];
 }
 
 export interface RunRow {
@@ -44,6 +55,8 @@ export interface RunRow {
 export async function resetReaderTables(db: D1Database): Promise<void> {
   await db.batch([
     db.prepare('UPDATE items SET story_id = NULL'),
+    db.prepare('DELETE FROM bumps'),
+    db.prepare('UPDATE stories SET previous_story_id = NULL, merged_into = NULL'),
     db.prepare('DELETE FROM stories'),
     db.prepare('DELETE FROM items'),
     db.prepare('DELETE FROM sources'),
@@ -72,15 +85,16 @@ export async function putStory(db: D1Database, story: StoryRow): Promise<void> {
     `).bind(anchorId, anchorId, story.anchorTitle ?? 'Anchor', lastActivityAt),
     db.prepare(`
       INSERT INTO stories (
-        id, state, created_at, anchor_item_id, last_activity_at, hot_score,
+        id, state, created_at, anchor_item_id, previous_story_id, last_activity_at, hot_score,
         published_at, pinned, hidden, merged_into, headline, summary, topic,
         relevant, relevance_score
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       story.id,
       story.state ?? 'active',
       lastActivityAt,
       anchorId,
+      story.previousStoryId ?? null,
       lastActivityAt,
       story.hotScore ?? 1,
       publishedAt,
@@ -99,19 +113,40 @@ export async function putStory(db: D1Database, story: StoryRow): Promise<void> {
 
 export async function putItem(db: D1Database, item: ItemRow): Promise<void> {
   await db.prepare(`
-    INSERT INTO items (id, source_id, source_key, title, url, excerpt, first_seen_at, story_id, removed_at, tracked_only)
-    VALUES (?, ?, ?, ?, ?, 'secret excerpt', ?, ?, ?, ?)
+    INSERT INTO items (id, source_id, source_key, title, url, excerpt, author, first_seen_at, story_id, removed_at, tracked_only)
+    VALUES (?, ?, ?, ?, ?, 'secret excerpt', ?, ?, ?, ?, ?)
   `).bind(
     item.id,
     item.sourceId,
-    item.id,
+    item.sourceKey ?? item.id,
     item.title ?? 'Item title',
     item.url === undefined ? null : item.url,
+    item.author === undefined ? null : item.author,
     item.firstSeenAt ?? 1,
     item.storyId,
     item.removedAt ?? null,
     item.trackedOnly ?? 0,
   ).run();
+}
+
+export async function putBump(db: D1Database, bump: BumpRow): Promise<void> {
+  await db.batch([
+    db.prepare(`
+      INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version)
+      VALUES (?, 1, 1, 'completed', 1, 'test')
+      ON CONFLICT (id) DO NOTHING
+    `).bind(bump.runId),
+    db.prepare(`
+      INSERT INTO bumps (story_id, run_id, at, reason, sources)
+      VALUES (?, ?, ?, ?, ?)
+    `).bind(
+      bump.storyId,
+      bump.runId,
+      bump.at,
+      bump.reason ?? 'new_item',
+      JSON.stringify(bump.sources ?? []),
+    ),
+  ]);
 }
 
 export async function putRun(db: D1Database, run: RunRow): Promise<void> {

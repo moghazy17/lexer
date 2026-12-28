@@ -57,8 +57,8 @@
 
 **Goal**: permanent Story page. **Independent test**: open each seeded Story's address and compare with the spec.
 
-- [ ] T015 [US2] [feature] Test-first: `apps/web/src/domain/itemLabel.ts` and `bumpTimeline.ts` per `contracts/modules.md`: X Items never show their text and link to the post, only `http` and `https` links are used, Bumps are grouped by UTC day
-- [ ] T016 [US2] [feature] Test-first: `findStoryPage` in `apps/web/src/store/readerStories.ts`: Items, Bumps, "Previously" (follows Merges, only when visible), Merged chains, missing. It must not read `items.excerpt`. Depends on T010
+- [x] T015 [US2] [feature] Test-first: `apps/web/src/domain/itemLabel.ts` and `bumpTimeline.ts` per `contracts/modules.md`: X Items never show their text and link to the post, only `http` and `https` links are used, Bumps are grouped by UTC day
+- [x] T016 [US2] [feature] Test-first: `findStoryPage` in `apps/web/src/store/readerStories.ts`: Items, Bumps, "Previously" (follows Merges, only when visible), Merged chains, missing. It must not read `items.excerpt`. Depends on T010
 - [ ] T017 [US2] [ui] Create `apps/web/src/pages/stories/[id].astro` and its components: every part in FR-013 to FR-017, long Bump timelines folded, 301 to the survivor, 404 otherwise. Depends on T015, T016
 - [ ] T018 [US2] [tests] Playwright: `apps/web/e2e/story.spec.ts` for all six acceptance scenarios, the unsafe link, HTML shown as text, and link previews
 

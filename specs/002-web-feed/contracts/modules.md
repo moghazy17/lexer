@@ -20,7 +20,7 @@ parseTopic(value: string): Topic | undefined;
 parseDay(value: string): { start: number; end: number } | undefined;   // UTC
 
 // itemLabel.ts
-itemLink(item: StoryItem): { label: string; sourceName: string; href?: string };
+itemLink(item: StoryItem): { label: string; sourceName: string; href?: string; discussionHref?: string };
 
 // bumpTimeline.ts: Bumps grouped by UTC day, newest first
 bumpTimeline(bumps: readonly Bump[]): readonly BumpDay[];
