@@ -1,0 +1,82 @@
+---
+import { env } from 'cloudflare:workers';
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import '../styles/site.css';
+
+interface Props {
+  title: string;
+  description?: string;
+  canonicalPath: string;
+  ogType?: 'website' | 'article';
+  noIndex?: boolean;
+}
+
+const {
+  title,
+  description,
+  canonicalPath,
+  ogType = 'website',
+  noIndex = false,
+} = Astro.props;
+
+const pageTitle = canonicalPath === '/' ? 'Lexer' : `${title} | Lexer`;
+const metaDescription =
+  description ?? 'AI, dev tools, open source and security Stories.';
+const siteUrl = Astro.site ?? new URL('https://lexer.news');
+const canonicalUrl = new URL(canonicalPath, siteUrl).href;
+const analyticsToken = env.WEB_ANALYTICS_TOKEN?.trim();
+const analyticsBeacon = analyticsToken
+  ? JSON.stringify({ token: analyticsToken })
+  : undefined;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={metaDescription} />
+    {noIndex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="Lexer (RSS)"
+      href="/feed.xml"
+    />
+    <link
+      rel="alternate"
+      type="application/feed+json"
+      title="Lexer (JSON feed)"
+      href="/feed.json"
+    />
+    <meta property="og:site_name" content="Lexer" />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={metaDescription} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={metaDescription} />
+    {analyticsBeacon && (
+      <script
+        is:inline
+        defer
+        src="https://static.cloudflareinsights.com/beacon.min.js"
+        data-cf-beacon={analyticsBeacon}
+      />
+    )}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <SiteHeader currentPath={canonicalPath} />
+    <main id="main" class="site-main">
+      <slot />
+    </main>
+    <SiteFooter />
+  </body>
+</html>
