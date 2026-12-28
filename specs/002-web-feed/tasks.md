@@ -47,7 +47,7 @@
 - [x] T011 [US1] [ui] Create `apps/web/src/components/StoryRow.astro`, `TopicChips.astro`, `StoryTime.astro` and `FeedList.astro` (the header links are the tabs) (FR-007, FR-009 to FR-011), with the empty message. Times are UTC and labelled
 - [x] T012 [US1] [feature] Create the feed routes under `apps/web/src/pages/` from `contracts/routes.md` (Hot, Latest, Topics, pages), sharing one loader, with the `/page/1` redirect and 404 rules. Depends on T010, T011
 - [x] T013 [P] [US1] [tests] Test-first: `apps/web/src/scripts/loadMore.ts` (research R7): adds the next page's Stories without duplicates, updates or removes the link, falls back to normal navigation on failure, announces the result to screen readers. Tests in `apps/web/test/scripts/loadMore.test.ts`
-- [ ] T014 [US1] [tests] Playwright: `apps/web/e2e/feed.spec.ts` for order, badge, Topic chips, tabs, Load more with and without scripts, `/page/2`, 404s, and no hidden, Merged or unpublished Story on any page
+- [x] T014 [US1] [tests] Playwright: `apps/web/e2e/feed.spec.ts` for order, badge, Topic chips, tabs, Load more with and without scripts, `/page/2`, 404s, and no hidden, Merged or unpublished Story on any page
 
 **Checkpoint**: the MVP works on its own.
 
@@ -60,7 +60,7 @@
 - [x] T015 [US2] [feature] Test-first: `apps/web/src/domain/itemLabel.ts` and `bumpTimeline.ts` per `contracts/modules.md`: X Items never show their text and link to the post, only `http` and `https` links are used, Bumps are grouped by UTC day
 - [x] T016 [US2] [feature] Test-first: `findStoryPage` in `apps/web/src/store/readerStories.ts`: Items, Bumps, "Previously" (follows Merges, only when visible), Merged chains, missing. It must not read `items.excerpt`. Depends on T010
 - [x] T017 [US2] [ui] Create `apps/web/src/pages/stories/[id].astro` and its components: every part in FR-013 to FR-017, long Bump timelines folded, 301 to the survivor, 404 otherwise. Depends on T015, T016
-- [ ] T018 [US2] [tests] Playwright: `apps/web/e2e/story.spec.ts` for all six acceptance scenarios, the unsafe link, HTML shown as text, and link previews
+- [x] T018 [US2] [tests] Playwright: `apps/web/e2e/story.spec.ts` for all six acceptance scenarios, the unsafe link, HTML shown as text, and link previews
 
 ---
 
@@ -74,7 +74,7 @@
 - [x] T022 [US3] [feature] Test-first: `apps/web/src/store/adminStories.ts`: the admin list with state filter, words in Headline or Item titles, paging, and the two sides of a Merge
 - [x] T023 [US3] [ui] Create `apps/web/src/pages/admin/index.astro` and `admin/merge.astro` as plain forms per `contracts/routes.md`, with messages for every result and refusal. Depends on T022
 - [x] T024 [US3] [risky] Create `apps/web/src/pages/admin/actions.ts`: validate the form, call `applyAction`, answer 303 with a message code, accept only `POST`. Depends on T019, T021
-- [ ] T025 [US3] [tests] Playwright: `apps/web/e2e/admin.spec.ts` with a local key server that signs test tokens: a stranger, a tester and a forged token are refused on every admin address; Pin, Hide, unhide and Merge change the reader pages; a Merge is refused during a run; a post from another origin is refused. Depends on T023, T024
+- [x] T025 [US3] [tests] Playwright: `apps/web/e2e/admin.spec.ts` with a local key server that signs test tokens: a stranger, a tester and a forged token are refused on every admin address; Pin, Hide, unhide and Merge change the reader pages; a Merge is refused during a run; a post from another origin is refused. Depends on T023, T024
 
 ---
 
@@ -83,7 +83,7 @@
 **Goal**: every Story by day and Topic. **Independent test**: seeded days and Topics list exactly their Stories.
 
 - [x] T026 [US4] [feature] Test-first: `listArchiveDays` and `listArchiveDay` in `apps/web/src/store/readerStories.ts`, with UTC day limits, and the routes `apps/web/src/pages/archive/index.astro`, `[day]/index.astro` and `[day]/[topic].astro`, reusing T011's components. Depends on T011
-- [ ] T027 [US4] [tests] Playwright: `apps/web/e2e/archive.spec.ts` for all four acceptance scenarios
+- [x] T027 [US4] [tests] Playwright: `apps/web/e2e/archive.spec.ts` for all four acceptance scenarios
 
 ---
 
@@ -102,7 +102,7 @@
 **Goal**: about and privacy pages. **Independent test**: both open from every footer and their claims are true.
 
 - [x] T031 [US6] [ui] Create `apps/web/src/pages/about.astro` and `privacy.astro` (FR-022, FR-023). The contact address is `hello@lexer.news`; the Admin creates that mailbox before launch
-- [ ] T032 [US6] [tests] Playwright: `apps/web/e2e/pages.spec.ts`: footer links, no cookies set, no third-party requests, and axe checks (WCAG 2.2 AA, light and dark) on every page type
+- [x] T032 [US6] [tests] Playwright: `apps/web/e2e/pages.spec.ts`: footer links, no cookies set, no third-party requests, and axe checks (WCAG 2.2 AA, light and dark) on every page type
 
 ---
 

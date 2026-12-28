@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { exportJWK, exportPKCS8, generateKeyPair, importPKCS8, SignJWT, type JWTPayload } from 'jose';
 
 export const previewPort = 4394;
-export const keyServerPort = 4395;
+export const keyServerPort = 4396;
 export const persistDir = '.wrangler/e2e-persist';
 export const accessTeamDomain = `http://127.0.0.1:${keyServerPort}`;
 export const accessAdminAud = 'lexer-web-e2e';
