@@ -435,3 +435,46 @@ time {
   padding-block: var(--space-5);
   color: var(--color-text-muted);
 }
+
+/* Prose pages (about, privacy) */
+.prose {
+  max-width: 65ch;
+}
+
+.prose h1 {
+  margin-bottom: var(--space-4);
+}
+
+.prose section {
+  margin-top: var(--space-5);
+}
+
+.prose h2 {
+  margin-bottom: var(--space-2);
+}
+
+.prose p + p,
+.prose p + ul,
+.prose ul + p {
+  margin-top: var(--space-3);
+}
+
+.prose ul {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.prose-updated {
+  margin-top: var(--space-5);
+  font-size: var(--text-detail);
+  color: var(--color-text-muted);
+}

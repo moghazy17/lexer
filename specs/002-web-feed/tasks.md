@@ -101,7 +101,7 @@
 
 **Goal**: about and privacy pages. **Independent test**: both open from every footer and their claims are true.
 
-- [ ] T031 [US6] [ui] Create `apps/web/src/pages/about.astro` and `privacy.astro` (FR-022, FR-023). The contact address is `hello@lexer.news`; the Admin creates that mailbox before launch
+- [x] T031 [US6] [ui] Create `apps/web/src/pages/about.astro` and `privacy.astro` (FR-022, FR-023). The contact address is `hello@lexer.news`; the Admin creates that mailbox before launch
 - [ ] T032 [US6] [tests] Playwright: `apps/web/e2e/pages.spec.ts`: footer links, no cookies set, no third-party requests, and axe checks (WCAG 2.2 AA, light and dark) on every page type
 
 ---
