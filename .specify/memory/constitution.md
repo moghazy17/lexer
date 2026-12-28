@@ -1,4 +1,13 @@
 <!--
+Sync Impact Report (2.1.0, 2026-12-28)
+- Version change: 2.0.0 → 2.1.0 (MINOR: Principles V and VI expanded for the Haiku Relevance check)
+- Modified principles:
+  - V: the Haiku cap fallback now covers the Relevance check as well as summaries (ADR-0011)
+  - VI: the Relevance check may also send the Source name and the link's site and path to the LLM
+- Added sections: none; removed sections: none
+- Templates: ✅ plan-template.md, spec-template.md, tasks-template.md (no change needed)
+- Follow-up: none
+
 Sync Impact Report (2.0.0, 2026-12-25)
 - Version change: 1.0.1 → 2.0.0 (MAJOR: Principles IV and VIII redefined)
 - Modified principles:
@@ -113,8 +122,10 @@ while every task was ticked and every test passed.
   - Claude Haiku through AI Gateway: $3/month
   - X API: $5/month
   - Amazon SES: monthly send count tracked, sends stopped at a configured limit
-- Hitting a cap MUST degrade gracefully, never fail: Haiku → Workers AI gemma → Headline and
-  links only; X skipped until the next month.
+- Hitting a cap MUST degrade gracefully, never fail:
+  - Summaries: Haiku → Workers AI gemma → Headline and links only
+  - Relevance check: Haiku → the free check (ADR-0011)
+  - X: skipped until the next month
 - New paid services or plan upgrades require an ADR with a cost estimate.
 
 Rationale: the project only works long-term if it is cheap enough to run indefinitely.
@@ -126,7 +137,9 @@ Rationale: the project only works long-term if it is cheap enough to run indefin
 - No scraping of HTML pages the owner's terms forbid. No workarounds for IP blocks.
 - Every fetch identifies Lexer with an honest User-Agent and stays within published rate limits.
 - Story pages show Lexer's own summary and links, never copied article text.
-- The LLM reads only titles, excerpts, README and model-card heads, and top comments.
+- The LLM reads only titles, excerpts, README and model-card heads, and top comments. The Relevance
+  check MAY also send the Source name and the link's site and path; for links to X, only the site,
+  because the path holds the author's handle.
 
 Rationale: a public site depends on staying in good standing with its Sources.
 
@@ -200,4 +213,4 @@ Rationale: one person runs this. Every extra moving part costs time and money.
 - Every plan's Constitution Check MUST list each principle as pass or justified violation.
 - Violations go in Complexity Tracking with the simpler alternative that was rejected.
 
-**Version**: 2.0.0 | **Ratified**: 2026-10-24 | **Last Amended**: 2026-12-25
+**Version**: 2.1.0 | **Ratified**: 2026-10-24 | **Last Amended**: 2026-12-28
