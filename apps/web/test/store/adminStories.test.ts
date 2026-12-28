@@ -101,8 +101,7 @@ it('maps an Admin Story and falls back from Headline to the anchor Item title, t
     hidden: 0,
     publishedAt: 50,
     lastActivityAt: 80,
-    relevant: 1,
-    relevanceScore: 0.42,
+    verdictScore: 72,
   });
   await putStory(env.DB, {
     id: 's_anchor',
@@ -130,8 +129,7 @@ it('maps an Admin Story and falls back from Headline to the anchor Item title, t
     isPinned: true,
     isHidden: false,
     hotScore: 4,
-    relevant: true,
-    relevanceScore: 0.42,
+    verdict: { score: 72, passes: true },
     topic: 'Tools',
     sourceCount: 1,
     itemCount: 1,
@@ -143,6 +141,7 @@ it('maps an Admin Story and falls back from Headline to the anchor Item title, t
     label: 'Anchor Item title',
     hasHeadline: false,
     isPublished: false,
+    verdict: undefined,
     topic: undefined,
     publishedAt: undefined,
   });
@@ -396,6 +395,40 @@ it.each([
 
   const pair = await findMergePair(env.DB, 's_a', 's_b', now);
   expect(pair?.runInProgress).toBe(expected);
+});
+
+it('judges stored verdict_score against relevance.pass_mark in list and Merge pair', async () => {
+  await putStory(env.DB, { id: 's_pass', hotScore: 3, verdictScore: 50 });
+  await putStory(env.DB, { id: 's_fail', hotScore: 2, verdictScore: 12 });
+  await putStory(env.DB, { id: 's_none', hotScore: 1, verdictScore: null });
+
+  const page = await listAdminStories(env.DB, { page: 1 });
+  expect(page.stories.map(story => [story.id, story.verdict])).toEqual([
+    ['s_pass', { score: 50, passes: true }],
+    ['s_fail', { score: 12, passes: false }],
+    ['s_none', undefined],
+  ]);
+
+  const pair = await findMergePair(env.DB, 's_fail', 's_pass', 1);
+  expect(pair?.closing.verdict).toEqual({ score: 12, passes: false });
+  expect(pair?.survivor.verdict).toEqual({ score: 50, passes: true });
+});
+
+it.each([
+  ['missing', null, /missing setting: relevance\.pass_mark/],
+  ['not JSON', 'nope', /relevance\.pass_mark must be a JSON number/],
+  ['a string', '"50"', /relevance\.pass_mark must be a JSON number/],
+] as const)('throws when relevance.pass_mark is %s', async (_kind, value, message) => {
+  await putStory(env.DB, { id: 's_a', verdictScore: 70 });
+  await putStory(env.DB, { id: 's_b', verdictScore: 30 });
+  if (value === null) {
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'relevance.pass_mark'").run();
+  } else {
+    await env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'relevance.pass_mark'").bind(value).run();
+  }
+
+  await expect(listAdminStories(env.DB, { page: 1 })).rejects.toThrow(message);
+  await expect(findMergePair(env.DB, 's_a', 's_b', 1)).rejects.toThrow(message);
 });
 
 function captureStatements(db: D1Database): {

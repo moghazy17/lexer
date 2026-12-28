@@ -23,7 +23,9 @@ if (!story.hasHeadline) marks.push('No Headline');
 
 const sourceLabel = story.sourceCount === 1 ? '1 Source' : `${story.sourceCount} Sources`;
 const itemLabel = story.itemCount === 1 ? '1 Item' : `${story.itemCount} Items`;
-const relevanceLabel = `${story.relevant ? 'On topic' : 'Off topic'} (${story.relevanceScore.toFixed(2)})`;
+const verdictLabel = story.verdict === undefined
+  ? 'Not checked yet'
+  : `${story.verdict.passes ? 'On topic' : 'Off topic'} ${story.verdict.score}/100`;
 ---
 
 <article class="admin-story-row" data-story-id={story.id}>
@@ -43,7 +45,7 @@ const relevanceLabel = `${story.relevant ? 'On topic' : 'Off topic'} (${story.re
   <div class="admin-story-meta">
     {story.topic && <span>{story.topic}</span>}
     <span class="admin-num">Hot score {story.hotScore.toFixed(2)}</span>
-    <span class="admin-num">{relevanceLabel}</span>
+    <span class="admin-num">{verdictLabel}</span>
     <span>{sourceLabel}</span>
     <span>{itemLabel}</span>
     <StoryTime timestamp={story.lastActivityAt} label="Active" />

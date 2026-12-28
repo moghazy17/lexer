@@ -10,6 +10,7 @@ The sign-in must exist before the domain is connected. Otherwise the site is pub
 - [ ] **Access application "Lexer admin"** for `lexer.news/admin`: allow only the Admin's email, session 24 hours. Note its audience tag.
 - [ ] **Access application "Lexer before launch"** for `lexer.news`: allow the Admin and the invited testers by email.
 - [ ] Put `ACCESS_TEAM_DOMAIN` and `ACCESS_ADMIN_AUD` in `apps/web/wrangler.jsonc`.
+- [ ] **The pipeline with the Haiku Relevance check is deployed** (`npm run deploy` in `apps/pipeline`). It adds the setting `relevance.pass_mark`, and `/admin` answers 503 without it.
 - [ ] **Migration** `0010_web_feed.sql`, from `apps/web`: list first, then apply.
 
       npx wrangler d1 migrations list lexer --remote

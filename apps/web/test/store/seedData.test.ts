@@ -183,3 +183,9 @@ it('uses the exported sentences as every excerpt and as the title of every X Ite
   expect(await count("SELECT COUNT(*) AS n FROM items WHERE source_id = 'x' AND title != ?", SAMPLE.xTitle)).toBe(0);
   expect(await count("SELECT COUNT(*) AS n FROM items WHERE source_id = 'x'")).toBeGreaterThan(0);
 });
+
+it('gives some sample Stories a passing or failing verdict_score and leaves others unchecked', async () => {
+  expect(await count('SELECT COUNT(*) AS n FROM stories WHERE verdict_score >= 50')).toBeGreaterThan(0);
+  expect(await count('SELECT COUNT(*) AS n FROM stories WHERE verdict_score < 50')).toBeGreaterThan(0);
+  expect(await count('SELECT COUNT(*) AS n FROM stories WHERE verdict_score IS NULL')).toBeGreaterThan(0);
+});

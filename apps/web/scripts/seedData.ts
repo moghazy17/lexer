@@ -58,6 +58,7 @@ export interface StoryRow {
   hot_breakdown: string;
   relevant: 0 | 1;
   relevance_score: number;
+  verdict_score: number | null;
   published_at: number | null;
   pinned: 0 | 1;
   hidden: 0 | 1;
@@ -382,6 +383,7 @@ interface StorySpec {
   previous?: string;
   relevant?: boolean;
   relevanceScore?: number;
+  verdictScore?: number | null;
 }
 interface Built { story: StoryRow; items: ItemRow[]; keys: StoryKeyRow[]; bumps: BumpRow[] }
 
@@ -513,6 +515,7 @@ export function sampleData(now: number): SampleData {
       hot_breakdown,
       relevant: spec.relevant === false ? 0 : 1,
       relevance_score: spec.relevanceScore ?? Math.round((0.55 + (counter % 9) * 0.05) * 100) / 100,
+      verdict_score: spec.verdictScore ?? null,
       published_at: published ? createdAt : null,
       pinned: spec.pinned ? 1 : 0,
       hidden: spec.hidden ? 1 : 0,
@@ -611,14 +614,14 @@ export function sampleData(now: number): SampleData {
 
   add({ id: SAMPLE.noHeadlineStoryId, topic: 'Tools', text: text('Tools', 6), birth: ago(3), hot: 1.3, items: [{ source: 'hn' }, { source: 'rss:github' }], summarized: false });
   add({ id: SAMPLE.unpublishedHotStoryId, topic: 'Security', text: text('Security', 7), birth: ago(2), hot: 3.6,
-    items: [{ source: 'hn' }, { source: 'x' }], published: false, relevant: false, relevanceScore: -0.42 });
+    items: [{ source: 'hn' }, { source: 'x' }], published: false, relevant: false, relevanceScore: -0.42, verdictScore: 12 });
   add({ id: SAMPLE.unpublishedLowStoryId, topic: 'Industry', text: text('Industry', 8), birth: ago(6), hot: 0.2, items: [{ source: 'hn' }], published: false });
 
   const links = text('Tools', 9);
   add({ id: SAMPLE.linksOnlyStoryId, topic: 'Tools', birth: ago(7), hot: 0.8, items: [{ source: 'hn', url: null }, { source: 'github' }], summaryMode: 'links_only',
     text: { ...links, headline: `How are you handling workspace caching with ${links.product} ${links.version}`,
       title: `Ask HN: How are you handling workspace caching with ${links.product} ${links.version}?` } });
-  add({ id: SAMPLE.allSourcesStoryId, topic: 'Models', text: text('Models', 10), birth: ago(5), hot: 3.2,
+  add({ id: SAMPLE.allSourcesStoryId, topic: 'Models', text: text('Models', 10), birth: ago(5), hot: 3.2, verdictScore: 91,
     items: [{ source: 'hn' }, { source: 'hf-models' }, { source: 'hf-papers' }, { source: 'rss:huggingface' }, { source: 'x' }, { source: 'github' }] });
   add({ id: SAMPLE.trackedRepoStoryId, topic: 'Repos', text: text('Repos', 11), birth: ago(10), hot: 1.5,
     items: [{ source: 'hn' }, { source: 'github', trackedOnly: true }, { source: 'x' }] });
@@ -635,10 +638,10 @@ export function sampleData(now: number): SampleData {
 
   const [mergeLeft, mergeRight] = SAMPLE.mergeCandidates;
   // The first and the last Industry template tell of one funding round in different words.
-  add({ id: mergeLeft, topic: 'Industry', text: text('Industry', 4, 0), birth: ago(3), hot: 2.4, items: [{ source: 'hn' }, { source: 'x' }] });
-  add({ id: mergeRight, topic: 'Industry', text: text('Industry', 4, 5), birth: ago(2), hot: 1.1, items: [{ source: 'rss:github' }, { source: 'github' }] });
+  add({ id: mergeLeft, topic: 'Industry', text: text('Industry', 4, 0), birth: ago(3), hot: 2.4, verdictScore: 84, items: [{ source: 'hn' }, { source: 'x' }] });
+  add({ id: mergeRight, topic: 'Industry', text: text('Industry', 4, 5), birth: ago(2), hot: 1.1, verdictScore: 72, items: [{ source: 'rss:github' }, { source: 'github' }] });
 
-  add({ id: SAMPLE.pinnedStoryId, topic: 'Tools', text: text('Tools', 0), birth: ago(16), hot: 0.3, items: [{ source: 'hn' }, { source: 'x' }], activitySlots: 2, pinned: true });
+  add({ id: SAMPLE.pinnedStoryId, topic: 'Tools', text: text('Tools', 0), birth: ago(16), hot: 0.3, verdictScore: 78, items: [{ source: 'hn' }, { source: 'x' }], activitySlots: 2, pinned: true });
   add({ id: SAMPLE.closedPinnedStoryId, topic: 'Tools', text: text('Tools', 1), birth: ago(80), hot: 0.5, items: [{ source: 'hn' }, { source: 'github' }], closed: true, pinned: true });
   add({ id: SAMPLE.hiddenPinnedStoryId, topic: 'Tools', text: text('Tools', 15), birth: ago(10), hot: 1.4, items: [{ source: 'hn' }, { source: 'rss:github' }], hidden: true, pinned: true });
 

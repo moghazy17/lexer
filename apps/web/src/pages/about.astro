@@ -38,9 +38,10 @@ import Page from '../layouts/Page.astro';
         <li>how recent it is</li>
       </ul>
       <p>
-        A Story must also pass a Relevance check showing it is on topic before
-        it is Published. Stories are not personalised; every reader sees the
-        same Hot feed.
+        A Story must also pass a Relevance check before it is Published. Claude
+        Haiku decides whether it is on topic, and a free comparison stands in if
+        the monthly budget cap is reached. Stories are not personalised; every
+        reader sees the same Hot feed.
       </p>
       <p>
         There is no review step before a Story is Published. The Admin can Pin,
@@ -58,8 +59,10 @@ import Page from '../layouts/Page.astro';
       </p>
       <p>
         The model reads only Item titles, short excerpts, README or model-card
-        heads and top comments. Summaries can be wrong, so read the linked
-        originals. Lexer does not copy or display article text.
+        heads and top comments. For the Relevance check it also reads the Source
+        name and each link's site and path (for X links, only the site).
+        Summaries can be wrong, so read the linked originals. Lexer does not
+        copy or display article text.
       </p>
     </section>
 

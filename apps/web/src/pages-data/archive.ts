@@ -1,11 +1,7 @@
 import type { Topic } from '@lexer/shared';
 import { archivePath, parseDay, parseTopic } from '../domain/feedPath.js';
+import { formatUtcDay, formatUtcMonth } from '../domain/utcDate.js';
 import { listArchiveDay, listArchiveDays, type ArchiveDay, type ListedStory } from '../store/readerStories.js';
-
-const monthNames = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-] as const;
 
 export interface ArchiveMonth {
   key: string;
@@ -26,15 +22,6 @@ export type ArchiveDayOutcome =
   | { kind: 'missing' }
   | { kind: 'ready'; page: ArchiveDayReady };
 
-export function utcDayLabel(day: string): string {
-  const range = parseDay(day);
-  if (!range) throw new Error(`Archive day ${day} is not a UTC day`);
-  const date = new Date(range.start);
-  const month = monthNames[date.getUTCMonth()];
-  if (!month) throw new Error(`Archive day ${day} has no month`);
-  return `${date.getUTCDate()} ${month} ${date.getUTCFullYear()}`;
-}
-
 export function groupArchiveMonths(days: readonly ArchiveDay[]): ArchiveMonth[] {
   const months: ArchiveMonth[] = [];
   for (const entry of days) {
@@ -43,14 +30,12 @@ export function groupArchiveMonths(days: readonly ArchiveDay[]): ArchiveMonth[] 
     const day = {
       day: entry.day,
       href: archivePath({ day: entry.day }),
-      label: utcDayLabel(entry.day),
+      label: formatUtcDay(entry.day),
       count: entry.count,
     };
     if (current?.key === key) current.days.push(day);
     else {
-      const month = monthNames[Number(key.slice(5, 7)) - 1];
-      if (!month) throw new Error(`Archive month ${key} is not a UTC month`);
-      months.push({ key, label: `${month} ${key.slice(0, 4)}`, days: [day] });
+      months.push({ key, label: formatUtcMonth(key), days: [day] });
     }
   }
   return months;
@@ -82,7 +67,7 @@ export async function loadArchiveDay(
     page: {
       day: dayValue,
       ...(topic ? { topic } : {}),
-      heading: `${utcDayLabel(dayValue)} UTC`,
+      heading: `${formatUtcDay(dayValue)} UTC`,
       stories,
       ...(older ? { previousHref: archivePath({ day: older.day, topic }) } : {}),
       ...(newer ? { nextHref: archivePath({ day: newer.day, topic }) } : {}),

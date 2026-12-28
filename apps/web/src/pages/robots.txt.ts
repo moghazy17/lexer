@@ -13,4 +13,3 @@ const body = [
 const headers = { 'Content-Type': 'text/plain; charset=utf-8' };
 
 export const GET: APIRoute = () => new Response(body, { headers });
-export const HEAD: APIRoute = () => new Response(null, { headers });

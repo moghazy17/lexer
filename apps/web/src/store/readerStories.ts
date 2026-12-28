@@ -3,6 +3,7 @@ import type { Bump } from '../domain/bumpTimeline.js';
 import type { FeedView } from '../domain/feedPath.js';
 import type { StoryItem } from '../domain/itemLabel.js';
 import type { FeedStory } from '../feeds/types.js';
+import { numberSetting, type SettingRow } from './numberSetting.js';
 
 export interface ListedStory {
   id: string;
@@ -150,20 +151,6 @@ function listedStory(row: ListedStoryRow, hotLevel: number): ListedStory {
   };
 }
 
-function parseHotLevel(value: string | undefined): number {
-  if (value === undefined) throw new Error('missing setting: hot.badge');
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    throw new Error('setting hot.badge must be a JSON number');
-  }
-  if (typeof parsed !== 'number' || !Number.isFinite(parsed)) {
-    throw new Error('setting hot.badge must be a JSON number');
-  }
-  return parsed;
-}
-
 function feedSql(view: FeedView): string {
   const { condition, order } = view.tab === 'hot' ? hotFeed : latest;
   return visibleStoriesSql(
@@ -185,7 +172,7 @@ export async function listFeed(
     statement,
   ]);
   if (!setting || !listed) throw new Error('listFeed batch returned no result');
-  const level = parseHotLevel((setting.results[0] as { value: string } | undefined)?.value);
+  const level = numberSetting('hot.badge', setting.results[0] as SettingRow | undefined);
   const rows = listed.results as ListedStoryRow[];
   return {
     stories: rows.slice(0, pageSize).map(row => listedStory(row, level)),
@@ -208,7 +195,7 @@ export async function findStoryPage(db: D1Database, id: string): Promise<StoryPa
     return row.page_visible === 1 ? { kind: 'moved', id: row.id } : { kind: 'missing' };
   }
   if (row.page_visible !== 1) return { kind: 'missing' };
-  const level = parseHotLevel((setting.results[0] as { value: string } | undefined)?.value);
+  const level = numberSetting('hot.badge', setting.results[0] as SettingRow | undefined);
   const previous = previousStory(row);
   return {
     kind: 'story',
@@ -398,7 +385,7 @@ export async function listArchiveDay(
   if (rows.length > archiveDayCap) {
     throw new Error(`Archive day has more than ${archiveDayCap} Stories`);
   }
-  const level = parseHotLevel((setting.results[0] as { value: string } | undefined)?.value);
+  const level = numberSetting('hot.badge', setting.results[0] as SettingRow | undefined);
   return rows.map(row => listedStory(row, level));
 }
 

@@ -22,6 +22,7 @@ export interface StoryRow {
   previousStoryId?: string | null;
   relevant?: 0 | 1;
   relevanceScore?: number;
+  verdictScore?: number | null;
   anchorTitle?: string;
 }
 
@@ -65,6 +66,10 @@ export async function resetReaderTables(db: D1Database): Promise<void> {
       INSERT INTO settings (key, value, updated_at) VALUES ('hot.badge', '2', 1)
       ON CONFLICT (key) DO UPDATE SET value = '2'
     `),
+    db.prepare(`
+      INSERT INTO settings (key, value, updated_at) VALUES ('relevance.pass_mark', '50', 1)
+      ON CONFLICT (key) DO UPDATE SET value = '50'
+    `),
   ]);
 }
 
@@ -87,8 +92,8 @@ export async function putStory(db: D1Database, story: StoryRow): Promise<void> {
       INSERT INTO stories (
         id, state, created_at, anchor_item_id, previous_story_id, last_activity_at, hot_score,
         published_at, pinned, hidden, merged_into, headline, summary, topic,
-        relevant, relevance_score
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        relevant, relevance_score, verdict_score
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       story.id,
       story.state ?? 'active',
@@ -106,6 +111,7 @@ export async function putStory(db: D1Database, story: StoryRow): Promise<void> {
       story.topic === undefined ? 'Models' : story.topic,
       story.relevant ?? 0,
       story.relevanceScore ?? 0,
+      story.verdictScore ?? null,
     ),
     db.prepare('UPDATE items SET story_id = ? WHERE id = ?').bind(story.id, anchorId),
   ]);

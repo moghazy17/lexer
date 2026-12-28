@@ -10,8 +10,3 @@ export const GET: APIRoute = async () => {
   const stories = await listRecent(env.DB, feedLimit);
   return new Response(renderJsonFeed(stories), { headers });
 };
-
-export const HEAD: APIRoute = async (context) => {
-  const response = await GET(context);
-  return new Response(null, { status: response.status, headers: response.headers });
-};

@@ -26,8 +26,3 @@ export const GET: APIRoute = async () => {
   ];
   return new Response(renderSitemap(entries), { headers });
 };
-
-export const HEAD: APIRoute = async (context) => {
-  const response = await GET(context);
-  return new Response(null, { status: response.status, headers: response.headers });
-};

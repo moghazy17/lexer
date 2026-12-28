@@ -1,4 +1,5 @@
 import type { Topic } from '@lexer/shared';
+import { numberSetting, type SettingRow } from './numberSetting.js';
 
 export interface AdminStory {
   id: string;
@@ -9,8 +10,7 @@ export interface AdminStory {
   isPinned: boolean;
   isHidden: boolean;
   hotScore: number;
-  relevant: boolean;
-  relevanceScore: number;
+  verdict: { score: number; passes: boolean } | undefined;
   topic: Topic | undefined;
   sourceCount: number;
   itemCount: number;
@@ -39,8 +39,7 @@ interface AdminStoryRow {
   topic: Topic | null;
   state: 'active' | 'closed';
   hot_score: number;
-  relevant: 0 | 1;
-  relevance_score: number;
+  verdict_score: number | null;
   pinned: 0 | 1;
   hidden: 0 | 1;
   published_at: number | null;
@@ -73,7 +72,7 @@ const likeEscape = '\\';
 
 const storyColumns = `
   stories.id, stories.headline, stories.summary, stories.topic, stories.state,
-  stories.hot_score, stories.relevant, stories.relevance_score, stories.pinned,
+  stories.hot_score, stories.verdict_score, stories.pinned,
   stories.hidden, stories.published_at, stories.last_activity_at, stories.merged_into,
   stories.anchor_item_id
 `;
@@ -98,14 +97,19 @@ export async function listAdminStories(
 ): Promise<{ stories: AdminStory[]; hasNext: boolean }> {
   const words = searchWords(query.words);
   const offset = (query.page - 1) * pageSize;
-  const listed = await db.prepare(listSql(query.state, words.length)).bind(
-    ...listBinds(words, pageSize + 1, offset),
-  ).all<AdminStoryRow>();
-  const rows = listed.results;
+  const [setting, listed] = await db.batch([
+    db.prepare("SELECT value FROM settings WHERE key = 'relevance.pass_mark'"),
+    db.prepare(listSql(query.state, words.length)).bind(
+      ...listBinds(words, pageSize + 1, offset),
+    ),
+  ]);
+  if (!setting || !listed) throw new Error('listAdminStories batch returned no result');
+  const passMark = numberSetting('relevance.pass_mark', setting.results[0] as SettingRow | undefined);
+  const rows = listed.results as AdminStoryRow[];
   const page = rows.slice(0, pageSize);
   const storyDetails = await loadDetails(db, page);
   return {
-    stories: page.map(row => adminStory(row, storyDetails)),
+    stories: page.map(row => adminStory(row, storyDetails, passMark)),
     hasNext: rows.length > pageSize,
   };
 }
@@ -116,11 +120,13 @@ export async function findMergePair(
   otherId: string,
   now: number,
 ): Promise<{ closing: MergeCandidate; survivor: MergeCandidate; runInProgress: boolean } | undefined> {
-  const [stories, running] = await db.batch([
+  const [setting, stories, running] = await db.batch([
+    db.prepare("SELECT value FROM settings WHERE key = 'relevance.pass_mark'"),
     db.prepare(`SELECT ${storyColumns} FROM stories WHERE id IN (?, ?)`).bind(storyId, otherId),
     db.prepare("SELECT 1 AS present FROM runs WHERE status = 'running' AND lease_until > ? LIMIT 1").bind(now),
   ]);
-  if (!stories || !running) throw new Error('findMergePair batch returned no result');
+  if (!setting || !stories || !running) throw new Error('findMergePair batch returned no result');
+  const passMark = numberSetting('relevance.pass_mark', setting.results[0] as SettingRow | undefined);
   const rows = stories.results as AdminStoryRow[];
   const closingRow = rows.find(row => row.id === storyId);
   const survivorRow = rows.find(row => row.id === otherId);
@@ -131,8 +137,8 @@ export async function findMergePair(
     loadMergeItems(db, survivorRow.id),
   ]);
   return {
-    closing: mergeCandidate(closingRow, storyDetails, closingItems),
-    survivor: mergeCandidate(survivorRow, storyDetails, survivorItems),
+    closing: mergeCandidate(closingRow, storyDetails, closingItems, passMark),
+    survivor: mergeCandidate(survivorRow, storyDetails, survivorItems, passMark),
     runInProgress: running.results.length > 0,
   };
 }
@@ -233,6 +239,7 @@ async function loadMergeItems(db: D1Database, storyId: string): Promise<MergeIte
 function adminStory(
   row: AdminStoryRow,
   storyDetails: { anchors: Map<string, string>; counts: Map<string, CountRow> },
+  passMark: number,
 ): AdminStory {
   const counts = storyDetails.counts.get(row.id);
   return {
@@ -244,8 +251,9 @@ function adminStory(
     isPinned: row.pinned === 1,
     isHidden: row.hidden === 1,
     hotScore: row.hot_score,
-    relevant: row.relevant === 1,
-    relevanceScore: row.relevance_score,
+    verdict: row.verdict_score === null
+      ? undefined
+      : { score: row.verdict_score, passes: row.verdict_score >= passMark },
     topic: row.topic ?? undefined,
     sourceCount: counts?.source_count ?? 0,
     itemCount: counts?.item_count ?? 0,
@@ -258,9 +266,10 @@ function mergeCandidate(
   row: AdminStoryRow,
   storyDetails: { anchors: Map<string, string>; counts: Map<string, CountRow> },
   items: MergeItem[],
+  passMark: number,
 ): MergeCandidate {
   return {
-    ...adminStory(row, storyDetails),
+    ...adminStory(row, storyDetails, passMark),
     summary: row.summary ? row.summary : undefined,
     isMerged: row.merged_into !== null,
     items,

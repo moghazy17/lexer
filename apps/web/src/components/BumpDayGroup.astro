@@ -1,5 +1,6 @@
 ---
-import type { Bump, BumpDay } from '../domain/bumpTimeline.js';
+import type { BumpDay, TimelineBump } from '../domain/bumpTimeline.js';
+import { formatUtcDay, formatUtcTime } from '../domain/utcDate.js';
 
 interface Props {
   day: BumpDay;
@@ -7,55 +8,25 @@ interface Props {
 
 const { day } = Astro.props;
 
-const monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
-
-function formatDay(isoDay: string): string {
-  const date = new Date(`${isoDay}T00:00:00Z`);
-  const month = monthNames[date.getUTCMonth()] ?? '';
-  return `${date.getUTCDate()} ${month} ${date.getUTCFullYear()}`;
-}
-
-function formatUtcTime(timestamp: number): { iso: string; text: string } {
-  const date = new Date(timestamp);
-  const hours = String(date.getUTCHours()).padStart(2, '0');
-  const minutes = String(date.getUTCMinutes()).padStart(2, '0');
-  return { iso: date.toISOString(), text: `${hours}:${minutes} UTC` };
-}
-
-function reasonLabel(reason: Bump['reason']): string {
-  return reason === 'new_item' ? 'New Item' : 'More activity';
+function bumpLabel(bump: TimelineBump): string {
+  if (bump.reason === 'activity') return 'More activity';
+  if (bump.newSources.length === 0) return 'New Item';
+  return `New Item from ${bump.newSources.join(', ')}`;
 }
 ---
 
 <div class="bump-day">
   <h3 class="bump-day-heading">
-    <time datetime={day.day}>{formatDay(day.day)}</time>
+    <time datetime={day.day}>{formatUtcDay(day.day)}</time>
   </h3>
   <ul class="bump-list">
-    {day.bumps.map((bump) => {
-      const time = formatUtcTime(bump.at);
-      return (
-        <li class="bump-entry">
-          <time class="bump-time" datetime={time.iso}>{time.text}</time>
-          <span class="bump-reason">{reasonLabel(bump.reason)}</span>
-          {bump.sources.length > 0 && (
-            <span class="bump-sources">{bump.sources.join(', ')}</span>
-          )}
-        </li>
-      );
-    })}
+    {day.bumps.map((bump) => (
+      <li class="bump-entry">
+        <time class="bump-time" datetime={new Date(bump.at).toISOString()}>
+          {formatUtcTime(bump.at)}
+        </time>
+        <span class="bump-reason">{bumpLabel(bump)}</span>
+      </li>
+    ))}
   </ul>
 </div>
