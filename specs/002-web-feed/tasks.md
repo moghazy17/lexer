@@ -20,8 +20,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [feature] Create the `apps/web` workspace: `package.json` (`@lexer/web`; scripts `dev`, `build`, `test`, `test:e2e`, `typecheck` with `astro check`, `seed:local`), `astro.config.mjs` (server output, Astro 7, `@astrojs/cloudflare` `~14.4`, `session: false`, no inlined scripts or styles, `site: https://lexer.news`), `wrangler.jsonc` (name `lexer-web`, `workers_dev` and `preview_urls` false, D1 binding `DB` with `migrations_dir` `../pipeline/migrations`, Workers Cache on, observability on, no custom domain yet), `tsconfig.json`, and a placeholder `src/pages/index.astro` that builds. Add the project to the root `tsconfig.json`
-- [ ] T002 [feature] Add `apps/web/vitest.config.ts` with a Node project (`test/domain`, `test/feeds`, `test/scripts`) and a Workers project (`test/store`, `test/admin`) that applies every migration from `apps/pipeline/migrations`, and rules in `eslint.config.js` that stop `src/domain` and `src/feeds` importing from `store/`, `admin/` or `cloudflare:*`
+- [x] T001 [feature] Create the `apps/web` workspace: `package.json` (`@lexer/web`; scripts `dev`, `build`, `test`, `test:e2e`, `typecheck` with `astro check`, `seed:local`), `astro.config.mjs` (server output, Astro 7, `@astrojs/cloudflare` `~14.4`, `session: false`, no inlined scripts or styles, `site: https://lexer.news`), `wrangler.jsonc` (name `lexer-web`, `workers_dev` and `preview_urls` false, D1 binding `DB` with `migrations_dir` `../pipeline/migrations`, Workers Cache on, observability on, no custom domain yet), `tsconfig.json`, and a placeholder `src/pages/index.astro` that builds. Add the project to the root `tsconfig.json`
+- [x] T002 [feature] Add `apps/web/vitest.config.ts` with a Node project (`test/domain`, `test/feeds`, `test/scripts`) and a Workers project (`test/store`, `test/admin`) that applies every migration from `apps/pipeline/migrations`, and rules in `eslint.config.js` that stop `src/domain` and `src/feeds` importing from `store/`, `admin/` or `cloudflare:*`
 
 ---
 

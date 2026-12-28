@@ -20,7 +20,10 @@ tools/calibrate/data/
 
 # build output
 dist/
+.astro/
 .wrangler/
+test-results/
+playwright-report/
 *.tsbuildinfo
 *.log
 apps/pipeline/seed/.local.sql

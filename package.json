@@ -9,6 +9,7 @@
   "devDependencies": {
     "@ai-sdk/openai": "^4.0.0",
     "@e2e-dev/web": "^0.15.3",
+    "@emnapi/runtime": "2.0.0-beta.3",
     "ai": "^7.0.0",
     "e2e": "^0.21.3",
     "eslint": "^10.0.0",
@@ -19,7 +20,7 @@
   },
   "scripts": {
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && npm run typecheck -w @lexer/web",
     "lint": "eslint .",
     "test:e2e": "e2e run",
     "calibrate": "tsx tools/calibrate/src/calibrate.ts",
