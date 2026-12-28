@@ -32,6 +32,7 @@ export interface EngineResult {
   readonly baselines: readonly Baseline[];
   readonly scores: readonly { storyId: string; hot: number; breakdown: Record<SourceId, number>; relevant: boolean }[];
   readonly publish: readonly string[];
+  readonly candidates: readonly { storyId: string; hot: number; relevant: boolean }[];
   readonly summaryNeeds: readonly { storyId: string; need: 'first' | 'rewrite' | 'upgrade' }[];
 }
 interface Grouping {
@@ -160,18 +161,26 @@ function scoreStories(stories: readonly EngineStory[], baselines: readonly Basel
   });
 }
 
-function publication(stories: readonly EngineStory[], scores: EngineResult['scores'], cfg: Config): Pick<EngineResult, 'publish' | 'summaryNeeds'> {
+function publication(stories: readonly EngineStory[], scores: EngineResult['scores'], cfg: Config): Pick<EngineResult, 'publish' | 'candidates' | 'summaryNeeds'> {
   const byId = new Map(stories.map(story => [story.id, story]));
   const publish: string[] = [];
+  const candidates: EngineResult['candidates'][number][] = [];
+  const checkBar = Math.min(cfg.relevance.checkBar, cfg.publish.bar);
   const summaryNeeds: EngineResult['summaryNeeds'][number][] = [];
   for (const score of [...scores].sort((a, b) => b.hot - a.hot || compareIds(a.storyId, b.storyId))) {
     const story = byId.get(score.storyId)!;
+    if (!story.published && !story.pinned) {
+      if (!story.hidden && score.hot >= checkBar) {
+        candidates.push({ storyId: story.id, hot: score.hot, relevant: score.relevant });
+      }
+      continue;
+    }
     const sourcesNow = story.itemFacts.filter(item => !item.removed && !item.trackedOnly).map(item => item.publisher ?? item.sourceId);
     const decision = decidePublication({ ...story, ...score, active: true, sourcesAtSummary: story.summarySources, sourcesNow }, cfg);
     if (decision.publishNow) publish.push(story.id);
     if (decision.summaryNeed) summaryNeeds.push({ storyId: story.id, need: decision.summaryNeed });
   }
-  return { publish, summaryNeeds };
+  return { publish, candidates, summaryNeeds };
 }
 
 function compareIds(a: string, b: string): number {

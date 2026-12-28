@@ -17,7 +17,13 @@ export interface Config {
     readonly defaults: Readonly<Record<NormKey, { readonly median: number; readonly mad: number }>>;
   };
   readonly match: { readonly tMatch: number; readonly tAnchor: number };
-  readonly relevance: { readonly threshold: number; readonly version: string };
+  readonly relevance: {
+    readonly threshold: number;
+    readonly version: string;
+    readonly checkBar: number;
+    readonly passMark: number;
+    readonly maxChecksPerRun: number;
+  };
   readonly hn: { readonly minPoints: number };
   readonly summary: { readonly maxPerRun: number };
   readonly budget: {
@@ -85,7 +91,7 @@ export interface ReferenceSet {
 }
 
 export interface Alert {
-  readonly kind: 'source_failing' | 'source_recovered' | 'pipeline_stalled' | 'pipeline_recovered' | 'cap_reached' | 'run_failed' | 'paid_source_empty';
+  readonly kind: 'source_failing' | 'source_recovered' | 'pipeline_stalled' | 'pipeline_recovered' | 'cap_reached' | 'run_failed' | 'paid_source_empty' | 'relevance_unavailable' | 'relevance_recovered';
   readonly subject: string;
   readonly openedAt: Ms;
 }

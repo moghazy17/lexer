@@ -8,7 +8,8 @@ import { context, day, embedder, item, now, reset, story, vector } from '../fixt
 beforeEach(reset);
 it('publishes once, preserves publication after score decay and persists the Relevance check score', async () => {
   await item('a');
-  const ctx = context(); await embedStage(ctx, { embedder }); await matchStage(ctx); await scoreStage(ctx);
+  const ctx = context(); await embedStage(ctx, { embedder }); await matchStage(ctx);
+  await scoreStage(ctx, { judge: { async judge() { return { reply: { kind: 'score', score: 100 }, costUsd: 0 }; } } });
   expect(await env.DB.prepare('SELECT published_at, relevant, relevance_score FROM stories').first())
     .toEqual({ published_at: now, relevant: 1, relevance_score: 1 });
   expect(ctx.stats.storiesPublished).toBe(1);

@@ -12,7 +12,7 @@ import { HnSource } from '../../sources/hn.js';
 import { RssSource } from '../../sources/rss.js';
 import { XPartialFetchError, XSource, type ReserveXAccount } from '../../sources/x.js';
 import type { FetchResult, Source } from '../../sources/source.js';
-import { knownKeys, listRecheck, listTrackedRepos, persistFetchResult } from '../../store/items.js';
+import { countNewItems, knownKeys, listRecheck, listTrackedRepos, persistFetchResult } from '../../store/items.js';
 import { Db } from '../../store/db.js';
 import { readWatchlistState, writeRssState, writeWatchlistState, type RssState, type WatchlistState, listEnabledSources, type SourceRow } from '../../store/sourcesState.js';
 import type { RunContext } from '../runPipeline.js';
@@ -114,15 +114,6 @@ function paidSpend(stats: RunContext['stats']): Record<string, number> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, number> : {};
 }
 
-function priorNewItems(stats: RunContext['stats'], sourceId: string): number {
-  if (typeof stats.xNewItems === 'number') return stats.xNewItems;
-  const sources = stats.sources;
-  if (!sources || typeof sources !== 'object' || Array.isArray(sources)) return 0;
-  const row = sources[sourceId];
-  if (!row || typeof row !== 'object' || Array.isArray(row)) return 0;
-  return typeof row.newItems === 'number' ? row.newItems : 0;
-}
-
 async function saveOutcomes(ctx: RunContext, outcomes: readonly Outcome[]): Promise<void> {
   ctx.stats.sources = Object.fromEntries(outcomes.map(outcome => [outcome.sourceId, { ...outcome }]));
   await new Db(ctx.db).insertMany('run_sources', ['run_id', 'source_id', 'status', 'fetched', 'new_items', 'error'],
@@ -161,10 +152,8 @@ export async function fetchStage(ctx: RunContext, options: FetchOptions = {}): P
     } : options;
     const outcome = await fetchSource(ctx, { row, watchlist, recheck: row.kind === 'hn' ? recheck.hnIds
       : row.kind === 'hf_models' ? recheck.hfModelIds : row.kind === 'hf_papers' ? recheck.hfPaperIds : [], repos: [], options: sourceOptions });
-    if (row.kind !== 'x') return outcome;
-    const merged = { ...outcome, newItems: outcome.newItems + priorNewItems(ctx.stats, row.id) };
-    ctx.stats.xNewItems = merged.newItems;
-    return merged;
+    // A run resuming after a crash has lost its counters, so X's new Items are read back from D1.
+    return row.kind === 'x' ? { ...outcome, newItems: await countNewItems(ctx.db, ctx.runId, row.id) } : outcome;
   }));
   if (capReachedNow) await queueCapAlert(ctx, 'x');
   // GitHub needs repository identities discovered by every other Source in this run.

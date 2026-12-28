@@ -1,10 +1,10 @@
-import { nextSourceHealth, paidSourceEmptyAlert, type SourceHealth } from '../../domain/health.js';
+import { nextSourceHealth, paidSourceEmptyAlert, relevanceCheckAlert, type SourceHealth } from '../../domain/health.js';
 import { redactSecrets } from '../../domain/redact.js';
 import type { Env } from '../../env.js';
 import { knownSecrets } from '../secrets.js';
 import { periodFor } from '../../domain/budget.js';
 import { DiscordAlerter, type Alerter } from '../../ports/alerter.js';
-import { alertStatements, closeExpiredCaps, hasOpenAlert, listPending, markSent, sourceHealthStatement, readHealthApplied, listRunSourceHealth, healthAppliedStatement, type SourceHealthRow } from '../../store/alerts.js';
+import { alertStatements, closeExpiredCaps, hasOpenAlert, listPending, markSent, sourceHealthStatement, readHealthApplied, listRunSourceHealth, listRecentRelevanceRuns, healthAppliedStatement, type SourceHealthRow } from '../../store/alerts.js';
 import type { RunContext } from '../runPipeline.js';
 
 // Delivery errors leave the durable outbox pending and must never fail a run.
@@ -34,6 +34,15 @@ function sourceStatements(ctx: RunContext, row: SourceHealthRow): D1PreparedStat
   ...(alert && 'sourceName' in alert ? alertStatements(ctx.db, alert) : [])];
 }
 
+async function relevanceAlertStatements(ctx: RunContext): Promise<D1PreparedStatement[]> {
+  // A run that asked nothing must not open or close the alert.
+  const { asked = 0 } = (ctx.stats.relevance ?? {}) as { asked?: number };
+  if (asked === 0) return [];
+  const recent = (await listRecentRelevanceRuns(ctx.db)).results;
+  const { alert } = relevanceCheckAlert(recent, recent[0]?.alertOpen === 1, ctx.now);
+  return alert ? alertStatements(ctx.db, alert) : [];
+}
+
 async function updateHealth(ctx: RunContext): Promise<void> {
   const applied = await readHealthApplied(ctx.db, ctx.runId);
   if (applied?.applied === 1) { ctx.stats.alertHealthApplied = 1; return; }
@@ -52,6 +61,7 @@ async function updateHealth(ctx: RunContext): Promise<void> {
     });
     if (alert) statements.push(...alertStatements(ctx.db, alert));
   }
+  statements.push(...await relevanceAlertStatements(ctx));
   statements.push(healthAppliedStatement(ctx.db, ctx.runId));
   await ctx.db.batch(statements);
   ctx.stats.alertHealthApplied = 1;

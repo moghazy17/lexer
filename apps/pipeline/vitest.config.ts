@@ -18,6 +18,7 @@ export default defineConfig({
             remoteBindings: false,
             wrangler: { configPath: './wrangler.jsonc' },
             miniflare: {
+              d1Databases: { MIGRATION_DB: 'migration-upgrade-tests' },
               bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations') },
             },
           })),

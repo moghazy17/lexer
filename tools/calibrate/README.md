@@ -2,7 +2,7 @@
 
 `tools/calibrate` replays recorded pipeline runs through the pure `storyEngine` and scores candidate
 settings against a hand-labelled set. Use it before launch, and again whenever matching, the Relevance
-check or Publishing looks off. It never touches D1 or the network.
+check or Publishing looks off. Nothing here touches D1, and only `judge` (section 5) calls the network.
 
 ## 1. Export the recorded data
 
@@ -23,7 +23,7 @@ npm run calibrate -- --check
 ```
 
 It replays the recorded runs with the settings in the dump and compares grouping, closed Stories, the
-Relevance check and Hot scores with what production stored. Expect about 100% on all four. Lower
+free check and Hot scores with what production stored. Expect about 100% on all four. Lower
 numbers mean the pipeline changed during the replayed runs, or the replay has a bug: use a later
 `--since`, or fix the tool before trusting it.
 
@@ -65,7 +65,7 @@ npm run calibrate -- --labels tools/calibrate/labels.jsonl
 | `--since` | 14 days before the last run | Replay start, such as `2026-12-13`. The replay begins with the Stories production had then. |
 | `--t-match` | `0.75,0.8,0.85` | Grid for `match.t_match` |
 | `--t-anchor` | `0.65,0.7,0.75` | Grid for `match.t_anchor` |
-| `--relevance` | `0,0.05,0.1,0.15` | Grid for `relevance.threshold` |
+| `--relevance` | `0,0.05,0.1,0.15` | Grid for `relevance.threshold`, the free check's pass mark. For the Haiku Relevance check, see section 5 |
 | `--publish-bar` | `0.8,1,1.2` | Grid for `publish.bar` |
 | `--rss` | `0.7,0.9` | Grid for `hot.rss_contribution` |
 | `--hot-presets` | `baseline,gentle,strict` | Named `hot.map_knots` presets |
@@ -97,3 +97,35 @@ npx wrangler d1 execute lexer --remote --command "update settings set value='0.8
 ```
 
 Values are JSON, so `hot.map_knots` takes an array such as `'[[0,0],[2,0.35],[5,1.4],[6,1.5]]'`.
+
+## 5. Judge the Relevance check
+
+`judge` measures the Haiku Relevance check itself. It sends each labelled Item to Haiku alone, with the
+production prompt and options, and scores the answers against the labels. It spends money: the keys
+come from `ANTHROPIC_API_KEY` and `AI_GATEWAY_TOKEN` in the environment, and the gateway route is read
+from `apps/pipeline/wrangler.jsonc`.
+
+From the repo root:
+
+```sh
+npm run judge -- --labels tools/calibrate/labels.jsonl --max-usd 0.05
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--dump` | `tools/calibrate/data/dump.sql` | Path to the D1 export |
+| `--db` | | Instead of `--dump`: a SQLite file already loaded from the export, opened read-only. Much faster for repeated rounds |
+| `--labels` | required | Path to the labelled set |
+| `--max-usd` | required | Spend stop. Before every call, none starts once confirmed spend plus a pessimistic estimate, retries included, for every call in flight would pass it. A call whose billing is unknown counts at its estimate |
+| `--thinking` | production (`disabled`) | Experiment only: `disabled` or `adaptive` |
+| `--max-tokens` | production (`64`) | Experiment only |
+| `--out` | `tools/calibrate/data/judge-<date-time>.json` | Where the full result goes |
+
+The labelled set is split into two fixed halves, **tune** and **check**, by a hash of `story_label`, so
+Items of one Story always share a half and adding labels moves none. For each half and in total, the
+report prints the share of off-topic Items rejected and of on-topic Items lost at every pass mark from
+10 to 90, then the counts of refusals, other unusable answers, failed calls, skipped Items (no prompt),
+tokens and dollars. Unusable answers stay out of the shares.
+
+Wrong answers at the current pass mark (`relevance.pass_mark`) are listed for the tune half only; the
+check half prints counts. Tune on `tune`, then confirm once on `check`.

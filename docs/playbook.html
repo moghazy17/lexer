@@ -87,7 +87,8 @@ td strong { color: var(--accent); }
 </header>
 <div class="layout">
 <nav aria-label="Contents"><ul>
-<li class="nav-h2"><a href="#where-things-stand-2026-12-25">Where things stand (2026-12-25)</a></li>
+<li class="nav-h2"><a href="#where-things-stand-2026-12-27">Where things stand (2026-12-27)</a></li>
+<li class="nav-h3"><a href="#parallel-tracks" data-nav="parallel-tracks">Parallel tracks</a></li>
 <li class="nav-h2"><a href="#phase-a-finish-feature-1">Phase A: Finish Feature 1</a></li>
 <li class="nav-h3 nav-step"><a href="#a1-fix-the-failing-production-pipeline-done-2026-12-11" data-nav="a1-fix-the-failing-production-pipeline-done-2026-12-11">A1. Fix the failing production pipeline (done 2026-12-11)</a></li>
 <li class="nav-h3 nav-step"><a href="#a2-ship-the-retro-fixes-done-2026-12-12" data-nav="a2-ship-the-retro-fixes-done-2026-12-12">A2. Ship the retro fixes (done 2026-12-12)</a></li>
@@ -95,8 +96,8 @@ td strong { color: var(--accent); }
 <li class="nav-h3 nav-step"><a href="#a4-prove-the-x-fix" data-nav="a4-prove-the-x-fix">A4. Prove the X fix</a></li>
 <li class="nav-h3 nav-step"><a href="#a5-amazon-ses-approval" data-nav="a5-amazon-ses-approval">A5. Amazon SES approval</a></li>
 <li class="nav-h3 nav-step"><a href="#a6-repair-the-calibration-tool-done-2026-12-25" data-nav="a6-repair-the-calibration-tool-done-2026-12-25">A6. Repair the calibration tool (done 2026-12-25)</a></li>
-<li class="nav-h3 nav-step"><a href="#a7-alerts-outside-monitor-and-pre-push-check" data-nav="a7-alerts-outside-monitor-and-pre-push-check">A7. Alerts, outside monitor and pre-push check</a></li>
-<li class="nav-h3 nav-step"><a href="#a8-match-the-scope-the-security-topic-and-stable-baselines" data-nav="a8-match-the-scope-the-security-topic-and-stable-baselines">A8. Match the scope: the Security Topic and stable baselines</a></li>
+<li class="nav-h3 nav-step"><a href="#a7-alerts-outside-monitor-and-pre-push-check-live-2026-12-26" data-nav="a7-alerts-outside-monitor-and-pre-push-check-live-2026-12-26">A7. Alerts, outside monitor and pre-push check (live 2026-12-26)</a></li>
+<li class="nav-h3 nav-step"><a href="#a8-match-the-scope-the-security-topic-and-stable-baselines-live-2026-12-27" data-nav="a8-match-the-scope-the-security-topic-and-stable-baselines-live-2026-12-27">A8. Match the scope: the Security Topic and stable baselines (live 2026-12-27)</a></li>
 <li class="nav-h3 nav-step"><a href="#a9-label-and-calibrate" data-nav="a9-label-and-calibrate">A9. Label and calibrate</a></li>
 <li class="nav-h3 nav-step"><a href="#a10-test-real-summaries-in-private" data-nav="a10-test-real-summaries-in-private">A10. Test real summaries in private</a></li>
 <li class="nav-h2"><a href="#phase-b-features-2-5">Phase B: Features 2–5</a></li>
@@ -134,7 +135,7 @@ in your browser), copy buttons and a progress bar.</p>
 <p>Spec Kit is the backbone. Matt Pocock&#39;s skills, the guard skills, the debate skills, e2e and the
 delegate skills plug into specific steps. Domain vocabulary is in <code>GLOSSARY.md</code>, binding decisions
 are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/constitution.md</code>.</p>
-<h2 id="where-things-stand-2026-12-25">Where things stand (2026-12-25)</h2>
+<h2 id="where-things-stand-2026-12-27">Where things stand (2026-12-27)</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -148,7 +149,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Production runs</td>
-<td>Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fix in step A7</td>
+<td>Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fixed in step A7</td>
 </tr>
 <tr>
 <td>X Source</td>
@@ -156,7 +157,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Calibration</td>
-<td>Tool repaired: its replay matches production (step A6). Label after step A8</td>
+<td>Tool repaired: its replay matches production (step A6). Labelled on 2026-12-25; no setting meets every target (step A9)</td>
 </tr>
 <tr>
 <td>Summaries</td>
@@ -172,12 +173,43 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Features 2–5</td>
-<td>Not started. New order: web feed, own Discord and Telegram, email, WebMCP experiment</td>
+<td>Feature 2 is being specified (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment</td>
 </tr>
 </tbody></table>
 </div><p><strong>Who Lexer is for:</strong> tech readers. It is a feed and a notifier for AI, dev tools, open source and
 security. Not general tech business, gadgets or science.</p>
-<p>This order comes from a review of the repo by Codex, GLM, Grok and Gemini on 2026-12-25, checked by Claude.</p>
+<h3 id="parallel-tracks">Parallel tracks</h3>
+<p>Each track has its own worktree, branch and chat. Merge and deploy one track at a time; after each merge, the
+other branches merge <code>origin/main</code>. Each track has its own migration numbers, so gaps are fine.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Track</th>
+<th>Worktree</th>
+<th>Branch</th>
+<th>Migrations</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Haiku on-topic check, then A10</td>
+<td><code>lexer-relevance</code></td>
+<td><code>feat/haiku-relevance</code></td>
+<td>0008, 0009</td>
+</tr>
+<tr>
+<td>2. Web feed (Feature 2)</td>
+<td><code>lexer-web</code></td>
+<td><code>002-web-feed</code></td>
+<td>0010–0019</td>
+</tr>
+<tr>
+<td>3. Discord and Telegram (Feature 3)</td>
+<td>created once Track 2&#39;s plan is approved, because it needs the Story page URLs</td>
+<td></td>
+<td>from 0020</td>
+</tr>
+</tbody></table>
+</div><p>This order comes from a review of the repo by Codex, GLM, Grok and Gemini on 2026-12-25, checked by Claude.</p>
 <hr>
 <h2 id="phase-a-finish-feature-1">Phase A: Finish Feature 1</h2>
 <h3 id="a1-fix-the-failing-production-pipeline-done-2026-12-11" class="step"><label><input type="checkbox" data-step="a1-fix-the-failing-production-pipeline-done-2026-12-11"><span>A1. Fix the failing production pipeline (done 2026-12-11)</span></label></h3>
@@ -198,13 +230,14 @@ Discord call so stall alerts are sent. Runs complete again from 2026-12-12 03:00
 <div class="meta"><span class="chip chip-when"><b>When</b> 2027-01-01, when the X budget resets</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude checks, you decide</span></div>
 <p>The live API returns <code>retweet_count</code>; the adapter expected <code>repost_count</code> and rejected every post.
 Merge PR #5 before anyone deploys from <code>main</code>. After the first January run:</p>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist account, and this month's X spend. Also check whether the CohereAI handle still exists.</code></pre></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist account, and this month's X spend.</code></pre></div>
 <p>Two changes make the trial fair:</p>
 <ul>
-<li>Trim the Watchlist. OpenAI, GoogleDeepMind, huggingface, GitHub and Cloudflare already reach
-Lexer through free RSS feeds. Keep mostly labs that have no feed.</li>
-<li>Use the first link that doesn&#39;t point to x.com or twitter.com. The adapter takes the first link of
-any kind, which can be the post&#39;s own photo.</li>
+<li>Trim the Watchlist to 14 accounts (done 2026-12-28). OpenAI, GoogleDeepMind, huggingface, GitHub and
+Cloudflare already reach Lexer through free RSS feeds, and CohereAI never resolved to a user id. At the end
+of January, also judge AWSCloud, nvidia and databricks, which may post mostly marketing.</li>
+<li>Use the first link that doesn&#39;t point to x.com or twitter.com (done 2026-12-27). The adapter took the
+first link of any kind, which can be the post&#39;s own photo.</li>
 </ul>
 <p>X is on trial for January. At the end of the month, count the good Stories only X found. If there
 are almost none, disable it and save $5 a month.</p>
@@ -218,17 +251,17 @@ Nothing else is needed until Feature 4. See ADR-0010.</p>
 It now starts from the Stories production had on a date and replays each run from there.
 <code>npm run calibrate -- --check</code> compares it with production: grouping, closed Stories, the Relevance
 check and Hot scores all matched for 2026-12-13 to 2026-12-25.</p>
-<h3 id="a7-alerts-outside-monitor-and-pre-push-check" class="step"><label><input type="checkbox" data-step="a7-alerts-outside-monitor-and-pre-push-check"><span>A7. Alerts, outside monitor and pre-push check</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a7-alerts</code></span><span class="chip chip-who"><b>Who</b> Cursor, Codex and GLM, reviewed by Claude; you create the monitor account</span></div>
-<p>Built, waiting for merge and deploy:</p>
+<h3 id="a7-alerts-outside-monitor-and-pre-push-check-live-2026-12-26" class="step"><label><input type="checkbox" data-step="a7-alerts-outside-monitor-and-pre-push-check-live-2026-12-26"><span>A7. Alerts, outside monitor and pre-push check (live 2026-12-26)</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a7-alerts</code></span><span class="chip chip-who"><b>Who</b> Cursor, Codex and GLM, reviewed by Claude</span></div>
+<p>Live:</p>
 <ol>
 <li><p>Every failed run raises an Admin alert, including an expired lease. A stalled pipeline repeats its
 alert every 9 hours.</p>
 </li>
 <li><p>An alert when a paid Source spends money and stores 0 new Items.</p>
 </li>
-<li><p>A ping to an outside monitor after each completed run. Create a free check (every 3 hours, 1 hour of
-grace), then store its URL from <code>apps/pipeline</code>:</p>
+<li><p>A ping to an outside monitor after each completed run (every 3 hours, 1 hour of grace). To change its
+URL, from <code>apps/pipeline</code>:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npx wrangler secret put HEARTBEAT_URL</code></pre></div>
 </li>
 <li><p>The dead runs: the Worker&#39;s logs for 2026-12-21 09:00 and 12-22 15:00 say &quot;D1 DB is overloaded. Too
@@ -246,16 +279,13 @@ once after 11 seconds, and <code>stats.stageMs</code> records how long every sta
 </li>
 <li><p>CI runs again, since the repo is public.</p>
 </li>
+<li><p>Real, sanitized fixtures for the free Sources, next to the handwritten ones that cover edge cases.</p>
+</li>
 </ol>
-<p>Still open:</p>
-<ol start="7">
-<li>Replace handwritten Source fixtures with real, sanitized responses. X costs money to record, so do
-that part after the budget resets on 2027-01-01.</li>
-</ol>
-<p>After the deploy, check that a completed run pings the monitor and that <code>stats.stageMs</code> is filled.</p>
-<h3 id="a8-match-the-scope-the-security-topic-and-stable-baselines" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-the-security-topic-and-stable-baselines"><span>A8. Match the scope: the Security Topic and stable baselines</span></label></h3>
+<p>Still open: record X after the budget resets on 2027-01-01, because it costs money.</p>
+<h3 id="a8-match-the-scope-the-security-topic-and-stable-baselines-live-2026-12-27" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-the-security-topic-and-stable-baselines-live-2026-12-27"><span>A8. Match the scope: the Security Topic and stable baselines (live 2026-12-27)</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a8-scope</code></span><span class="chip chip-who"><b>Who</b> Gemini, reviewed by Claude</span></div>
-<p>Built, waiting for merge and deploy:</p>
+<p>Live:</p>
 <ul>
 <li>A balanced set of 89 relevance examples was tried and dropped: on the A9 labels it was no better than
 the old one. The old examples stay until a model check replaces them.</li>
@@ -311,8 +341,17 @@ pipeline had already joined, so read that as an upper bound. The Relevance check
 <td>2%</td>
 </tr>
 </tbody></table>
-</div><p>The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: spec
-a Haiku on-topic check before Publishing. Testing Gemini Decision 2 was skipped (2026-12-25).</p>
+</div><p>The new examples are no better than the old ones. Testing Gemini Decision 2 was skipped (2026-12-25).</p>
+<p><strong>Haiku Relevance check (2026-12-27).</strong> Built on branch <code>feat/haiku-relevance</code> (ADR-0011), waiting for
+merge and deploy. Haiku scores each Story near the bar before it can be Published, and the free check
+only decides when the $3 cap is reached or Haiku refuses twice. SC-007a is now 85% rejected and at most
+10% lost. After tuning, the same 316 labels give 91.4% and 6.8% (research R14), but those labels were used
+for tuning. After the deploy, with the bar still at 99:</p>
+<ol>
+<li>Let runs collect verdicts until 100 Stories have one.</li>
+<li>Label them without seeing Haiku&#39;s score, at least 30 off-topic. That result decides SC-007a.</li>
+<li>If it fails, change the wording, and label a new set.</li>
+</ol>
 <p>Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn&#39;t; opinion posts
 about AI aren&#39;t; maths, retro computing and hardware hobby posts aren&#39;t, unless they are about software or
 AI; privacy and internet law are.</p>
@@ -321,8 +360,8 @@ settings only affect new Items: existing Stories stay as they are and stay unpub
 <h3 id="a10-test-real-summaries-in-private" class="step"><label><input type="checkbox" data-step="a10-test-real-summaries-in-private"><span>A10. Test real summaries in private</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A9</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude runs, you read the results</span></div>
 <ol>
-<li>Make one live Haiku call first. The request combines <code>thinking: disabled</code> with a low effort
-setting, and the API has never been asked to accept that.</li>
+<li>Make one live summary call first. AI Gateway accepted <code>thinking: disabled</code> with a low effort setting
+for the Relevance check on 2026-12-27, but the summary prompt and schema are still untested.</li>
 <li>Write 20–30 real Haiku summaries without Publishing the Stories. Test the Gemma fallback and
 links-only mode too.</li>
 <li>Read each one: correct, neutral, and no copied article text (SC-008).</li>
@@ -449,7 +488,7 @@ big decision gets an ADR through <code>/domain-modeling</code>.</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use the e2e MCP to open http://localhost:4321/stories/&lt;id&gt;, take a screenshot, and check the Story page shows Headline, Topic, all source links and the Bump timeline.</code></pre></div>
 <h3 id="step-9-checks-and-guards" class="step"><label><input type="checkbox" data-step="step-9-checks-and-guards"><span>Step 9: Checks and guards</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> checks before every push, guards once before the PR</span><span class="chip chip-where"><b>Where</b> same session</span><span class="chip chip-who"><b>Who</b> Claude</span></div>
-<p>Before every push (a hook does this once step A7 is done):</p>
+<p>Before every push (the pre-push hook runs type check, lint and the domain tests):</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>! npm run typecheck &amp;&amp; npm run lint &amp;&amp; npm test</code></pre></div>
 <p>Before opening the PR, and again if its code changes later:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Use test-guard and clean-code-guard on the full diff against main. If a README or API doc changed, use docs-guard on it too. Run the Playwright tests if a reader flow changed.</code></pre></div>

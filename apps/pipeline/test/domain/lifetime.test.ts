@@ -5,7 +5,7 @@ import type { Config } from '../../src/domain/types.js';
 const cfg: Config = {
   version: 'test', publish: { bar: 1 },
   hot: { defaults: {}, tauHours: 24, rssContribution: 0.9, cap: 1.5, mapKnots: [] },
-  match: { tMatch: 0.8, tAnchor: 0.7 }, relevance: { threshold: 0, version: 'test' },
+  match: { tMatch: 0.8, tAnchor: 0.7 }, relevance: { threshold: 0, version: 'test', checkBar: 1, passMark: 40, maxChecksPerRun: 40 },
   hn: { minPoints: 20 }, summary: { maxPerRun: 40 },
   budget: { haikuUsd: 3, xUsd: 5, workersAiNeuronsDay: 10_000 },
 };

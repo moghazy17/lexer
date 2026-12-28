@@ -13,7 +13,9 @@ function format(alert: AlertMessage): string {
     case 'source_recovered': return `✅ Source recovered: ${alert.sourceName} succeeded after ${alert.failedRuns} failed runs.`;
     case 'pipeline_stalled': return `⚠️ Pipeline stalled: no run has completed since ${alert.stalledSince === undefined ? 'never' : `${new Date(alert.stalledSince).toISOString()} (${Math.floor(alert.hours ?? (alert.openedAt - alert.stalledSince) / 3_600_000)}h)`}.`;
     case 'pipeline_recovered': return `✅ Pipeline recovered: run ${alert.runId} completed.`;
-    case 'cap_reached': return `💸 Budget cap reached: ${alert.service === 'haiku' ? 'Haiku summaries' : 'X reads'} hit $${alert.cap} for ${alert.period}. ${alert.service === 'haiku' ? 'Falling back to the fallback model' : 'X skipped until next month'}.`;
+    case 'cap_reached': return `💸 Budget cap reached: ${alert.service === 'haiku' ? 'Haiku' : 'X reads'} hit $${alert.cap} for ${alert.period}. ${alert.service === 'haiku' ? 'Summaries use the fallback model and the free Relevance check decides' : 'X skipped until next month'}.`;
+    case 'relevance_unavailable': return '⚠️ Relevance check down: Haiku gave no answer in 3 runs in a row. New Stories are held.';
+    case 'relevance_recovered': return '✅ Relevance check recovered: Haiku is answering again.';
     case 'run_failed': return `⚠️ Run failed: run ${alert.runId} failed at ${alert.stage}. Error: ${alert.error.slice(0, 300)}.`;
     case 'paid_source_empty': return `⚠️ Paid Source empty: ${alert.sourceName} spent $${alert.spentUsd.toFixed(3)} in run ${alert.runId} and stored 0 new Items.`;
   }

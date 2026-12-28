@@ -9,7 +9,7 @@ Tunables that change without a code change [FR-004, FR-005, FR-019, FR-002a].
 
 | Column | Type | Notes |
 |---|---|---|
-| key | TEXT PK | e.g. `publish.bar`, `hot.tau_hours`, `hot.rss_contribution`, `hot.cap`, `hot.map_knots`, `match.t_match`, `match.t_anchor`, `relevance.threshold`, `hn.min_points`, `budget.haiku_usd`, `budget.x_usd` |
+| key | TEXT PK | e.g. `publish.bar`, `hot.tau_hours`, `hot.rss_contribution`, `hot.cap`, `hot.map_knots`, `match.t_match`, `match.t_anchor`, `relevance.threshold`, `relevance.check_bar` (1), `relevance.pass_mark` (50), `relevance.max_checks_per_run` (40), `hn.min_points`, `budget.haiku_usd`, `budget.x_usd` |
 | value | TEXT | JSON |
 | updated_at | INTEGER | |
 
@@ -117,8 +117,15 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
 | closed_at | INTEGER NULL | |
 | hot_score | REAL | latest |
 | hot_breakdown | TEXT | JSON per-Source contributions (explainability) |
-| relevant | INTEGER | latest Relevance check result |
-| relevance_score | REAL | |
+| relevant | INTEGER | latest free check result |
+| relevance_score | REAL | free check score; with `relevant`, always the free check's result [FR-018i] |
+| verdict_score | INTEGER NULL | Haiku's score, 0–100 [FR-018e] |
+| verdict_version | TEXT NULL | hash of the check's prompt, model and options that gave the last answer |
+| verdict_score_version | TEXT NULL | version that gave `verdict_score`; differs from `verdict_version` after an unusable answer to new wording |
+| verdict_at | INTEGER NULL | time of the last answer, usable or not |
+| verdict_stale | INTEGER | 1 when an Item joined since the last answer; only matters after a failed verdict |
+| verdict_failures | INTEGER | refused or unusable answers for this version [FR-018g] |
+| published_by | TEXT NULL | `haiku` \| `free` \| `pin`: what let the Story be Published [FR-018h] |
 | published_at | INTEGER NULL | set once, never cleared [FR-017] |
 | pinned | INTEGER | **Admin** |
 | hidden | INTEGER | **Admin** |
@@ -142,7 +149,7 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
                               ▼                              ▼
                          merged (closed)            new Story (previous_story_id → old)
 
- Published flag (orthogonal):  unpublished ──[score ≥ bar ∧ relevant ∧ ¬hidden] or [pinned ∧ ¬hidden]──▶ published (sticky)
+ Published flag (orthogonal):  unpublished ──[score ≥ bar ∧ passes the Relevance check ∧ ¬hidden] or [pinned ∧ ¬hidden]──▶ published (sticky)
 
  summary_mode:  none ─publish─▶ haiku | fallback | links_only
                 fallback/links_only ─budget back ∧ active─▶ haiku
@@ -177,7 +184,7 @@ Singleton operational state [FR-035a], created by migration 0003. `id INTEGER PK
 | lease_until | INTEGER | run lock; a new run may start only if no `running` row has an unexpired lease |
 | stage | TEXT | last completed stage, in order: `fetched`, `embedded`, `matched`, `scored`, `maintained`, `summarized`, `alerted`; used for resuming |
 | config_version | TEXT | |
-| stats | TEXT | JSON: per-Source counts, Stories created/Bumped/Published/summarized, `paidSpend` (USD spent in this run per paid Source id) and `xNewItems` (new X Items stored so far in this run, kept across a fetch resume) |
+| stats | TEXT | JSON: per-Source counts, Stories created/Bumped/Published/summarized and `paidSpend` (USD spent in this run per paid Source id). The number of new X Items in a run is not kept here: the fetch stage counts them from `items` (that Source, `first_seen_at >= runs.started_at`), so a run that resumes after a crash still has the number |
 
 ### `run_sources`
 PK(`run_id`, `source_id`): `status` (`ok`\|`failed`\|`skipped_cap`), `fetched`, `new_items`, `error`.

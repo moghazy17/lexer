@@ -11,21 +11,32 @@ Spec Kit is the backbone. Matt Pocock's skills, the guard skills, the debate ski
 delegate skills plug into specific steps. Domain vocabulary is in `GLOSSARY.md`, binding decisions
 are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 
-## Where things stand (2026-12-25)
+## Where things stand (2026-12-27)
 
 | Item | State |
 |---|---|
 | Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99, so nothing is Published |
-| Production runs | Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fix in step A7 |
+| Production runs | Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fixed in step A7 |
 | X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
-| Calibration | Tool repaired: its replay matches production (step A6). Label after step A8 |
+| Calibration | Tool repaired: its replay matches production (step A6). Labelled on 2026-12-25; no setting meets every target (step A9) |
 | Summaries | Never run in production (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
 | CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
-| Features 2–5 | Not started. New order: web feed, own Discord and Telegram, email, WebMCP experiment |
+| Features 2–5 | Feature 2 is being specified (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
 
 **Who Lexer is for:** tech readers. It is a feed and a notifier for AI, dev tools, open source and
 security. Not general tech business, gadgets or science.
+
+### Parallel tracks
+
+Each track has its own worktree, branch and chat. Merge and deploy one track at a time; after each merge, the
+other branches merge `origin/main`. Each track has its own migration numbers, so gaps are fine.
+
+| Track | Worktree | Branch | Migrations |
+|---|---|---|---|
+| 1. Haiku on-topic check, then A10 | `lexer-relevance` | `feat/haiku-relevance` | 0008, 0009 |
+| 2. Web feed (Feature 2) | `lexer-web` | `002-web-feed` | 0010–0019 |
+| 3. Discord and Telegram (Feature 3) | created once Track 2's plan is approved, because it needs the Story page URLs | | from 0020 |
 
 This order comes from a review of the repo by Codex, GLM, Grok and Gemini on 2026-12-25, checked by Claude.
 
@@ -68,15 +79,16 @@ Merge PR #5 before anyone deploys from `main`. After the first January run:
 
 ```
 Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist
-account, and this month's X spend. Also check whether the CohereAI handle still exists.
+account, and this month's X spend.
 ```
 
 Two changes make the trial fair:
 
-- Trim the Watchlist. OpenAI, GoogleDeepMind, huggingface, GitHub and Cloudflare already reach
-  Lexer through free RSS feeds. Keep mostly labs that have no feed.
-- Use the first link that doesn't point to x.com or twitter.com. The adapter takes the first link of
-  any kind, which can be the post's own photo.
+- Trim the Watchlist to 14 accounts (done 2026-12-28). OpenAI, GoogleDeepMind, huggingface, GitHub and
+  Cloudflare already reach Lexer through free RSS feeds, and CohereAI never resolved to a user id. At the end
+  of January, also judge AWSCloud, nvidia and databricks, which may post mostly marketing.
+- Use the first link that doesn't point to x.com or twitter.com (done 2026-12-27). The adapter took the
+  first link of any kind, which can be the post's own photo.
 
 X is on trial for January. At the end of the month, count the good Stories only X found. If there
 are almost none, disable it and save $5 a month.
@@ -97,17 +109,17 @@ It now starts from the Stories production had on a date and replays each run fro
 `npm run calibrate -- --check` compares it with production: grouping, closed Stories, the Relevance
 check and Hot scores all matched for 2026-12-13 to 2026-12-25.
 
-### A7. Alerts, outside monitor and pre-push check
+### A7. Alerts, outside monitor and pre-push check (live 2026-12-26)
 
-**When:** after A6 · **Where:** branch `feat/a7-alerts` · **Who:** Cursor, Codex and GLM, reviewed by Claude; you create the monitor account
+**When:** after A6 · **Where:** branch `feat/a7-alerts` · **Who:** Cursor, Codex and GLM, reviewed by Claude
 
-Built, waiting for merge and deploy:
+Live:
 
 1. Every failed run raises an Admin alert, including an expired lease. A stalled pipeline repeats its
    alert every 9 hours.
 2. An alert when a paid Source spends money and stores 0 new Items.
-3. A ping to an outside monitor after each completed run. Create a free check (every 3 hours, 1 hour of
-   grace), then store its URL from `apps/pipeline`:
+3. A ping to an outside monitor after each completed run (every 3 hours, 1 hour of grace). To change its
+   URL, from `apps/pipeline`:
 
    ```
    ! npx wrangler secret put HEARTBEAT_URL
@@ -124,18 +136,15 @@ Built, waiting for merge and deploy:
 8. Tracked GitHub repos load four at a time.
 9. CI runs again, since the repo is public.
 
-Still open:
+7. Real, sanitized fixtures for the free Sources, next to the handwritten ones that cover edge cases.
 
-7. Replace handwritten Source fixtures with real, sanitized responses. X costs money to record, so do
-   that part after the budget resets on 2027-01-01.
+Still open: record X after the budget resets on 2027-01-01, because it costs money.
 
-After the deploy, check that a completed run pings the monitor and that `stats.stageMs` is filled.
-
-### A8. Match the scope: the Security Topic and stable baselines
+### A8. Match the scope: the Security Topic and stable baselines (live 2026-12-27)
 
 **When:** after A6 · **Where:** branch `feat/a8-scope` · **Who:** Gemini, reviewed by Claude
 
-Built, waiting for merge and deploy:
+Live:
 
 - A balanced set of 89 relevance examples was tried and dropped: on the A9 labels it was no better than
   the old one. The old examples stay until a model check replaces them.
@@ -180,8 +189,17 @@ pipeline had already joined, so read that as an upper bound. The Relevance check
 | 89 new examples (dropped), threshold -0.02 | 39.3% | 5.7% |
 | Claude Haiku, title, link and excerpt, held-out halves | 73-75% | 2% |
 
-The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: spec
-a Haiku on-topic check before Publishing. Testing Gemini Decision 2 was skipped (2026-12-25).
+The new examples are no better than the old ones. Testing Gemini Decision 2 was skipped (2026-12-25).
+
+**Haiku Relevance check (2026-12-27).** Built on branch `feat/haiku-relevance` (ADR-0011), waiting for
+merge and deploy. Haiku scores each Story near the bar before it can be Published, and the free check
+only decides when the $3 cap is reached or Haiku refuses twice. SC-007a is now 85% rejected and at most
+10% lost. After tuning, the same 316 labels give 91.4% and 6.8% (research R14), but those labels were used
+for tuning. After the deploy, with the bar still at 99:
+
+1. Let runs collect verdicts until 100 Stories have one.
+2. Label them without seeing Haiku's score, at least 30 off-topic. That result decides SC-007a.
+3. If it fails, change the wording, and label a new set.
 
 Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn't; opinion posts
 about AI aren't; maths, retro computing and hardware hobby posts aren't, unless they are about software or
@@ -194,8 +212,8 @@ settings only affect new Items: existing Stories stay as they are and stay unpub
 
 **When:** after A9 · **Where:** Claude Code · **Who:** Claude runs, you read the results
 
-1. Make one live Haiku call first. The request combines `thinking: disabled` with a low effort
-   setting, and the API has never been asked to accept that.
+1. Make one live summary call first. AI Gateway accepted `thinking: disabled` with a low effort setting
+   for the Relevance check on 2026-12-27, but the summary prompt and schema are still untested.
 2. Write 20–30 real Haiku summaries without Publishing the Stories. Test the Gemma fallback and
    links-only mode too.
 3. Read each one: correct, neutral, and no copied article text (SC-008).
@@ -479,7 +497,7 @@ Story page shows Headline, Topic, all source links and the Bump timeline.
 
 **When:** checks before every push, guards once before the PR · **Where:** same session · **Who:** Claude
 
-Before every push (a hook does this once step A7 is done):
+Before every push (the pre-push hook runs type check, lint and the domain tests):
 
 ```
 ! npm run typecheck && npm run lint && npm test

@@ -245,7 +245,8 @@ async function paidRun(http: Http, stats: RunStats = {}) {
   await env.DB.prepare('DELETE FROM watchlist').run();
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
   await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, since_id, added_at) VALUES ('alice', '42', '11', 0)").run();
-  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('known', 'x', '12', 'X post', ?)").bind(now).run();
+  // Seen by an earlier run, so it must not count as new in this one.
+  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('known', 'x', '12', 'X post', ?)").bind(now - 3 * 3_600_000).run();
   await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version, stats) VALUES ('paid', ?, ?, 'running', ?, 'test', ?)")
     .bind(now, now, now + 60_000, JSON.stringify(stats)).run();
   const ctx = { runId: 'paid', now, env: { ...env, X_BEARER: 'token' }, db: env.DB, cfg: seededConfig, stats: { ...stats }, http };
@@ -256,6 +257,7 @@ async function paidRun(http: Http, stats: RunStats = {}) {
 
 it('alerts when X spent money and stored 0 new Items, including after a partial fetch failure', async () => {
   await paidRun(new Http(async () => Response.json(tweets), { sleep: async () => undefined }));
+  expect(await env.DB.prepare("SELECT new_items FROM run_sources WHERE source_id = 'x'").first()).toEqual({ new_items: 0 });
   expect(contents).toEqual(['⚠️ Paid Source empty: X spent $0.005 in run paid and stored 0 new Items.']);
 });
 
@@ -276,19 +278,58 @@ it('records paid spend when X fails after charging, and a replayed alert stage d
   expect(contents).toHaveLength(1);
 });
 
+async function relevanceRun(id: string, relevance: { asked: number; answered: number } | undefined, at: number) {
+  const stats: RunStats = relevance === undefined ? {} : { relevance: { ...relevance, passed: 0, failed: 0, held: 0, free: 0 } };
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version, stats) VALUES (?, ?, ?, 'running', 0, 'test', ?)")
+    .bind(id, at, at, JSON.stringify(stats)).run();
+  await alertStage({ runId: id, now: at, env, db: env.DB, cfg: seededConfig, stats, http }, { alerter });
+}
+
+it('opens the Relevance check alert once at the third unanswered run, ignores runs that asked nothing, and recovers once', async () => {
+  await relevanceRun('r1', { asked: 3, answered: 0 }, now);
+  await relevanceRun('r2', { asked: 0, answered: 0 }, now + 1);
+  await relevanceRun('r3', undefined, now + 2);
+  await relevanceRun('r4', { asked: 2, answered: 0 }, now + 3);
+  expect(contents).toEqual([]);
+  await relevanceRun('r5', { asked: 4, answered: 0 }, now + 4);
+  expect(contents).toEqual(['⚠️ Relevance check down: Haiku gave no answer in 3 runs in a row. New Stories are held.']);
+  await relevanceRun('r6', { asked: 1, answered: 0 }, now + 5);
+  await relevanceRun('r7', { asked: 0, answered: 0 }, now + 6);
+  expect(contents).toHaveLength(1);
+  await relevanceRun('r8', { asked: 2, answered: 1 }, now + 7);
+  expect(contents[1]).toBe('✅ Relevance check recovered: Haiku is answering again.');
+  expect(await env.DB.prepare("SELECT resolved_at FROM alerts WHERE kind = 'relevance_unavailable' AND subject = 'haiku'").first())
+    .toEqual({ resolved_at: now + 7 });
+  await relevanceRun('r9', { asked: 2, answered: 2 }, now + 8);
+  expect(contents).toHaveLength(2);
+});
+
+it('a retried alerted stage does not send the Relevance check alert twice', async () => {
+  await relevanceRun('a', { asked: 1, answered: 0 }, now);
+  await relevanceRun('b', { asked: 1, answered: 0 }, now + 1);
+  await relevanceRun('c', { asked: 1, answered: 0 }, now + 2);
+  expect(contents).toHaveLength(1);
+  await alertStage({
+    runId: 'c', now: now + 2, env, db: env.DB, cfg: seededConfig,
+    stats: { relevance: { asked: 1, answered: 0, passed: 0, failed: 0, held: 0, free: 0 } }, http,
+  }, { alerter });
+  expect(contents).toHaveLength(1);
+  expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM alerts WHERE kind = 'relevance_unavailable'").first()).toEqual({ count: 1 });
+});
+
 it('resuming fetch keeps earlier paid spend and new Items so the empty alert is not invented or duplicated', async () => {
   await env.DB.prepare('DELETE FROM spend').run();
   await env.DB.prepare('DELETE FROM items').run();
   await env.DB.prepare('DELETE FROM watchlist').run();
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
-  await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, since_id, added_at) VALUES ('alice', '42', '11', 0)").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, since_id, added_at) VALUES ('alice', '42', '12', 0)").run();
+  // The Worker died after X Items and cursors were saved but before the fetch checkpoint: only paidSpend, which D1 holds, survived.
   await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version, stats) VALUES ('paid', ?, ?, 'running', ?, 'test', ?)")
-    .bind(now, now, now + 60_000, JSON.stringify({ paidSpend: { x: 0.005 }, xNewItems: 1 })).run();
+    .bind(now, now, now + 60_000, JSON.stringify({ paidSpend: { x: 0.005 } })).run();
   await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('kept', 'x', '12', 'X post', ?)").bind(now).run();
-  await env.DB.prepare("INSERT INTO run_sources (run_id, source_id, status, fetched, new_items) VALUES ('paid', 'x', 'ok', 1, 1)").run();
-  const ctx = { runId: 'paid', now, env: { ...env, X_BEARER: 'token' }, db: env.DB, cfg: seededConfig, stats: { paidSpend: { x: 0.005 }, xNewItems: 1 }, http: new Http(async () => Response.json({ data: [] }), { sleep: async () => undefined }) };
+  const ctx = { runId: 'paid', now: now + 1000, env: { ...env, X_BEARER: 'token' }, db: env.DB, cfg: seededConfig, stats: { paidSpend: { x: 0.005 } }, http: new Http(async () => Response.json({ data: [] }), { sleep: async () => undefined }) };
   await fetchStage(ctx);
-  expect(await env.DB.prepare("SELECT new_items FROM run_sources WHERE source_id = 'x'").first()).toEqual({ new_items: 1 });
+  expect(await env.DB.prepare("SELECT status, new_items FROM run_sources WHERE source_id = 'x'").first()).toEqual({ status: 'ok', new_items: 1 });
   await alertStage(ctx, { alerter });
   expect(contents).toEqual([]);
 });

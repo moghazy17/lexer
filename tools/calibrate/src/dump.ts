@@ -1,9 +1,12 @@
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { configFromSettings } from '../../../apps/pipeline/src/domain/config.js';
 import { normKeyFor } from '../../../apps/pipeline/src/domain/normKey.js';
 import { referenceSimilarity } from '../../../apps/pipeline/src/domain/relevance.js';
 import type { Arrival } from '../../../apps/pipeline/src/domain/storyEngine.js';
 import type { Baseline, Config, Ms, ReferenceSet, SourceKind, Vector } from '../../../apps/pipeline/src/domain/types.js';
+
+const seedSettings = createRequire(import.meta.url)('../../../apps/pipeline/seed/settings.json') as typeof import('../../../apps/pipeline/seed/settings.json');
 
 /** Vectors of any other model are dropped at load, so one constant stands for the loaded version. */
 export const VECTOR_VERSION = 'dump';
@@ -125,9 +128,19 @@ function loadRuns(db: DatabaseSync): DumpRun[] {
     failedSourceIds: new Set((failed.all(text(row, 'id')) as Row[]).map(source => text(source, 'source_id'))) }));
 }
 
+function loadDumpConfig(db: DatabaseSync): Config {
+  const settings = (db.prepare('SELECT key, value FROM settings').all() as Row[])
+    .map(row => ({ key: text(row, 'key'), value: text(row, 'value') }));
+  // Dumps written before the Haiku Relevance check lack these three settings.
+  for (const key of ['relevance.check_bar', 'relevance.pass_mark', 'relevance.max_checks_per_run'] as const) {
+    if (!settings.some(row => row.key === key)) settings.push({ key, value: JSON.stringify(seedSettings[key]) });
+  }
+  return configFromSettings(settings);
+}
+
 export function loadDump(db: DatabaseSync): Dump {
   return {
-    config: configFromSettings((db.prepare('SELECT key, value FROM settings').all() as Row[]).map(row => ({ key: text(row, 'key'), value: text(row, 'value') }))),
+    config: loadDumpConfig(db),
     runs: loadRuns(db), items: loadItems(db), stories: loadStories(db),
     bumps: (db.prepare('SELECT story_id, at FROM bumps ORDER BY at').all() as Row[]).map(row => ({ storyId: text(row, 'story_id'), at: number(row, 'at') })),
     baselines: (db.prepare('SELECT norm_key, median, mad, n, fitted_at FROM baselines ORDER BY fitted_at, run_id').all() as Row[]).map(row => ({
