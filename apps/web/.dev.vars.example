@@ -1,0 +1,2 @@
+# Set this Admin secret in the local .dev.vars file.
+ADMIN_EMAIL=

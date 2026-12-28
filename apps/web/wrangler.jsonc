@@ -14,6 +14,11 @@
       "migrations_dir": "../pipeline/migrations"
     }
   ],
+  "vars": {
+    // An empty Access setting means everyone is refused.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_ADMIN_AUD": ""
+  },
   "cache": { "enabled": true },
   "observability": { "enabled": true }
   // No custom domain until the Access applications exist (specs/002-web-feed/launch.md, later task).

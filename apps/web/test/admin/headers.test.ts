@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isAdminPath, withResponseHeaders } from '../../src/fetch';
+import { isAdminPath, withResponseHeaders } from '../../src/responseHeaders';
 
 it.each([
   ['/admin', true],
