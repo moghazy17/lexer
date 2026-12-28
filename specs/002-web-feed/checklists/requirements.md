@@ -32,4 +32,3 @@
 ## Notes
 
 - Cloudflare Web Analytics is named because the constitution fixes it.
-- The contact address for `/about` is still needed from the Admin; it doesn't block planning.

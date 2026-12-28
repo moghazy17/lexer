@@ -237,5 +237,6 @@ A reader, or a site owner who saw Lexer's fetches, learns what Lexer is, how it 
 - There is one Admin. The log needs no name.
 - A recurrence starts a new Story by design, so closed Stories are linked by "Previously" and can't be Merged.
 - Feature 1 already honours Pinned, hidden and Merged state. No change to the pipeline's code is expected; if one is needed, the Admin is asked first.
-- The contact address for `/about` comes from the Admin.
+- The contact address on `/about` is `hello@lexer.news`. The Admin creates that mailbox before launch.
+- The pipeline track changes Feature 1's links-only Headlines so they never use the text of an X post. It must land before anything is Published.
 - Out of scope: reader search, email, Channels, WebMCP, accounts, comments, per-Topic feeds, images, and undoing a Merge.

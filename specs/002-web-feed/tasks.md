@@ -31,7 +31,7 @@
 - [ ] T004 [P] [risky] Write `apps/pipeline/migrations/0010_web_feed.sql` per `data-model.md` (table `admin_actions`, setting `hot.badge`, two partial indexes). Prove with `EXPLAIN QUERY PLAN` in `apps/web/test/store/migration.test.ts` that Hot feed and Latest use the indexes, and that the pipeline's `loadConfig` still accepts the settings
 - [ ] T005 [P] [tests] Test-first: `apps/web/src/domain/feedPath.ts` (`feedPath`, `parsePage`, `parseTopic`, `parseDay`) per `contracts/modules.md` and `contracts/routes.md`, including `/page/1`, leading zeros, unknown Topics and impossible dates
 - [ ] T006 [tests] Write `apps/web/scripts/seed.ts` and `seed:local`: apply migrations to the local database, then insert deterministic sample Stories relative to a given time: 70+ Published across all Topics and several days, two Pinned, Hot and not Hot, closed, hidden, Merged twice in a chain, Published without Headline, not Published, with a previous Story, links-only, Items from every Source kind, a removed Item, an Item with a `javascript:` link, text containing HTML. It must refuse to run against a remote database. Depends on T004
-- [ ] T007 [risky] Write `apps/web/src/middleware.ts` for security and cache headers on every response, errors included, per `contracts/routes.md` (Headers). Reader errors answer 503 with a short page, `no-store`, and no details. Tests in `apps/web/test/admin/headers.test.ts`
+- [ ] T007 [risky] Write `apps/web/src/middleware.ts` for security and cache headers on every response, errors included, per `contracts/routes.md` (Headers). Reader errors answer 503 with a short page, `no-store`, and no details. The Astro adapter adds its own default Cloudflare cache headers: prove on the built Worker that ours win. Tests in `apps/web/test/admin/headers.test.ts`
 - [ ] T008 [P] [ui] Create `apps/web/src/layouts/Page.astro`, `src/styles/site.css` and header, footer and not-found components: compact list look, light and dark from the reader's system, usable from 320 px, skip link, visible focus, canonical address, link previews, feed discovery links, Cloudflare Web Analytics only when `WEB_ANALYTICS_TOKEN` is set, `src/pages/404.astro` and `src/pages/500.astro`
 - [ ] T009 [feature] Add `apps/web/playwright.config.ts` (builds, seeds a fresh local database, starts `astro preview`; phone and desktop sizes), a first smoke test in `apps/web/e2e/smoke.spec.ts`, and a parallel `web` job in `.github/workflows/ci.yml` that runs `astro check` and Playwright and uploads the report on failure. Depends on T006
 
@@ -101,15 +101,15 @@
 
 **Goal**: about and privacy pages. **Independent test**: both open from every footer and their claims are true.
 
-- [ ] T031 [US6] [ui] Create `apps/web/src/pages/about.astro` and `privacy.astro` (FR-022, FR-023). Needs the contact address from the Admin
+- [ ] T031 [US6] [ui] Create `apps/web/src/pages/about.astro` and `privacy.astro` (FR-022, FR-023). The contact address is `hello@lexer.news`; the Admin creates that mailbox before launch
 - [ ] T032 [US6] [tests] Playwright: `apps/web/e2e/pages.spec.ts`: footer links, no cookies set, no third-party requests, and axe checks (WCAG 2.2 AA, light and dark) on every page type
 
 ---
 
 ## Phase 9: Polish and launch
 
-- [ ] T033 [claude] Look at every page in a browser on phone and desktop sizes, light and dark, and send fixes to the lanes; run `npx e2e explore` before the release
-- [ ] T034 [P] [claude] Write `apps/web/README.md` and `specs/002-web-feed/launch.md` (Access applications first, then migration, deploy, custom domain, checks, private test, W3C feed check, public launch, removing testers' emails, outside check for the home page), and update `docs/PLAYBOOK.md`
+- [ ] T033 [claude] Look at every page in a browser on phone and desktop sizes, light and dark, and send fixes to the lanes; measure the home page on a throttled phone profile against SC-001 (2.5 s); run `npx e2e explore` before the release
+- [ ] T034 [P] [claude] Write `apps/web/README.md` and `specs/002-web-feed/launch.md` (Access applications first, with a 24-hour session for `/admin`, then migration, deploy, custom domain, checks, private test, W3C feed check, public launch, removing testers' emails, outside check for the home page), and update `docs/PLAYBOOK.md`, its delegation table included
 - [ ] T035 [claude] Run `test-guard`, `clean-code-guard`, `docs-guard` and `code-review` on the whole diff against `main`, and fix what they find
 - [ ] T036 [claude] Open the PR and stop for the Admin's approval to merge
 - [ ] T037 [claude] With the Admin's approval for each step: follow `specs/002-web-feed/launch.md` up to the private site

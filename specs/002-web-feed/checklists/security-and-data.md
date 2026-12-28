@@ -45,7 +45,7 @@ Claude ticked an item only where the documents answer it. "Added" marks a gap th
 - [x] CHK023 Is "never show copied article text" specific about excerpts, titles and X posts? [Clarity, Spec §FR-003, §FR-014]
 - [x] CHK024 Is the display of removed Items defined? [Edge Case, Spec §Edge Cases]
 - [x] CHK025 Is it specified how a site owner asks for a removal? [Completeness, Spec §FR-022]
-- [ ] CHK026 Do Feature 1's links-only Headlines agree with "no text of X posts"? [Conflict, Spec §FR-003] **Open.** When no summary can be written, the pipeline uses the longest Item title as the Headline. For a Story with an X Item, that can be the post's own text. The fix belongs in `apps/pipeline`, so it needs the Admin's decision.
+- [ ] CHK026 Do Feature 1's links-only Headlines agree with "no text of X posts"? [Conflict, Spec §FR-003] **Open.** When no summary can be written, the pipeline uses the longest Item title as the Headline. For a Story with an X Item, that can be the post's own text. The fix belongs in `apps/pipeline`, so the pipeline track makes it (Admin's decision, 2026-12-28).
 
 ## Notes
 
