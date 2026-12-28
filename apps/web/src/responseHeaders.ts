@@ -18,21 +18,27 @@ const securityHeaders = {
 
 const adminPrefix = /^\/+admin(?:[/;]|$)/i;
 
-export function isAdminPath(pathname: string): boolean {
-  for (let depth = 0; depth < 10; depth++) {
+function reachesAdmin(pathname: string, decode: (path: string) => string): boolean {
+  for (let depth = 0; depth <= 10; depth++) {
     const path = pathname.replaceAll('\\', '/').replace(/\/{2,}/g, '/');
-    if (!path.startsWith('/') || adminPrefix.test(path) || /[?#\s\0]/u.test(path)) return true;
-    if (!path.includes('%')) {
-      const normalized = new URL(`https://lexer.news${path}`).pathname;
-      return adminPrefix.test(normalized);
-    }
+    if (adminPrefix.test(path) || adminPrefix.test(new URL(`https://lexer.news/${path}`).pathname)) return true;
+    let decoded: string;
     try {
-      pathname = decodeURIComponent(path);
-    } catch {
-      return true;
+      decoded = decode(pathname);
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+      return /admin/i.test(pathname);
     }
+    if (decoded === pathname) return false;
+    pathname = decoded;
   }
-  return true;
+  return /admin/i.test(pathname);
+}
+
+export function isAdminPath(pathname: string): boolean {
+  // Astro 7.5 uses repeated decodeURI. Preserve the guard for encoded
+  // separators as well, since decoding those can change which segment a '..' removes.
+  return reachesAdmin(pathname, decodeURI) || reachesAdmin(pathname, decodeURIComponent);
 }
 
 export function withResponseHeaders(request: Request, response: Response): Response {

@@ -30,24 +30,12 @@ async function readForm(request: Request): Promise<URLSearchParams | undefined> 
       bytes.set(chunk, offset);
       offset += chunk.byteLength;
     }
-  } catch {
-    return;
   } finally {
     reader.releaseLock();
   }
   const encoded = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(0, offset));
   // A leading '?' belongs to the first field name in a form body.
   return new URLSearchParams(`&${encoded}`);
-}
-
-async function doneCode(db: D1Database, action: AdminAction): Promise<DoneCode> {
-  if (action.kind === 'pin') {
-    const story = await db.prepare('SELECT published_at FROM stories WHERE id = ?')
-      .bind(action.storyId).first<{ published_at: number | null }>();
-    if (!story) throw new Error('Missing Story after Pin');
-    if (story.published_at === null) return 'pinned_next_run';
-  }
-  return doneCodes[action.kind];
 }
 
 export async function ALL({ request }: Pick<APIContext, 'request'>): Promise<Response> {
@@ -61,5 +49,6 @@ export async function ALL({ request }: Pick<APIContext, 'request'>): Promise<Res
 
   const outcome = await applyAction(env.DB, action, Date.now());
   if (!outcome.ok) return redirect(`refused=${outcome.reason}`);
-  return redirect(`done=${await doneCode(env.DB, action)}`);
+  const done = outcome.pinIsPublished === false ? 'pinned_next_run' : doneCodes[action.kind];
+  return redirect(`done=${done}`);
 }

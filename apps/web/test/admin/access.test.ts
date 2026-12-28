@@ -155,15 +155,27 @@ it('returns the same protected 403 for a missing and a forged assertion', async 
   expect(missing?.headers.get('X-Content-Type-Options')).toBe('nosniff');
 });
 
-it.each(['/admin/', '/admin/actions', '/admin/missing', '//admin', '/Admin', '/%61dmin', '/x/../admin', '/admin;x'])(
+it.each([
+  '/admin/', '/admin/actions', '/admin/missing', '//admin', '/Admin', '/%61dmin', '/x/../admin', '/admin;x',
+  '///admin//actions', '/%61dmin%2fmerge', '/%252f%2561dmin', '/%5cadmin', '/topics%2f..%2fadmin',
+  '/topics%5c..%5cadmin', '/topics/%252e%252e/%61dmin', '/topics%2fmodels/%252e%252e/admin',
+  '/%2561dmin%252factions', '/ad%09min', '/admin%20', '/admin%3fstate=pinned', '/admin%23actions', '/admin%3bignored',
+  '/admin/%zz', '/topics/AdMiN%zz',
+])(
   'refuses the Admin address %s without an assertion',
   async (path) => {
     expect((await refuseRequest(request(undefined, path), settings))?.status).toBe(403);
   },
 );
 
-it('lets reader requests and verified Admin requests continue to routing', async () => {
-  expect(await refuseRequest(request(undefined, '/'), settings)).toBeUndefined();
+it.each(['/', '/page/2%20', '/stories/s_x%20', '/page/%zz', '/page/2%3fextra', '/stories/s_x%23extra'])(
+  'lets the reader address %s continue to routing',
+  async (path) => {
+    expect(await refuseRequest(request(undefined, path), settings)).toBeUndefined();
+  },
+);
+
+it('lets a verified Admin request continue to routing', async () => {
   expect(await refuseRequest(request(await signedToken()), settings)).toBeUndefined();
 });
 

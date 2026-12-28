@@ -60,6 +60,8 @@ it('accepts a replay once and refuses reusing that id for a different action', a
   redirects(await submit(pin), 'done=pinned_next_run');
   redirects(await submit({ ...pin, action: 'unpin', id: crypto.randomUUID() }), 'done=unpinned');
   redirects(await submit(pin), 'done=pinned_next_run');
+  await db.prepare('UPDATE stories SET published_at = 1 WHERE id = ?').bind(a).run();
+  redirects(await submit(pin), 'done=pinned');
   redirects(await submit({ ...pin, action: 'hide' }), 'refused=id_reused');
   expect(await db.prepare('SELECT pinned, hidden FROM stories WHERE id = ?').bind(a).first())
     .toEqual({ pinned: 0, hidden: 0 });
@@ -143,6 +145,18 @@ it.each([10_240, 10_241])('enforces the limit on a %i-byte body without a Conten
   });
   const request = new Request(address, { method: 'POST', headers: { 'Content-Type': contentType }, body });
   redirects(await ALL({ request }), bytes === 10_240 ? 'done=pinned_next_run' : 'refused=invalid_form');
+});
+
+it('propagates a failed form body read to middleware', async () => {
+  const readError = new Error('Could not read form body');
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.error(readError);
+    },
+  });
+  const request = new Request(address, { method: 'POST', headers: { 'Content-Type': contentType }, body });
+  await expect(ALL({ request })).rejects.toBe(readError);
+  expect(await logCount()).toBe(0);
 });
 
 it.each(['GET', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'])('returns 405 for %s without changing the Story', async method => {

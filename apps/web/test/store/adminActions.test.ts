@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it, vi } from 'vitest';
 import settings from '../../../pipeline/seed/settings.json';
 import { configFromSettings } from '../../../pipeline/src/domain/config.js';
+import { STORY_INACTIVITY_MS } from '../../../pipeline/src/domain/lifetime.js';
 import { RELEVANCE_PROMPT_VERSION } from '../../../pipeline/src/domain/relevancePrompt.js';
 import { advance } from '../../../pipeline/src/domain/storyEngine.js';
 import type { RelevanceJudge } from '../../../pipeline/src/ports/relevanceJudge.js';
@@ -91,6 +92,14 @@ it('refuses when a backdated match could close the survivor before the Merge', a
 });
 
 it.each([
+  [0, { ok: true }],
+  [1, { ok: false, reason: 'survivor_may_close_before_merge' }],
+])('matches the Story lifetime at %i ms past its boundary', async (offset, outcome) => {
+  await db.prepare('UPDATE stories SET last_activity_at = ?').bind(now - STORY_INACTIVITY_MS - offset).run();
+  expect(await applyAction(db, merge, now)).toEqual(outcome);
+});
+
+it.each([
   ['pin', 'not_active_or_published', "UPDATE stories SET state = 'closed' WHERE id = 'a'"],
   ['pin', 'already_merged', "UPDATE stories SET merged_into = 'b' WHERE id = 'a'"],
   ['hide', 'already_merged', "UPDATE stories SET merged_into = 'b' WHERE id = 'a'"],
@@ -105,15 +114,15 @@ it.each(['pin', 'unpin', 'hide', 'unhide'] as const)('refuses %s on a missing St
 });
 
 it.each([
-  ['pin', "state = 'active'", 'pinned', 1],
-  ['pin', "state = 'closed', published_at = 1", 'pinned', 1],
-  ['unpin', "state = 'closed', merged_into = 'b', pinned = 1", 'pinned', 0],
-  ['hide', "state = 'closed'", 'hidden', 1],
-  ['unhide', 'hidden = 1', 'hidden', 0],
-] as const)('%s changes %s and logs the action', async (kind, initial, column, expected) => {
+  ['pin', "state = 'active'", 'pinned', 1, { ok: true, pinIsPublished: false }],
+  ['pin', "state = 'closed', published_at = 1", 'pinned', 1, { ok: true, pinIsPublished: true }],
+  ['unpin', "state = 'closed', merged_into = 'b', pinned = 1", 'pinned', 0, { ok: true }],
+  ['hide', "state = 'closed'", 'hidden', 1, { ok: true }],
+  ['unhide', 'hidden = 1', 'hidden', 0, { ok: true }],
+] as const)('%s changes %s and logs the action', async (kind, initial, column, expected, outcome) => {
   await db.prepare(`UPDATE stories SET ${initial} WHERE id = 'a'`).run();
   const before = await rows('SELECT * FROM stories ORDER BY id');
-  expect(await applyAction(db, { ...pin, kind }, now)).toEqual({ ok: true });
+  expect(await applyAction(db, { ...pin, kind }, now)).toEqual(outcome);
   expect(await rows('SELECT * FROM stories ORDER BY id')).toEqual([{ ...before[0], [column]: expected }, before[1]]);
   expect(await rows('SELECT * FROM admin_actions')).toEqual([
     { id: pin.id, at: now, action: kind, story_id: 'a', survivor_id: null, moved_items: null },
@@ -122,23 +131,24 @@ it.each([
 
 it('accepts simultaneous submissions of the same form once and leaves a later unpin in place', async () => {
   expect(await Promise.all([applyAction(db, pin, now), applyAction(db, pin, now)]))
-    .toEqual([{ ok: true }, { ok: true }]);
+    .toEqual([{ ok: true, pinIsPublished: false }, { ok: true, pinIsPublished: false }]);
   expect(await rows('SELECT id FROM admin_actions')).toEqual([{ id: pin.id }]);
   expect(await applyAction(db, { ...pin, id: merge.id, kind: 'unpin' }, now + 1)).toEqual({ ok: true });
+  await db.prepare("UPDATE stories SET published_at = 1 WHERE id = 'a'").run();
   const before = await snapshot();
-  expect(await applyAction(db, pin, now)).toEqual({ ok: true });
+  expect(await applyAction(db, pin, now)).toEqual({ ok: true, pinIsPublished: true });
   expect(await snapshot()).toBe(before);
   expect(await rows("SELECT pinned FROM stories WHERE id = 'a'")).toEqual([{ pinned: 0 }]);
 });
 
 it('logs a new form that repeats the same Pin', async () => {
-  expect(await applyAction(db, pin, now)).toEqual({ ok: true });
-  expect(await applyAction(db, { ...pin, id: merge.id }, now)).toEqual({ ok: true });
+  expect(await applyAction(db, pin, now)).toEqual({ ok: true, pinIsPublished: false });
+  expect(await applyAction(db, { ...pin, id: merge.id }, now)).toEqual({ ok: true, pinIsPublished: false });
   expect(await rows('SELECT id FROM admin_actions ORDER BY id')).toEqual([{ id: merge.id }, { id: pin.id }]);
 });
 
 it('refuses an id reused for another action, Story or survivor', async () => {
-  expect(await applyAction(db, pin, now)).toEqual({ ok: true });
+  expect(await applyAction(db, pin, now)).toEqual({ ok: true, pinIsPublished: false });
   await refuses({ ...pin, kind: 'unpin' }, 'id_reused');
   await refuses({ ...pin, storyId: 'b' }, 'id_reused');
   await putStory(db, { id: 'c' });
@@ -368,7 +378,7 @@ it.each(relevanceCases.flatMap(([kind, initial, candidate]) =>
   if (kind === 'merge' && !resume) {
     expect(await applyAction(db, action, actionAt)).toEqual({ ok: false, reason: 'run_in_progress' });
   } else {
-    expect(await applyAction(db, action, actionAt)).toEqual({ ok: true });
+    expect(await applyAction(db, action, actionAt)).toEqual(kind === 'pin' ? { ok: true, pinIsPublished: false } : { ok: true });
   }
   const scoring = resume ? await startRun(now, actionAt + 1) : { ctx };
   if ('lease' in scoring) expect(scoring.lease.stage).toBe('matched');

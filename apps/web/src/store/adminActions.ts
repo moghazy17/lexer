@@ -6,7 +6,7 @@ export type AdminAction = StoryAction | MergeAction;
 
 type Refusal = MergeRefusal | 'not_found' | 'not_active_or_published' | 'id_reused' | 'state_changed'
   | 'survivor_may_close_before_merge' | 'merge_time_out_of_order';
-type ActionOutcome = { ok: true } | { ok: false; reason: Refusal };
+type ActionOutcome = { ok: true; pinIsPublished?: boolean } | { ok: false; reason: Refusal };
 
 const request = `
   WITH requested(id, kind, story_id, survivor_id, at) AS (VALUES (?, ?, ?, ?, ?))
@@ -188,15 +188,24 @@ function explainRefusal(kind: AdminAction['kind'], stories: RefusalState): Refus
 }
 
 export async function applyAction(db: D1Database, action: AdminAction, now: number): Promise<ActionOutcome> {
-  const [log] = await db.batch([
+  const pinStatus = action.kind === 'pin'
+    ? [db.prepare('SELECT published_at FROM stories WHERE id = ?').bind(action.storyId)]
+    : [];
+  const outcomes = await db.batch<{ published_at: number | null }>([
     logAction(db, action, now),
     ...actionEffects(db, action, now),
     db.prepare(`UPDATE admin_actions SET at = ? WHERE ${pendingAction}`).bind(now, action.id),
+    ...pinStatus,
   ]);
-  if (log?.meta.changes === 1) return { ok: true };
-
-  const stories = await refusalState(db, action, now);
-  if (!stories) throw new Error('Missing Admin action refusal state');
-  if (stories.replay === 1) return { ok: true };
-  return { ok: false, reason: stories.replay === 0 ? 'id_reused' : explainRefusal(action.kind, stories) };
+  if (outcomes[0]?.meta.changes !== 1) {
+    const stories = await refusalState(db, action, now);
+    if (!stories) throw new Error('Missing Admin action refusal state');
+    if (stories.replay !== 1) {
+      return { ok: false, reason: stories.replay === 0 ? 'id_reused' : explainRefusal(action.kind, stories) };
+    }
+  }
+  if (action.kind !== 'pin') return { ok: true };
+  const story = outcomes.at(-1)?.results[0];
+  if (!story) throw new Error('Missing Story after Pin');
+  return { ok: true, pinIsPublished: story.published_at !== null };
 }
