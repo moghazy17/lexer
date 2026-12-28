@@ -2,6 +2,7 @@ import { isStoryId, type Topic } from '@lexer/shared';
 import type { Bump } from '../domain/bumpTimeline.js';
 import type { FeedView } from '../domain/feedPath.js';
 import type { StoryItem } from '../domain/itemLabel.js';
+import type { FeedStory } from '../feeds/types.js';
 
 export interface ListedStory {
   id: string;
@@ -18,6 +19,12 @@ export interface ListedStory {
 export interface ArchiveDay {
   day: string;
   count: number;
+}
+
+export interface SitemapStory {
+  id: string;
+  publishedAt: number;
+  lastActivityAt: number;
 }
 
 export interface StoryPage extends ListedStory {
@@ -59,6 +66,20 @@ interface ArchiveDayRow {
   count: number;
 }
 
+interface FeedStoryRow {
+  id: string;
+  headline: string;
+  summary: string | null;
+  topic: Topic;
+  published_at: number;
+}
+
+interface SitemapStoryRow {
+  id: string;
+  published_at: number;
+  last_activity_at: number;
+}
+
 interface StoryItemRow {
   source_kind: StoryItem['sourceKind'];
   source_key: string;
@@ -77,6 +98,7 @@ interface BumpSourceRow {
 
 const pageSize = 30;
 const archiveDayCap = 500;
+export const sitemapPageSize = 10_000;
 // Bad Merge rows can cycle; the walk must stop even then.
 const mergeWalkLimit = 32;
 
@@ -84,6 +106,15 @@ const mergeWalkLimit = 32;
 function readerVisible(table: 'stories' | 'previous'): string {
   return `${table}.published_at IS NOT NULL AND ${table}.hidden = 0
     AND ${table}.merged_into IS NULL AND ${table}.headline IS NOT NULL`;
+}
+
+function visibleStoriesSql(columns: string, clauses = ''): string {
+  return `
+    SELECT ${columns}
+    FROM stories
+    WHERE ${readerVisible('stories')}
+    ${clauses}
+  `;
 }
 
 const sourceCount = `(
@@ -135,13 +166,10 @@ function parseHotLevel(value: string | undefined): number {
 
 function feedSql(view: FeedView): string {
   const { condition, order } = view.tab === 'hot' ? hotFeed : latest;
-  return `
-    SELECT ${listedColumns}
-    FROM stories
-    WHERE ${readerVisible('stories')} ${condition} ${view.topic ? 'AND topic = ?' : ''}
-    ORDER BY ${order}
-    LIMIT ? OFFSET ?
-  `;
+  return visibleStoriesSql(
+    listedColumns,
+    `${condition} ${view.topic ? 'AND topic = ?' : ''} ORDER BY ${order} LIMIT ? OFFSET ?`,
+  );
 }
 
 export async function listFeed(
@@ -290,24 +318,62 @@ function storyItem(row: StoryItemRow): StoryItem {
   };
 }
 
-const archiveDaysSql = `
-  SELECT strftime('%Y-%m-%d', published_at / 1000, 'unixepoch') AS day, COUNT(*) AS count
-  FROM stories
-  WHERE ${readerVisible('stories')}
-  GROUP BY day
-  ORDER BY day DESC
-`;
+const archiveDaysSql = visibleStoriesSql(
+  "strftime('%Y-%m-%d', published_at / 1000, 'unixepoch') AS day, COUNT(*) AS count",
+  'GROUP BY day ORDER BY day DESC',
+);
 
 function archiveDaySql(topic: Topic | undefined): string {
-  return `
-    SELECT ${listedColumns}
-    FROM stories
-    WHERE ${readerVisible('stories')}
-      AND published_at >= ? AND published_at < ?
-      ${topic ? 'AND topic = ?' : ''}
-    ORDER BY published_at DESC, id
-    LIMIT ?
-  `;
+  return visibleStoriesSql(
+    listedColumns,
+    `AND published_at >= ? AND published_at < ? ${topic ? 'AND topic = ?' : ''} ORDER BY published_at DESC, id LIMIT ?`,
+  );
+}
+
+const recentStoriesSql = visibleStoriesSql(
+  'id, headline, summary, topic, published_at',
+  'ORDER BY published_at DESC, id LIMIT ?',
+);
+
+const visibleStoryCountSql = visibleStoriesSql('COUNT(*) AS count');
+
+// Reverse scan of stories_latest_idx (published_at DESC, id) keeps older Stories in their file without sorting.
+const sitemapStoriesSql = visibleStoriesSql(
+  'id, published_at, last_activity_at',
+  'ORDER BY published_at ASC, id DESC LIMIT ? OFFSET ?',
+);
+
+export async function listRecent(db: D1Database, limit: number): Promise<FeedStory[]> {
+  if (!Number.isInteger(limit) || limit <= 0) return [];
+  const { results } = await db.prepare(recentStoriesSql).bind(limit).all<FeedStoryRow>();
+  return results.map(row => ({
+    id: row.id,
+    headline: row.headline,
+    ...(row.summary ? { summary: row.summary } : {}),
+    topic: row.topic,
+    publishedAt: row.published_at,
+  }));
+}
+
+export async function countSitemapFiles(db: D1Database, filesOf = sitemapPageSize): Promise<number> {
+  const row = await db.prepare(visibleStoryCountSql).first<{ count: number }>();
+  const count = row?.count ?? 0;
+  return count === 0 ? 0 : Math.ceil(count / filesOf);
+}
+
+export async function listSitemapStories(
+  db: D1Database,
+  file: number,
+  filesOf = sitemapPageSize,
+): Promise<SitemapStory[]> {
+  if (!Number.isInteger(file) || file < 1) return [];
+  const offset = (file - 1) * filesOf;
+  const { results } = await db.prepare(sitemapStoriesSql).bind(filesOf, offset).all<SitemapStoryRow>();
+  return results.map(row => ({
+    id: row.id,
+    publishedAt: row.published_at,
+    lastActivityAt: row.last_activity_at,
+  }));
 }
 
 export async function listArchiveDays(db: D1Database): Promise<ArchiveDay[]> {

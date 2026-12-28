@@ -92,7 +92,7 @@
 **Goal**: RSS, JSON feed, sitemap, robots.txt. **Independent test**: outputs parse and follow their formats.
 
 - [x] T028 [P] [US5] [tests] Test-first: `apps/web/src/feeds/rss.ts`, `jsonFeed.ts` and `sitemap.ts` per `contracts/routes.md`: escaping, permanent identity, missing summary, illegal XML characters, valid dates
-- [ ] T029 [US5] [feature] Add `listRecent` and sitemap queries to `apps/web/src/store/readerStories.ts`, and the routes `feed.xml`, `feed.json`, `sitemap.xml`, `sitemaps/pages.xml`, `sitemaps/stories-[n].xml` and `robots.txt` in `apps/web/src/pages/`. Depends on T010, T028
+- [x] T029 [US5] [feature] Add `listRecent` and sitemap queries to `apps/web/src/store/readerStories.ts`, and the routes `feed.xml`, `feed.json`, `sitemap.xml`, `sitemaps/pages.xml`, `sitemaps/stories-[n].xml` and `robots.txt` in `apps/web/src/pages/`. Depends on T010, T028
 - [ ] T030 [US5] [tests] Playwright: `apps/web/e2e/feeds.spec.ts`: each address answers with the right type, feeds are discoverable, and no Story that readers can't see is in any of them
 
 ---
