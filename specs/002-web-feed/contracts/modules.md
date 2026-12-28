@@ -3,6 +3,7 @@
 ## `packages/shared`
 
 ```ts
+isStoryId(value: string): boolean  // 's_' and a 26-character ULID; the builders throw on anything else
 storyPath(id: string): string      // '/stories/s_…'
 storyUrl(id: string): string       // 'https://lexer.news/stories/s_…'
 ```
@@ -12,6 +13,7 @@ storyUrl(id: string): string       // 'https://lexer.news/stories/s_…'
 ```ts
 // feedPath.ts: the only code that builds or reads list addresses
 type FeedView = { tab: 'hot' | 'latest'; topic?: Topic; page: number };
+TOPICS: readonly Topic[];                        // display order
 feedPath(view: FeedView): string;
 parsePage(value: string): number | undefined;     // '2' yes; '0', '02', 'x' no
 parseTopic(value: string): Topic | undefined;

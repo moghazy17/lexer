@@ -1,0 +1,54 @@
+import { expect, it } from 'vitest';
+import { TOPICS, feedPath, parseDay, parsePage, parseTopic, type FeedView } from '../../src/domain/feedPath.js';
+
+it.each([
+  [{ tab: 'hot', page: 1 }, '/'],
+  [{ tab: 'hot', page: 3 }, '/page/3'],
+  [{ tab: 'hot', topic: 'Security', page: 1 }, '/topics/security'],
+  [{ tab: 'hot', topic: 'Security', page: 3 }, '/topics/security/page/3'],
+  [{ tab: 'latest', page: 1 }, '/latest'],
+  [{ tab: 'latest', page: 3 }, '/latest/page/3'],
+  [{ tab: 'latest', topic: 'Security', page: 1 }, '/latest/topics/security'],
+  [{ tab: 'latest', topic: 'Security', page: 3 }, '/latest/topics/security/page/3'],
+] as const)('builds %j as %s', (view: FeedView, path: string) => {
+  expect(feedPath(view)).toBe(path);
+});
+
+it('lists the Topics in display order', () => {
+  expect(TOPICS).toEqual(['Models', 'Tools', 'Repos', 'Security', 'Industry']);
+});
+
+it.each([['1', 1], ['2', 2], ['100000', 100000]] as const)('parses page %s as %i', (value, page) => {
+  expect(parsePage(value)).toBe(page);
+});
+
+it.each(['0', '02', '-1', '1.5', '1e3', '', ' 2', '2 ', '+2', 'x', '100001'])('rejects page %j', value => {
+  expect(parsePage(value)).toBeUndefined();
+});
+
+it.each([
+  ['models', 'Models'],
+  ['tools', 'Tools'],
+  ['repos', 'Repos'],
+  ['security', 'Security'],
+  ['industry', 'Industry'],
+] as const)('parses Topic %s as %s', (value, topic) => {
+  expect(parseTopic(value)).toBe(topic);
+});
+
+it.each(['Security', 'SECURITY', 'security ', '', 'ai', 'security/models'])('rejects Topic %j', value => {
+  expect(parseTopic(value)).toBeUndefined();
+});
+
+it.each([
+  ['2026-12-27', 1798329600000, 1798416000000],
+  ['2024-02-29', 1709164800000, 1709251200000],
+  ['2026-12-31', 1798675200000, 1798761600000],
+] as const)('parses day %s as the UTC range from %i to %i, end exclusive', (day, start, end) => {
+  expect(parseDay(day)).toEqual({ start, end });
+});
+
+it.each(['2026-02-30', '2026-2-3', '20261227', '2026-02-29', '2026-13-01', '2026-00-10', '2026-01-00',
+  '2026-01-32', '', '2026-12-27T00:00:00Z', '2026-12-27\n', '2026/12/27'])('rejects day %j', value => {
+  expect(parseDay(value)).toBeUndefined();
+});

@@ -79,6 +79,7 @@ specs/002-web-feed/
 └── tasks.md                 # next step
 
 packages/shared/src/
+├── index.ts                 # package entry
 ├── types.ts                 # existing
 └── storyUrl.ts              # storyPath, storyUrl
 
