@@ -1,0 +1,137 @@
+---
+import { env } from 'cloudflare:workers';
+import { statusMessage } from '../../admin/messages.js';
+import AdminStoryRow from '../../components/admin/AdminStoryRow.astro';
+import { parsePage } from '../../domain/feedPath.js';
+import Page from '../../layouts/Page.astro';
+import { listAdminStories } from '../../store/adminStories.js';
+
+type AdminState = 'published' | 'unpublished' | 'hidden' | 'pinned';
+
+const validStates: readonly AdminState[] = ['published', 'unpublished', 'hidden', 'pinned'];
+
+const searchParams = Astro.url.searchParams;
+const rawState = searchParams.get('state')?.trim() || undefined;
+let state: AdminState | undefined;
+if (rawState !== undefined) {
+  if (!validStates.includes(rawState as AdminState)) {
+    return Astro.rewrite('/404');
+  }
+  state = rawState as AdminState;
+}
+
+const rawPage = searchParams.get('page');
+let page = 1;
+if (rawPage !== null && rawPage !== '') {
+  const parsed = parsePage(rawPage);
+  if (parsed === undefined) {
+    return Astro.rewrite('/404');
+  }
+  page = parsed;
+}
+
+const rawQuery = searchParams.get('q') ?? '';
+const words = rawQuery.trim() || undefined;
+const status = statusMessage(searchParams.get('done'), searchParams.get('refused'));
+
+const { stories, hasNext } = await listAdminStories(env.DB, { state, words, page });
+
+function adminHref(nextState: AdminState | undefined, nextWords: string | undefined, nextPage = 1): string {
+  const params = new URLSearchParams();
+  if (nextState) params.set('state', nextState);
+  if (nextWords) params.set('q', nextWords);
+  if (nextPage > 1) params.set('page', String(nextPage));
+  const query = params.toString();
+  return query ? `/admin?${query}` : '/admin';
+}
+
+const stateLinks: readonly { label: string; value: AdminState | undefined }[] = [
+  { label: 'All', value: undefined },
+  { label: 'Published', value: 'published' },
+  { label: 'Not Published', value: 'unpublished' },
+  { label: 'Hidden', value: 'hidden' },
+  { label: 'Pinned', value: 'pinned' },
+];
+---
+
+<Page title="Admin" canonicalPath="/admin" noIndex={true}>
+  <div class="admin-page">
+    <div class="admin-header">
+      <h1>Admin</h1>
+    </div>
+
+    {status && (
+      <p
+        class:list={[
+          'admin-status',
+          status.kind === 'refused' ? 'admin-status-refused' : 'admin-status-done',
+        ]}
+        role="status"
+      >
+        {status.text}
+      </p>
+    )}
+
+    <div class="admin-controls">
+      <nav class="topic-chips admin-state-links" aria-label="Story state">
+        {stateLinks.map((link) => (
+          <a
+            href={adminHref(link.value, words)}
+            aria-current={state === link.value ? 'page' : undefined}
+          >
+            {link.label}
+          </a>
+        ))}
+      </nav>
+
+      <form class="admin-search-form" method="get" action="/admin">
+        {state && <input type="hidden" name="state" value={state} />}
+        <label class="admin-field-label" for="admin-q">Search Stories</label>
+        <div class="admin-search-row">
+          <input
+            id="admin-q"
+            class="admin-input"
+            type="search"
+            name="q"
+            value={rawQuery}
+            placeholder="Words in Headline or Item titles"
+          />
+          <button class="admin-btn admin-btn-primary" type="submit">Search</button>
+          {words && (
+            <a class="admin-btn admin-btn-secondary" href={adminHref(state, undefined)}>
+              Clear
+            </a>
+          )}
+        </div>
+      </form>
+    </div>
+
+    {stories.length === 0 ? (
+      <p class="feed-empty">No Stories match these criteria.</p>
+    ) : (
+      <ol class="story-list admin-story-list">
+        {stories.map((story) => (
+          <li>
+            <AdminStoryRow story={story} />
+          </li>
+        ))}
+      </ol>
+    )}
+
+    {(page > 1 || hasNext) && (
+      <nav class="admin-pagination" aria-label="Pagination">
+        {page > 1 && (
+          <a class="admin-btn admin-btn-secondary" href={adminHref(state, words, page - 1)} rel="prev">
+            Previous
+          </a>
+        )}
+        <span class="admin-page-num">Page {page}</span>
+        {hasNext && (
+          <a class="admin-btn admin-btn-secondary" href={adminHref(state, words, page + 1)} rel="next">
+            Next
+          </a>
+        )}
+      </nav>
+    )}
+  </div>
+</Page>
