@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
 import { parseDay } from '../../src/domain/feedPath.js';
 import { listArchiveDay, listArchiveDays } from '../../src/store/readerStories.js';
+import { captureStatements, queryPlan } from './statements.js';
 import { putSource, putStory, resetReaderTables } from './storyRows.js';
 
 const day = '2026-12-27';
@@ -127,47 +128,8 @@ async function expectIndex(
   expect(storyQuery.sql).not.toMatch(/excerpt/i);
   expect(storyQuery.sql).not.toMatch(/\btitle\b/i);
 
-  const explained = storyQuery.binds.length === 0
-    ? env.DB.prepare(`EXPLAIN QUERY PLAN ${storyQuery.sql}`)
-    : env.DB.prepare(`EXPLAIN QUERY PLAN ${storyQuery.sql}`).bind(...storyQuery.binds);
-  const { results } = await explained.all<{ detail: string }>();
-  const plan = results.map(({ detail }) => detail).join('\n');
+  const plan = await queryPlan(env.DB, storyQuery);
   expect(plan).toContain(`USING INDEX ${index}`);
   expect(plan).not.toMatch(/SCAN (stories|items)(?! USING)/);
   expect(plan).not.toMatch(/TEMP B-TREE FOR (LAST TERM OF )?ORDER BY/);
-}
-
-function captureStatements(db: D1Database): {
-  db: D1Database;
-  queries: { sql: string; binds: unknown[] }[];
-} {
-  const queries: { sql: string; binds: unknown[] }[] = [];
-  return {
-    queries,
-    db: new Proxy(db, {
-      get(target, property, receiver) {
-        if (property === 'prepare') {
-          return (sql: string) => {
-            const query = { sql, binds: [] as unknown[] };
-            queries.push(query);
-            const statement = target.prepare(sql);
-            return new Proxy(statement, {
-              get(statementTarget, statementProperty, statementReceiver) {
-                if (statementProperty === 'bind') {
-                  return (...binds: unknown[]) => {
-                    query.binds = binds;
-                    return statementTarget.bind(...binds);
-                  };
-                }
-                const captured = Reflect.get(statementTarget, statementProperty, statementReceiver);
-                return typeof captured === 'function' ? captured.bind(statementTarget) : captured;
-              },
-            });
-          };
-        }
-        const captured = Reflect.get(target, property, receiver);
-        return typeof captured === 'function' ? captured.bind(target) : captured;
-      },
-    }),
-  };
 }

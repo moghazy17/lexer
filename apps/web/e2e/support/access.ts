@@ -1,5 +1,4 @@
 /// <reference types="node" />
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
@@ -38,20 +37,6 @@ export async function adminToken(overrides: JWTPayload = {}): Promise<string> {
     exp: now + 300,
     ...overrides,
   }).setProtectedHeader({ alg: 'RS256', kid }).sign(privateKey);
-}
-
-/** Runs SQL on the Playwright database. Local D1 uses SQLite WAL, so this works while preview is up. */
-export function executeTestSql(sql: string): string {
-  const args = ['wrangler', 'd1', 'execute', 'lexer', '--local', '--persist-to', persistDir, '--command', sql, '--json', '--yes'];
-  const options = { cwd: webRoot, encoding: 'utf8' as const, stdio: 'pipe' as const };
-  const result = process.platform === 'win32'
-    ? spawnSync(args.map(arg => (/^[\w.:/\\=-]+$/.test(arg) ? arg : `"${arg.replaceAll('"', '\\"')}"`)).join(' '), { ...options, shell: true })
-    : spawnSync('npx', args, options);
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new Error(`wrangler d1 execute failed: ${result.stdout}${result.stderr}`);
-  }
-  return result.stdout;
 }
 
 async function serveKeys(): Promise<void> {

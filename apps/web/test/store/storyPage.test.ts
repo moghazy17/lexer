@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
 import { findStoryPage } from '../../src/store/readerStories.js';
+import { queryPlan } from './statements.js';
 import { putBump, putItem, putSource, putStory, resetReaderTables } from './storyRows.js';
 
 const shown = 's_01JG3Q6V8ZK4T0M2R9XW5BHDN1';
@@ -283,11 +284,7 @@ it('uses at most 4 statements in at most 2 round trips, each lookup by index', a
     expect(captured.queries.length).toBeGreaterThan(0);
 
     for (const query of captured.queries) {
-      const explained = query.binds.length === 0
-        ? env.DB.prepare(`EXPLAIN QUERY PLAN ${query.sql}`)
-        : env.DB.prepare(`EXPLAIN QUERY PLAN ${query.sql}`).bind(...query.binds);
-      const { results } = await explained.all<{ detail: string }>();
-      const plan = results.map(({ detail }) => detail).join('\n');
+      const plan = await queryPlan(env.DB, query);
       expect(plan).not.toMatch(/SCAN (stories|items|bumps|sources)(?! USING)/);
     }
   }

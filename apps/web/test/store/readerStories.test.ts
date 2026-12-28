@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
 import type { FeedView } from '../../src/domain/feedPath.js';
 import { listFeed } from '../../src/store/readerStories.js';
+import { captureStatements, queryPlan } from './statements.js';
 import { putItem, putSource, putStory, resetReaderTables } from './storyRows.js';
 
 const hotFeed: FeedView = { tab: 'hot', page: 1 };
@@ -200,11 +201,7 @@ it('uses the Hot feed and Latest indexes and does not scan or sort every Story',
     expect(storyQuery.sql).not.toMatch(/excerpt/i);
     expect(storyQuery.sql).not.toMatch(/\btitle\b/i);
 
-    const explained = storyQuery.binds.length === 0
-      ? env.DB.prepare(`EXPLAIN QUERY PLAN ${storyQuery.sql}`)
-      : env.DB.prepare(`EXPLAIN QUERY PLAN ${storyQuery.sql}`).bind(...storyQuery.binds);
-    const { results } = await explained.all<{ detail: string }>();
-    const plan = results.map(({ detail }) => detail).join('\n');
+    const plan = await queryPlan(env.DB, storyQuery);
     const index = view.tab === 'hot' ? 'stories_hot_feed_idx' : 'stories_latest_idx';
     expect(plan).toContain(`USING INDEX ${index}`);
     expect(plan).not.toMatch(/SCAN (stories|items)(?! USING)/);
@@ -212,38 +209,3 @@ it('uses the Hot feed and Latest indexes and does not scan or sort every Story',
     expect(captured.queries.length).toBeLessThanOrEqual(4);
   }
 });
-
-function captureStatements(db: D1Database): {
-  db: D1Database;
-  queries: { sql: string; binds: unknown[] }[];
-} {
-  const queries: { sql: string; binds: unknown[] }[] = [];
-  return {
-    queries,
-    db: new Proxy(db, {
-      get(target, property, receiver) {
-        if (property === 'prepare') {
-          return (sql: string) => {
-            const query = { sql, binds: [] as unknown[] };
-            queries.push(query);
-            const statement = target.prepare(sql);
-            return new Proxy(statement, {
-              get(statementTarget, statementProperty, statementReceiver) {
-                if (statementProperty === 'bind') {
-                  return (...binds: unknown[]) => {
-                    query.binds = binds;
-                    return statementTarget.bind(...binds);
-                  };
-                }
-                const value = Reflect.get(statementTarget, statementProperty, statementReceiver);
-                return typeof value === 'function' ? value.bind(statementTarget) : value;
-              },
-            });
-          };
-        }
-        const value = Reflect.get(target, property, receiver);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    }),
-  };
-}

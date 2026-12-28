@@ -1,12 +1,11 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { generateKeyPair, SignJWT } from 'jose';
 import { SAMPLE } from '../scripts/seedData.js';
-import { accessAdminAud, accessTeamDomain, adminEmail, adminToken, executeTestSql, previewPort } from './support/access.js';
-import { clearQueryCache, hotFeedIds, queryOne, querySql, sqlString, storyHeadline, utcDay } from './support/db.js';
+import { accessAdminAud, accessTeamDomain, adminEmail, adminToken, previewPort } from './support/access.js';
+import { executeSql, hotFeedIds, queryOne, querySql, sqlString, storyHeadline, utcDay } from './support/db.js';
 
 function writeSql(sql: string): void {
-  executeTestSql(sql);
-  clearQueryCache();
+  executeSql(sql);
 }
 
 const origin = `http://127.0.0.1:${previewPort}`;
@@ -104,7 +103,6 @@ test('Pin puts a Story on top of the Hot feed and unpin removes it', async ({ br
     await openAdminStory(page, target.headline);
     await page.locator(`[data-story-id="${target.id}"]`).getByRole('button', { name: 'Pin' }).click();
     await expect(page.getByRole('status')).toHaveText('Story Pinned.');
-    clearQueryCache();
     await page.goto('/');
     await expect(page.locator('[data-story-id]').first()).toHaveAttribute('data-story-id', target.id);
     await expect(page.locator(`[data-story-id="${target.id}"]`).getByText('Pinned')).toBeVisible();
@@ -112,7 +110,6 @@ test('Pin puts a Story on top of the Hot feed and unpin removes it', async ({ br
     await openAdminStory(page, target.headline);
     await page.locator(`[data-story-id="${target.id}"]`).getByRole('button', { name: 'Unpin' }).click();
     await expect(page.getByRole('status')).toHaveText('Story unpinned.');
-    clearQueryCache();
     expect(hotFeedIds()[0]).not.toBe(target.id);
     await page.goto('/');
     await expect(page.locator(`[data-story-id="${target.id}"]`).getByText('Pinned')).toHaveCount(0);
@@ -129,7 +126,6 @@ test('Hide removes a Story from reader pages and unhide brings it back', async (
     await openAdminStory(page, target.headline);
     await page.locator(`[data-story-id="${target.id}"]`).getByRole('button', { name: 'Hide' }).click();
     await expect(page.getByRole('status')).toContainText('Story hidden');
-    clearQueryCache();
 
     await expect.poll(async () => (await page.request.get('/')).text()).not.toContain(target.id);
     expect(await (await page.request.get('/latest')).text()).not.toContain(target.id);
@@ -139,7 +135,6 @@ test('Hide removes a Story from reader pages and unhide brings it back', async (
     await page.goto(`/admin?q=${encodeURIComponent(target.headline.split(' ').slice(0, 3).join(' '))}&state=hidden`);
     await page.locator(`[data-story-id="${target.id}"]`).getByRole('button', { name: 'Unhide' }).click();
     await expect(page.getByRole('status')).toHaveText('Story unhidden.');
-    clearQueryCache();
     await expect.poll(async () => (await page.request.get(`/stories/${target.id}`)).status()).toBe(200);
     expect(await (await page.request.get('/latest')).text()).toContain(target.id);
   } finally {
@@ -155,13 +150,11 @@ test('Pinning an unpublished Story says it appears after the next run', async ({
     await page.goto('/admin?state=unpublished');
     await page.locator(`[data-story-id="${id}"]`).getByRole('button', { name: 'Pin' }).click();
     await expect(page.getByRole('status')).toHaveText('Story Pinned. It is not Published yet and will appear after the next run.');
-    clearQueryCache();
     await page.goto('/');
     await expect(page.locator(`[data-story-id="${id}"]`)).toHaveCount(0);
     await page.goto('/admin?state=unpublished');
     await page.locator(`[data-story-id="${id}"]`).getByRole('button', { name: 'Unpin' }).click();
     await expect(page.getByRole('status')).toHaveText('Story unpinned.');
-    clearQueryCache();
   } finally {
     writeSql(`UPDATE stories SET pinned = 0 WHERE id = ${sqlString(id)}`);
     await page.context().close();
@@ -228,7 +221,6 @@ test('Merge through the pages joins the Stories, and the same form posted twice 
     };
     await page.getByRole('button', { name: 'Merge. This cannot be undone.' }).click();
     await expect(page.getByRole('status')).toHaveText('Stories Merged.');
-    clearQueryCache();
 
     const moved = await page.request.get(`/stories/${closing}`, { maxRedirects: 0 });
     expect(moved.status()).toBe(301);

@@ -10,19 +10,9 @@ import {
   querySql,
   sqlString,
 } from './support/db.js';
+import { neverSeenIds } from './support/neverSeen.js';
 
 const pageSize = 30;
-
-const neverSeenIds = [
-  SAMPLE.hiddenStoryId,
-  SAMPLE.hiddenPinnedStoryId,
-  SAMPLE.mergedIntoHiddenStoryId,
-  SAMPLE.mergedStoryId,
-  SAMPLE.mergeChainMiddleId,
-  SAMPLE.unpublishedHotStoryId,
-  SAMPLE.unpublishedLowStoryId,
-  SAMPLE.noHeadlineStoryId,
-] as const;
 
 async function htmlOf(request: APIRequestContext, path: string): Promise<string> {
   const response = await request.get(path);

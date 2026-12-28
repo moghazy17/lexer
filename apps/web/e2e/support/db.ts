@@ -1,32 +1,78 @@
-import { executeTestSql } from './access.js';
+/// <reference types="node" />
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { persistDir } from './access.js';
 
-interface WranglerResult<T> {
-  results?: T[];
-  success?: boolean;
-}
-
-const ansi = /\u001b\[[0-9;]*m/g;
+const webRoot = fileURLToPath(new URL('../..', import.meta.url));
+const persistRoot = resolve(webRoot, persistDir);
+const busyTimeoutMs = 10_000;
 const visible = 'published_at IS NOT NULL AND hidden = 0 AND merged_into IS NULL AND headline IS NOT NULL';
-const cache = new Map<string, unknown[]>();
 
-/** Drop cached SELECT rows after a write to the Playwright database. */
-export function clearQueryCache(): void {
-  cache.clear();
+let database: DatabaseSync | undefined;
+
+function sqliteFiles(dir: string): string[] {
+  const found: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) found.push(...sqliteFiles(path));
+    else if (name.endsWith('.sqlite')) found.push(path);
+  }
+  return found;
 }
 
-/** Rows from one local D1 statement on the Playwright database. SQL must be one line: Windows cmd splits on newlines. */
+function hasStoriesTable(path: string): boolean {
+  const probe = new DatabaseSync(path, { readOnly: true, timeout: busyTimeoutMs });
+  try {
+    const row = probe.prepare(`SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'stories'`).get() as
+      | { ok: number }
+      | undefined;
+    return row?.ok === 1;
+  } finally {
+    probe.close();
+  }
+}
+
+/** The hashed D1 file under the persist folder; `metadata.sqlite` sits next to it and is not the database. */
+function findDatabaseFile(): string {
+  if (!existsSync(persistRoot)) {
+    throw new Error(`Playwright database folder not found: ${persistRoot}`);
+  }
+  const sqlite = sqliteFiles(persistRoot);
+  const matches = sqlite.filter(path => basename(path) !== 'metadata.sqlite' && hasStoriesTable(path));
+  if (matches.length === 1) return matches[0]!;
+  const listed = sqlite.length === 0 ? '(none)' : sqlite.join(', ');
+  throw new Error(
+    `Could not find the Playwright D1 SQLite file under ${persistRoot}. `
+    + `Expected one database with a stories table beside metadata.sqlite. Found: ${listed}`,
+  );
+}
+
+function testDatabase(): DatabaseSync {
+  if (database) return database;
+  const path = findDatabaseFile();
+  const db = new DatabaseSync(path, { timeout: busyTimeoutMs });
+  const journal = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string };
+  if (journal.journal_mode !== 'wal') {
+    db.close();
+    throw new Error(`Playwright D1 file is not in WAL mode (${journal.journal_mode}): ${path}`);
+  }
+  db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
+  database = db;
+  return db;
+}
+
+function closeDatabase(): void {
+  database?.close();
+  database = undefined;
+}
+
+process.on('exit', closeDatabase);
+
+/** Rows from one statement on the Playwright database. */
 export function querySql<T>(sql: string): T[] {
-  if (sql.includes('\n') || sql.includes('%')) throw new Error(`SQL must be one line and contain no %: ${sql}`);
-  const cached = cache.get(sql);
-  if (cached) return cached as T[];
-  const stdout = executeTestSql(sql).replace(ansi, '');
-  const start = stdout.indexOf('[');
-  if (start === -1) throw new Error(`wrangler d1 execute returned no JSON: ${stdout}`);
-  const parsed = JSON.parse(stdout.slice(start)) as WranglerResult<T>[];
-  const first = parsed[0];
-  if (!first?.success || !first.results) throw new Error(`wrangler d1 execute failed: ${stdout}`);
-  cache.set(sql, first.results);
-  return first.results;
+  return testDatabase().prepare(sql).all().map(row => ({ ...row })) as T[];
 }
 
 export function queryOne<T>(sql: string): T {
@@ -34,6 +80,11 @@ export function queryOne<T>(sql: string): T {
   const row = rows[0];
   if (row === undefined) throw new Error(`expected one row: ${sql}`);
   return row;
+}
+
+/** Writes to the Playwright database. Preview reads the same WAL file. */
+export function executeSql(sql: string): void {
+  testDatabase().exec(sql);
 }
 
 export function sqlString(value: string): string {

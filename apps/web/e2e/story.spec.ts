@@ -140,6 +140,26 @@ test('markup in a Headline is shown as text and runs nothing', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test('Bump timeline names only the Sources that are new at each of the 6 Bumps', async ({ page }) => {
+  const id = SAMPLE.allSourcesStoryId;
+  const bumps = querySql<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM bumps WHERE story_id = ${sqlString(id)}`,
+  )[0]!;
+  expect(bumps.n).toBe(6);
+
+  await page.goto(`/stories/${id}`);
+  await expect(page.getByRole('heading', { name: 'Bump timeline' })).toBeVisible();
+  await expect(page.locator('.bump-entry')).toHaveCount(6);
+  expect(await page.locator('.bump-reason').allTextContents()).toEqual([
+    'New Item from GitHub',
+    'New Item from X Watchlist',
+    'New Item from Hugging Face Blog',
+    'New Item from Hugging Face Daily Papers',
+    'New Item from Hugging Face Models',
+    'New Item from Hacker News',
+  ]);
+});
+
 test('40 Bumps fold older days', async ({ page }) => {
   const bumps = querySql<{ n: number }>(
     `SELECT COUNT(*) AS n FROM bumps WHERE story_id = ${sqlString(SAMPLE.manyBumpsStoryId)}`,
