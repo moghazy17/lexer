@@ -38,6 +38,8 @@ renderSitemap(entries: readonly SitemapEntry[]): string;
 
 ## Store (`apps/web/src/store`)
 
+`applyAction` can also refuse with `not_found`, `not_active_or_published`, `id_reused`, `state_changed`, `survivor_may_close_before_merge` and `merge_time_out_of_order`.
+
 ```ts
 // readerStories.ts: returns only Stories readers may see
 listFeed(db, view: FeedView): Promise<{ stories: ListedStory[]; hasNext: boolean }>;

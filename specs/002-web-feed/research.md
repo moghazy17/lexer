@@ -35,6 +35,7 @@ Read from the pipeline's code (`store/stories.ts`, `domain/matching.ts`, `domain
 
 - The match stage reads Stories, computes, then writes everything in one transaction. A Merge between the read and the write could be partly undone, so Merge is refused while a run holds its lease.
 - The run fails with "Missing merged Story survivor" if it loads a Merged Story without its survivor. It loads closed Stories for 30 days, or longer when a new Item matches one of their keys. Moving the keys to the survivor and requiring an active survivor rule this out: the survivor always closes later than the Story Merged into it.
+- A run whose lease expired could still write old decisions after a Merge, because the grouping writes don't check the lease. It can't happen in production: Cloudflare stops a scheduled run after 15 minutes and the lease lasts 20 (`RUN_LEASE_MS`). Keep the lease longer than that limit.
 - The engine skips Merged Stories when scoring, and scores the survivor from its Items. So moving the Items is enough; no pipeline change is needed.
 - **Decision**: one D1 batch, which is a transaction. Its first statement writes the log entry only if every rule holds. The other statements act only if that entry exists.
 

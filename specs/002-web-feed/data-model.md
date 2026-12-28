@@ -52,7 +52,7 @@ The Archive day of a Story is the UTC day of `published_at`.
 | Hide / unhide | not Merged | `hidden = 1` / `0` |
 | Merge | see below | see below |
 
-**Merge rules** (all checked inside the transaction): two different Stories; both active, not hidden, not Merged; if only one is Published, it is the survivor; no run holds an unexpired lease.
+**Merge rules** (all checked inside the transaction): two different Stories; both active, not hidden, not Merged; if only one is Published, it is the survivor; no run holds an unexpired lease. Two more protect the pipeline's 30-day loading window: a Merge is refused when both Stories have been quiet for more than 7 days (the next run closes them, and a resumed run may use an earlier time), and when an earlier Merge into either Story has a later time.
 
 **Merge effect**, for closing Story A and survivor B:
 
@@ -61,7 +61,7 @@ The Archive day of a Story is the UTC day of `published_at`.
 3. A's `story_keys` move to B; duplicates are dropped.
 4. A's Bumps move to B. When both were Bumped in the same run, one Bump stays, with both sets of Sources, and `new_item` wins over `activity`.
 5. A becomes closed, un-Pinned, with `merged_into = B`.
-6. B takes the later `last_activity_at`, is Pinned if either was, and takes A's `previous_story_id` if it has none.
+6. B takes the later `last_activity_at`, is Pinned if either was, and takes A's `previous_story_id` if it has none. A "previously" link that would lead back to B is cleared.
 
 B keeps its Headline, summary, Topic and Published time. The next run recalculates its Hot score and applies the pipeline's rewrite rule.
 
