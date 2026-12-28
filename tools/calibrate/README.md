@@ -116,7 +116,7 @@ npm run judge -- --labels tools/calibrate/labels.jsonl --max-usd 0.05
 | `--dump` | `tools/calibrate/data/dump.sql` | Path to the D1 export |
 | `--db` | | Instead of `--dump`: a SQLite file already loaded from the export, opened read-only. Much faster for repeated rounds |
 | `--labels` | required | Path to the labelled set |
-| `--max-usd` | required | Spend stop. Before every call, none starts once confirmed spend plus a pessimistic estimate for every call in flight would pass it. A call whose billing is unknown counts at its estimate |
+| `--max-usd` | required | Spend stop. Before every call, none starts once confirmed spend plus a pessimistic estimate, retries included, for every call in flight would pass it. A call whose billing is unknown counts at its estimate |
 | `--thinking` | production (`disabled`) | Experiment only: `disabled` or `adaptive` |
 | `--max-tokens` | production (`64`) | Experiment only |
 | `--out` | `tools/calibrate/data/judge-<date-time>.json` | Where the full result goes |

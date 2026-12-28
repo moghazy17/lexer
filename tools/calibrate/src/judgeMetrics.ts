@@ -9,6 +9,8 @@ export const HALVES: readonly Half[] = ['tune', 'check'];
 /** Pass marks 10 to 90 in steps of 5. */
 export const PASS_MARKS: readonly number[] = Array.from({ length: 17 }, (_, index) => 10 + 5 * index);
 export type JudgeExperiment = RelevanceRequestOverrides;
+/** Retries of one call after a 429 or 5xx. */
+export const MAX_RETRIES = 2;
 
 /** Tune or check from the label alone: Items of one Story share it, so they never straddle the halves, and adding labels moves none. */
 export function splitHalf(storyLabel: string): Half {
@@ -93,13 +95,14 @@ export async function judgeRows(rows: readonly JudgeRow[], call: JudgeCall, budg
       const row = judged[next]!;
       const { request } = row;
       if (request === undefined) { next += 1; continue; }
-      const estimate = estimateRelevanceCost(request);
+      // Every retry may be billed too, so the whole call is reserved before its first attempt.
+      const reserved = estimateRelevanceCost(request) * (1 + MAX_RETRIES);
       // The check comes before the claim and nothing waits in between, so a worker that stops strands no Item.
-      if (!spend.canStart(estimate)) return;
+      if (!spend.canStart(reserved)) return;
       const index = next++;
-      spend.start(estimate);
+      spend.start(reserved);
       const answer = await call(request);
-      spend.finish(estimate, answerUsd(answer, request));
+      spend.finish(reserved, answerUsd(answer, request));
       judged[index] = { ...row, answer };
     }
   };

@@ -6,11 +6,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { ModelError, requestHaiku, type HaikuOptions } from '../../../apps/pipeline/src/ports/haiku.js';
 import { parseLabels } from './calibrate.js';
 import { openDump } from './dump.js';
-import { HALVES, judgeReport, judgeRows, scoreAnswer, toJudgeRow, usageTokens, wrongAnswers, type JudgeAnswer, type JudgeCall, type JudgeExperiment, type JudgeItemRow, type JudgeMetrics, type JudgeReport } from './judgeMetrics.js';
+import { HALVES, MAX_RETRIES, judgeReport, judgeRows, scoreAnswer, toJudgeRow, usageTokens, wrongAnswers, type JudgeAnswer, type JudgeCall, type JudgeExperiment, type JudgeItemRow, type JudgeMetrics, type JudgeReport } from './judgeMetrics.js';
 
 const CONCURRENCY = 8;
 const TIMEOUT_MS = 20_000;
-const MAX_RETRIES = 2;
 const RETRY_PAUSE_MS = 1_000;
 const DEFAULT_DUMP = 'tools/calibrate/data/dump.sql';
 const RESULT_DIR = 'tools/calibrate/data';

@@ -5,7 +5,7 @@ import { buildRelevancePrompt, RELEVANCE_ANSWER_SCHEMA, RELEVANCE_REQUEST_OPTION
 import type { HaikuRequest } from '../../../apps/pipeline/src/ports/haiku.js';
 import { parseLabels } from '../src/calibrate.js';
 import { haikuCall, readItem } from '../src/judge.js';
-import { judgeMetrics, judgeReport, judgeRows, PASS_MARKS, scoreAnswer, splitHalf, toJudgeRow, usageTokens, wrongAnswers, type Half, type JudgeAnswer, type JudgeItemRow, type JudgeRow } from '../src/judgeMetrics.js';
+import { judgeMetrics, judgeReport, judgeRows, MAX_RETRIES, PASS_MARKS, scoreAnswer, splitHalf, toJudgeRow, usageTokens, wrongAnswers, type Half, type JudgeAnswer, type JudgeItemRow, type JudgeRow } from '../src/judgeMetrics.js';
 import type { Label } from '../src/metrics.js';
 import { DumpFixture, START } from './fixture.js';
 
@@ -164,37 +164,40 @@ describe('request', () => {
 
 describe('spend stop', () => {
   const estimate = estimateRelevanceCost(sameLengthRows(1)[0]!.request!);
+  /** What one call holds back until it finishes: its first attempt and every retry. */
+  const reserved = (1 + MAX_RETRIES) * estimate;
 
   it('counts a call with an unknown price at its estimate, and stops once confirmed spend would pass the budget', async () => {
     const fake = fakeCall(() => ({ kind: 'score', score: 80, inputTokens: 700, outputTokens: 8 }));
-    const judged = await judgeRows(sameLengthRows(12), fake.call, { maxUsd: 2.5 * estimate, concurrency: 8 });
-    expect(fake.seen).toHaveLength(2);
+    const judged = await judgeRows(sameLengthRows(12), fake.call, { maxUsd: 2.5 * reserved, concurrency: 8 });
+    expect(fake.seen).toHaveLength(5);
     expect(fake.peak()).toBe(2);
-    expect(judgeMetrics(judged)).toMatchObject({ scored: 2, notCalled: 10, atEstimate: 2 });
-    expect(judgeMetrics(judged).usd).toBeCloseTo(2 * estimate, 15);
+    expect(judgeMetrics(judged)).toMatchObject({ scored: 5, notCalled: 7, atEstimate: 5 });
+    expect(judgeMetrics(judged).usd).toBeCloseTo(5 * estimate, 15);
   });
 
   it('lets a call start exactly at the budget, with every call in flight at its estimate', async () => {
     const fake = fakeCall(() => ({ kind: 'score', score: 80, inputTokens: 700, outputTokens: 8 }));
-    const judged = await judgeRows(sameLengthRows(12), fake.call, { maxUsd: 3 * estimate, concurrency: 8 });
-    expect(fake.seen).toHaveLength(3);
+    const judged = await judgeRows(sameLengthRows(12), fake.call, { maxUsd: 3 * reserved, concurrency: 8 });
     expect(fake.peak()).toBe(3);
-    expect(judgeMetrics(judged).notCalled).toBe(9);
+    expect(judgeMetrics(judged).notCalled).toBe(5);
   });
 
   it('keeps calling under the budget while confirmed prices stay below the estimates', async () => {
     const fake = fakeCall(() => scored(80, 0));
-    const judged = await judgeRows(sameLengthRows(12), fake.call, { maxUsd: 2.5 * estimate, concurrency: 8 });
+    const judged = await judgeRows(sameLengthRows(12), fake.call, { maxUsd: 2.5 * reserved, concurrency: 8 });
     expect(fake.seen).toHaveLength(12);
     expect(fake.peak()).toBe(2);
     expect(judgeMetrics(judged)).toMatchObject({ scored: 12, notCalled: 0, usd: 0, atEstimate: 0 });
   });
 
-  it('counts every retried attempt at the estimate', async () => {
-    const fake = fakeCall(() => ({ kind: 'failed', reason: 'Haiku request failed with HTTP 503', costUsd: 0, inputTokens: 0, outputTokens: 0, retries: 2 }));
-    const judged = await judgeRows(sameLengthRows(12), fake.call, { maxUsd: 3 * estimate, concurrency: 8 });
-    expect(fake.seen).toHaveLength(3);
-    expect(judgeMetrics(judged).usd).toBeCloseTo(6 * estimate, 15);
+  it.each([['with a free last attempt', 0], ['with unknown billing', undefined]])('never passes the budget when every call retries twice, %s', async (_name, costUsd) => {
+    const fake = fakeCall(() => ({ kind: 'failed', reason: 'Haiku request failed with HTTP 503', ...(costUsd === undefined ? {} : { costUsd }), inputTokens: 0, outputTokens: 0, retries: 2 }));
+    const judged = await judgeRows(sameLengthRows(12), fake.call, { maxUsd: 3 * reserved, concurrency: 8 });
+    const { usd } = judgeMetrics(judged);
+    expect(usd).toBeCloseTo(fake.seen.length * (costUsd === undefined ? 3 : 2) * estimate, 15);
+    expect(usd).toBeLessThanOrEqual(3 * reserved + 1e-15);
+    expect(fake.seen.length).toBeGreaterThanOrEqual(3);
   });
 });
 
