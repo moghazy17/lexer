@@ -19,14 +19,26 @@ export interface StoryRow {
   publishedAt?: number | null;
   lastActivityAt?: number;
   mergedInto?: string | null;
+  relevant?: 0 | 1;
+  relevanceScore?: number;
+  anchorTitle?: string;
 }
 
 export interface ItemRow {
   id: string;
   storyId: string;
   sourceId: string;
+  title?: string;
+  url?: string | null;
+  firstSeenAt?: number;
   removedAt?: number | null;
   trackedOnly?: 0 | 1;
+}
+
+export interface RunRow {
+  id: string;
+  status?: 'running' | 'completed' | 'failed';
+  leaseUntil: number;
 }
 
 export async function resetReaderTables(db: D1Database): Promise<void> {
@@ -35,6 +47,7 @@ export async function resetReaderTables(db: D1Database): Promise<void> {
     db.prepare('DELETE FROM stories'),
     db.prepare('DELETE FROM items'),
     db.prepare('DELETE FROM sources'),
+    db.prepare('DELETE FROM runs'),
     db.prepare(`
       INSERT INTO settings (key, value, updated_at) VALUES ('hot.badge', '2', 1)
       ON CONFLICT (key) DO UPDATE SET value = '2'
@@ -55,13 +68,14 @@ export async function putStory(db: D1Database, story: StoryRow): Promise<void> {
   await db.batch([
     db.prepare(`
       INSERT INTO items (id, source_id, source_key, title, excerpt, first_seen_at)
-      VALUES (?, 'hn', ?, 'Anchor', 'secret excerpt', ?)
-    `).bind(anchorId, anchorId, lastActivityAt),
+      VALUES (?, 'hn', ?, ?, 'secret excerpt', ?)
+    `).bind(anchorId, anchorId, story.anchorTitle ?? 'Anchor', lastActivityAt),
     db.prepare(`
       INSERT INTO stories (
         id, state, created_at, anchor_item_id, last_activity_at, hot_score,
-        published_at, pinned, hidden, merged_into, headline, summary, topic
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        published_at, pinned, hidden, merged_into, headline, summary, topic,
+        relevant, relevance_score
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       story.id,
       story.state ?? 'active',
@@ -76,6 +90,8 @@ export async function putStory(db: D1Database, story: StoryRow): Promise<void> {
       story.headline === undefined ? `Headline ${story.id}` : story.headline,
       story.summary === undefined ? `Summary ${story.id}` : story.summary,
       story.topic === undefined ? 'Models' : story.topic,
+      story.relevant ?? 0,
+      story.relevanceScore ?? 0,
     ),
     db.prepare('UPDATE items SET story_id = ? WHERE id = ?').bind(story.id, anchorId),
   ]);
@@ -83,14 +99,24 @@ export async function putStory(db: D1Database, story: StoryRow): Promise<void> {
 
 export async function putItem(db: D1Database, item: ItemRow): Promise<void> {
   await db.prepare(`
-    INSERT INTO items (id, source_id, source_key, title, excerpt, first_seen_at, story_id, removed_at, tracked_only)
-    VALUES (?, ?, ?, 'Item title', 'secret excerpt', 1, ?, ?, ?)
+    INSERT INTO items (id, source_id, source_key, title, url, excerpt, first_seen_at, story_id, removed_at, tracked_only)
+    VALUES (?, ?, ?, ?, ?, 'secret excerpt', ?, ?, ?, ?)
   `).bind(
     item.id,
     item.sourceId,
     item.id,
+    item.title ?? 'Item title',
+    item.url === undefined ? null : item.url,
+    item.firstSeenAt ?? 1,
     item.storyId,
     item.removedAt ?? null,
     item.trackedOnly ?? 0,
   ).run();
+}
+
+export async function putRun(db: D1Database, run: RunRow): Promise<void> {
+  await db.prepare(`
+    INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version)
+    VALUES (?, 1, 1, ?, ?, 'test')
+  `).bind(run.id, run.status ?? 'running', run.leaseUntil).run();
 }

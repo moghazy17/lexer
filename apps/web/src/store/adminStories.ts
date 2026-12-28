@@ -1,0 +1,274 @@
+import type { Topic } from '@lexer/shared';
+
+export interface AdminStory {
+  id: string;
+  label: string;
+  hasHeadline: boolean;
+  lifecycle: 'active' | 'closed';
+  isPublished: boolean;
+  isPinned: boolean;
+  isHidden: boolean;
+  hotScore: number;
+  relevant: boolean;
+  relevanceScore: number;
+  topic: Topic | undefined;
+  sourceCount: number;
+  itemCount: number;
+  lastActivityAt: number;
+  publishedAt: number | undefined;
+}
+
+export interface MergeItem {
+  label: string;
+  sourceName: string;
+  href: string | undefined;
+}
+
+export interface MergeCandidate extends AdminStory {
+  summary: string | undefined;
+  isMerged: boolean;
+  items: MergeItem[];
+}
+
+type AdminState = 'published' | 'unpublished' | 'hidden' | 'pinned';
+
+interface AdminStoryRow {
+  id: string;
+  headline: string | null;
+  summary: string | null;
+  topic: Topic | null;
+  state: 'active' | 'closed';
+  hot_score: number;
+  relevant: 0 | 1;
+  relevance_score: number;
+  pinned: 0 | 1;
+  hidden: 0 | 1;
+  published_at: number | null;
+  last_activity_at: number;
+  merged_into: string | null;
+  anchor_item_id: string;
+}
+
+interface CountRow {
+  story_id: string;
+  item_count: number;
+  source_count: number;
+}
+
+interface AnchorRow {
+  id: string;
+  title: string;
+}
+
+interface MergeItemRow {
+  title: string;
+  url: string | null;
+  source_name: string;
+}
+
+const pageSize = 50;
+const maxWords = 5;
+const mergeItemLimit = 50;
+const likeEscape = '\\';
+
+const storyColumns = `
+  stories.id, stories.headline, stories.summary, stories.topic, stories.state,
+  stories.hot_score, stories.relevant, stories.relevance_score, stories.pinned,
+  stories.hidden, stories.published_at, stories.last_activity_at, stories.merged_into,
+  stories.anchor_item_id
+`;
+
+const listOrder = "CASE stories.state WHEN 'active' THEN 0 ELSE 1 END, stories.hot_score DESC, stories.last_activity_at DESC, stories.id";
+
+const stateSql: Record<AdminState, string> = {
+  published: 'AND stories.published_at IS NOT NULL AND stories.hidden = 0',
+  unpublished: 'AND stories.published_at IS NULL AND stories.hidden = 0',
+  hidden: 'AND stories.hidden = 1',
+  pinned: 'AND stories.pinned = 1',
+};
+
+/**
+ * Lists Stories for the admin page. A words search only looks at Stories that
+ * are active now or Published, so a closed unpublished Story is found only
+ * without words.
+ */
+export async function listAdminStories(
+  db: D1Database,
+  query: { state?: AdminState; words?: string; page: number },
+): Promise<{ stories: AdminStory[]; hasNext: boolean }> {
+  const words = searchWords(query.words);
+  const offset = (query.page - 1) * pageSize;
+  const listed = await db.prepare(listSql(query.state, words.length)).bind(
+    ...listBinds(words, pageSize + 1, offset),
+  ).all<AdminStoryRow>();
+  const rows = listed.results;
+  const page = rows.slice(0, pageSize);
+  const storyDetails = await loadDetails(db, page);
+  return {
+    stories: page.map(row => adminStory(row, storyDetails)),
+    hasNext: rows.length > pageSize,
+  };
+}
+
+export async function findMergePair(
+  db: D1Database,
+  storyId: string,
+  otherId: string,
+  now: number,
+): Promise<{ closing: MergeCandidate; survivor: MergeCandidate; runInProgress: boolean } | undefined> {
+  const [stories, running] = await db.batch([
+    db.prepare(`SELECT ${storyColumns} FROM stories WHERE id IN (?, ?)`).bind(storyId, otherId),
+    db.prepare("SELECT 1 AS present FROM runs WHERE status = 'running' AND lease_until > ? LIMIT 1").bind(now),
+  ]);
+  if (!stories || !running) throw new Error('findMergePair batch returned no result');
+  const rows = stories.results as AdminStoryRow[];
+  const closingRow = rows.find(row => row.id === storyId);
+  const survivorRow = rows.find(row => row.id === otherId);
+  if (!closingRow || !survivorRow) return undefined;
+  const storyDetails = await loadDetails(db, [closingRow, survivorRow]);
+  const [closingItems, survivorItems] = await Promise.all([
+    loadMergeItems(db, closingRow.id),
+    loadMergeItems(db, survivorRow.id),
+  ]);
+  return {
+    closing: mergeCandidate(closingRow, storyDetails, closingItems),
+    survivor: mergeCandidate(survivorRow, storyDetails, survivorItems),
+    runInProgress: running.results.length > 0,
+  };
+}
+
+function searchWords(words: string | undefined): string[] {
+  if (words === undefined) return [];
+  const trimmed = words.trim();
+  if (trimmed === '') return [];
+  return trimmed.split(/\s+/).slice(0, maxWords);
+}
+
+function likeContains(word: string): string {
+  const escaped = word.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+  return `%${escaped}%`;
+}
+
+function listSql(state: AdminState | undefined, wordCount: number): string {
+  const wordSql = Array.from({ length: wordCount }, () => `
+    AND (
+      stories.headline LIKE ? ESCAPE ?
+      OR EXISTS (
+        SELECT 1 FROM items
+        WHERE items.story_id = stories.id
+          AND items.removed_at IS NULL
+          AND items.title LIKE ? ESCAPE ?
+      )
+    )
+  `).join('');
+  const searchScope = wordCount > 0 ? "AND (stories.state = 'active' OR stories.published_at IS NOT NULL)" : '';
+  return `
+    SELECT ${storyColumns}
+    FROM stories
+    WHERE stories.merged_into IS NULL
+      ${state ? stateSql[state] : ''}
+      ${searchScope}
+      ${wordSql}
+    ORDER BY ${listOrder}
+    LIMIT ? OFFSET ?
+  `;
+}
+
+function listBinds(words: string[], limit: number, offset: number): unknown[] {
+  return [...words.flatMap(word => {
+    const pattern = likeContains(word);
+    return [pattern, likeEscape, pattern, likeEscape];
+  }), limit, offset];
+}
+
+async function loadDetails(
+  db: D1Database,
+  rows: AdminStoryRow[],
+): Promise<{ anchors: Map<string, string>; counts: Map<string, CountRow> }> {
+  if (rows.length === 0) return { anchors: new Map(), counts: new Map() };
+  const ids = rows.map(row => row.id);
+  const marks = ids.map(() => '?').join(', ');
+  const [anchors, counts] = await db.batch([
+    db.prepare(`
+      SELECT stories.id, items.title
+      FROM stories
+      JOIN items ON items.id = stories.anchor_item_id
+      WHERE stories.id IN (${marks})
+    `).bind(...ids),
+    db.prepare(`
+      SELECT items.story_id,
+        COUNT(*) AS item_count,
+        COUNT(DISTINCT CASE
+          WHEN items.tracked_only = 0 THEN COALESCE(sources.publisher, sources.id)
+        END) AS source_count
+      FROM items
+      JOIN sources ON sources.id = items.source_id
+      WHERE items.story_id IN (${marks}) AND items.removed_at IS NULL
+      GROUP BY items.story_id
+    `).bind(...ids),
+  ]);
+  if (!anchors || !counts) throw new Error('admin Story details batch returned no result');
+  return {
+    anchors: new Map((anchors.results as AnchorRow[]).map(row => [row.id, row.title])),
+    counts: new Map((counts.results as CountRow[]).map(row => [row.story_id, row])),
+  };
+}
+
+async function loadMergeItems(db: D1Database, storyId: string): Promise<MergeItem[]> {
+  const { results } = await db.prepare(`
+    SELECT items.title, items.url, sources.name AS source_name
+    FROM items
+    JOIN sources ON sources.id = items.source_id
+    WHERE items.story_id = ? AND items.removed_at IS NULL
+    ORDER BY items.first_seen_at, items.id
+    LIMIT ?
+  `).bind(storyId, mergeItemLimit).all<MergeItemRow>();
+  return results.map(row => ({
+    label: row.title || row.url || '',
+    sourceName: row.source_name,
+    href: row.url ?? undefined,
+  }));
+}
+
+function adminStory(
+  row: AdminStoryRow,
+  storyDetails: { anchors: Map<string, string>; counts: Map<string, CountRow> },
+): AdminStory {
+  const counts = storyDetails.counts.get(row.id);
+  return {
+    id: row.id,
+    label: storyLabel(row.id, row.headline, storyDetails.anchors.get(row.id)),
+    hasHeadline: Boolean(row.headline),
+    lifecycle: row.state,
+    isPublished: row.published_at !== null,
+    isPinned: row.pinned === 1,
+    isHidden: row.hidden === 1,
+    hotScore: row.hot_score,
+    relevant: row.relevant === 1,
+    relevanceScore: row.relevance_score,
+    topic: row.topic ?? undefined,
+    sourceCount: counts?.source_count ?? 0,
+    itemCount: counts?.item_count ?? 0,
+    lastActivityAt: row.last_activity_at,
+    publishedAt: row.published_at ?? undefined,
+  };
+}
+
+function mergeCandidate(
+  row: AdminStoryRow,
+  storyDetails: { anchors: Map<string, string>; counts: Map<string, CountRow> },
+  items: MergeItem[],
+): MergeCandidate {
+  return {
+    ...adminStory(row, storyDetails),
+    summary: row.summary ? row.summary : undefined,
+    isMerged: row.merged_into !== null,
+    items,
+  };
+}
+
+function storyLabel(id: string, headline: string | null, anchorTitle: string | undefined): string {
+  if (headline) return headline;
+  if (anchorTitle) return anchorTitle;
+  return id;
+}
