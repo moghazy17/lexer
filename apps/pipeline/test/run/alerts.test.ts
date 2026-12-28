@@ -245,7 +245,8 @@ async function paidRun(http: Http, stats: RunStats = {}) {
   await env.DB.prepare('DELETE FROM watchlist').run();
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
   await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, since_id, added_at) VALUES ('alice', '42', '11', 0)").run();
-  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('known', 'x', '12', 'X post', ?)").bind(now).run();
+  // Seen by an earlier run, so it must not count as new in this one.
+  await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('known', 'x', '12', 'X post', ?)").bind(now - 3 * 3_600_000).run();
   await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version, stats) VALUES ('paid', ?, ?, 'running', ?, 'test', ?)")
     .bind(now, now, now + 60_000, JSON.stringify(stats)).run();
   const ctx = { runId: 'paid', now, env: { ...env, X_BEARER: 'token' }, db: env.DB, cfg: seededConfig, stats: { ...stats }, http };
@@ -256,6 +257,7 @@ async function paidRun(http: Http, stats: RunStats = {}) {
 
 it('alerts when X spent money and stored 0 new Items, including after a partial fetch failure', async () => {
   await paidRun(new Http(async () => Response.json(tweets), { sleep: async () => undefined }));
+  expect(await env.DB.prepare("SELECT new_items FROM run_sources WHERE source_id = 'x'").first()).toEqual({ new_items: 0 });
   expect(contents).toEqual(['⚠️ Paid Source empty: X spent $0.005 in run paid and stored 0 new Items.']);
 });
 
@@ -281,14 +283,14 @@ it('resuming fetch keeps earlier paid spend and new Items so the empty alert is 
   await env.DB.prepare('DELETE FROM items').run();
   await env.DB.prepare('DELETE FROM watchlist').run();
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
-  await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, since_id, added_at) VALUES ('alice', '42', '11', 0)").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, since_id, added_at) VALUES ('alice', '42', '12', 0)").run();
+  // The Worker died after X Items and cursors were saved but before the fetch checkpoint: only paidSpend, which D1 holds, survived.
   await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version, stats) VALUES ('paid', ?, ?, 'running', ?, 'test', ?)")
-    .bind(now, now, now + 60_000, JSON.stringify({ paidSpend: { x: 0.005 }, xNewItems: 1 })).run();
+    .bind(now, now, now + 60_000, JSON.stringify({ paidSpend: { x: 0.005 } })).run();
   await env.DB.prepare("INSERT INTO items (id, source_id, source_key, title, first_seen_at) VALUES ('kept', 'x', '12', 'X post', ?)").bind(now).run();
-  await env.DB.prepare("INSERT INTO run_sources (run_id, source_id, status, fetched, new_items) VALUES ('paid', 'x', 'ok', 1, 1)").run();
-  const ctx = { runId: 'paid', now, env: { ...env, X_BEARER: 'token' }, db: env.DB, cfg: seededConfig, stats: { paidSpend: { x: 0.005 }, xNewItems: 1 }, http: new Http(async () => Response.json({ data: [] }), { sleep: async () => undefined }) };
+  const ctx = { runId: 'paid', now: now + 1000, env: { ...env, X_BEARER: 'token' }, db: env.DB, cfg: seededConfig, stats: { paidSpend: { x: 0.005 } }, http: new Http(async () => Response.json({ data: [] }), { sleep: async () => undefined }) };
   await fetchStage(ctx);
-  expect(await env.DB.prepare("SELECT new_items FROM run_sources WHERE source_id = 'x'").first()).toEqual({ new_items: 1 });
+  expect(await env.DB.prepare("SELECT status, new_items FROM run_sources WHERE source_id = 'x'").first()).toEqual({ status: 'ok', new_items: 1 });
   await alertStage(ctx, { alerter });
   expect(contents).toEqual([]);
 });

@@ -81,11 +81,23 @@ Haiku locally.
 ## Record fixtures
 
 ```sh
-npm run record -- hn hf-models hf-papers github rss:openai
-npm run record -- x --allow-x-spend          # X costs real budget, about $0.005 per post
+npm run record -- hn hf-models hf-papers github rss:openai rss:deepmind rss:huggingface rss:github rss:cloudflare
+npm run record -- x --allow-x-spend          # costs real money, about $0.005 per post
 ```
 
-Responses are written to `test/fixtures/<source>/<yyyy-mm-dd>.json`, keyed by URL.
+Each Source overwrites `test/fixtures/<id, with `:` as `-`>/recorded.json`: `{ recordedAt, responses }`,
+holding what its adapter asks for at `now = recordedAt` and nothing else. `scripts/sanitizeFixture.ts`
+allow-lists every JSON field (3 records per list, 5 Hacker News Items, text cut to 100 characters); a feed keeps
+its real XML with its first 3 Items, without `content:encoded`, `content`, `author`, `dc:creator`, `media:*` and
+`image`, and with descriptions cut to 100 characters. No headers. The repo is public, so nothing personal may be
+in a fixture. `test/sources/recorded.test.ts` replays every fixture through its adapter; a Source that fails to
+record is reported and the others are still written.
+
+Tokens come from `.dev.vars`. With the file elsewhere, pass its path: never copy or print it.
+
+```sh
+npx tsx --env-file=<path to .dev.vars> scripts/record.ts <source ids>
+```
 
 ## Change settings
 
