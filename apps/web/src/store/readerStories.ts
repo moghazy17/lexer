@@ -100,8 +100,8 @@ interface BumpSourceRow {
 const pageSize = 30;
 const archiveDayCap = 500;
 const sitemapPageSize = 10_000;
-// Bad Merge rows can cycle; the walk must stop even then.
-const mergeWalkLimit = 32;
+// Bad Merge rows can cycle; the walk must stop even then. Far above any real chain of Merges.
+const mergeWalkLimit = 1000;
 
 /** The one rule for which Stories readers may see (FR-001), as SQL for a table or its alias. */
 function readerVisible(table: 'stories' | 'previous'): string {

@@ -179,6 +179,16 @@ it('follows a Merge chain to the final readable survivor', async () => {
   await expect(findStoryPage(env.DB, other)).resolves.toEqual({ kind: 'moved', id: third });
 });
 
+it('follows a chain of 40 Merges, because a shared address must keep working (ADR-0012)', async () => {
+  const chain = Array.from({ length: 41 }, (_, index) => `s_01JG3Q6V8ZK4T0M2R9XW5BHE${String(index).padStart(2, '0')}`);
+  for (const [index, id] of chain.entries()) {
+    const survivor = index === 0 ? {} : { mergedInto: chain[index - 1]!, state: 'closed' as const };
+    await putStory(env.DB, { id, publishedAt: 10, ...survivor });
+  }
+
+  await expect(findStoryPage(env.DB, chain.at(-1)!)).resolves.toEqual({ kind: 'moved', id: chain[0] });
+});
+
 it('returns missing when the Merge survivor is not readable', async () => {
   await putStory(env.DB, { id: other, hidden: 1, publishedAt: 20 });
   await putStory(env.DB, { id: shown, publishedAt: 10, mergedInto: other, state: 'closed' });
