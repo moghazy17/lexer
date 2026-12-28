@@ -68,7 +68,8 @@ it('never Bumps or republishes closed Stories and links their recurrence to a ne
   expect(result.bumps).toEqual([]);
   expect(result.closures).toEqual([]);
   expect(result.scores.map(score => score.storyId)).toEqual(['s_new']);
-  expect(result.publish).toEqual(['s_new']);
+  expect(result.publish).toEqual([]);
+  expect(result.candidates.map(candidate => candidate.storyId)).toEqual(['s_new']);
 });
 
 it('does not Bump again when assignments and observations were already applied', () => {

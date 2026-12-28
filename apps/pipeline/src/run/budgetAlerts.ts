@@ -13,6 +13,11 @@ export async function queueCapAlert(ctx: RunContext, service: 'haiku' | 'x'): Pr
   ]);
 }
 
+export async function queueHaikuCapAlert(ctx: RunContext): Promise<void> {
+  const ledger = await readLedger(ctx.db, periodFor('haiku', ctx.now));
+  if (!ledger.some(row => row.service === 'haiku' && row.capAlerted)) await queueCapAlert(ctx, 'haiku');
+}
+
 export async function recordSpendStats(ctx: RunContext): Promise<void> {
   const ledger = await readLedger(ctx.db, periodFor('haiku', ctx.now), periodFor('workers_ai', ctx.now));
   ctx.stats.spend = Object.fromEntries((['haiku', 'x', 'workers_ai'] as const)

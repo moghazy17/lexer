@@ -1,11 +1,59 @@
 import { beforeEach, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { loadEngineInput } from '../../src/store/stories.js';
+import { finishRelevance, loadRelevanceCandidates, saveRelevanceVerdict } from '../../src/store/relevance.js';
+import { matchStage } from '../../src/run/stages/match.js';
 import { persistFetchResult } from '../../src/store/items.js';
 import { embedStage } from '../../src/run/stages/embed.js';
 import { context, day, embedder, item, now, reset, story } from '../fixtures/vectors/setup.js';
 
 beforeEach(reset);
+
+it('checkpoints candidates, marks a joined Story stale and records a Pin publication in the match transaction', async () => {
+  await story('existing', { url: 'https://example.test/release' });
+  await story('pinned', { pinned: true });
+  await item('arrival', { url: 'https://example.test/release' });
+  const ctx = context();
+  await embedStage(ctx, { embedder });
+  await matchStage(ctx);
+  const row = await env.DB.prepare("SELECT stage, stats FROM runs WHERE id = 'run'").first<{ stage: string; stats: string }>();
+  expect(row?.stage).toBe('matched');
+  expect(JSON.parse(row!.stats)).toMatchObject({
+    candidates: [{ storyId: 'existing', hot: 1.5, relevant: true }], storiesPublished: 1,
+  });
+  expect((await env.DB.prepare('SELECT id, verdict_stale, published_at, published_by FROM stories ORDER BY id').all()).results).toEqual([
+    { id: 'existing', verdict_stale: 1, published_at: null, published_by: null },
+    { id: 'pinned', verdict_stale: 0, published_at: now, published_by: 'pin' },
+  ]);
+});
+
+it('rechecks candidate eligibility and only appends summary needs for Stories it Publishes', async () => {
+  const ids = ['visible', 'hidden', 'pinned', 'merged', 'closed', 'published'];
+  for (const id of ids) await story(id);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE stories SET hidden = 1 WHERE id = 'hidden'"),
+    env.DB.prepare("UPDATE stories SET pinned = 1 WHERE id = 'pinned'"),
+    env.DB.prepare("UPDATE stories SET merged_into = 'visible' WHERE id = 'merged'"),
+    env.DB.prepare("UPDATE stories SET state = 'closed', closed_at = 1 WHERE id = 'closed'"),
+    env.DB.prepare("UPDATE stories SET published_at = 1 WHERE id = 'published'"),
+  ]);
+  const ctx = context();
+  const candidateScores = ids.map(storyId => ({ storyId, hot: 2, relevant: true }));
+  ctx.stats.candidates = candidateScores;
+  ctx.stats.storiesPublished = 1;
+  ctx.stats.summaryNeeds = [{ storyId: 'pinned', need: 'first' }];
+  const { candidates } = await loadRelevanceCandidates(env.DB, candidateScores, now);
+  expect(candidates.map(({ storyId, items }) => [storyId, items.map(item => item.id)])).toEqual([['visible', ['visible']]]);
+  await saveRelevanceVerdict(env.DB, 'visible', now, { score: 90, scoreVersion: 'v', version: 'v', stale: false, failures: 0 });
+  await finishRelevance(ctx, ids.map(storyId => ({ storyId, by: 'haiku' })));
+  const row = await env.DB.prepare("SELECT stage, stats FROM runs WHERE id = 'run'").first<{ stage: string; stats: string }>();
+  expect(row?.stage).toBe('scored');
+  expect(JSON.parse(row!.stats)).toMatchObject({
+    storiesPublished: 2, summaryNeeds: [{ storyId: 'pinned', need: 'first' }, { storyId: 'visible', need: 'first' }],
+  });
+  expect(await env.DB.prepare("SELECT published_at, published_by, verdict_score, verdict_at FROM stories WHERE id = 'visible'").first())
+    .toEqual({ published_at: now, published_by: 'haiku', verdict_score: 90, verdict_at: now });
+});
 it('persists tracked-only provenance and promotes it permanently when GitHub Search discovers the repo', async () => {
   const repo = { sourceId: 'github', sourceKey: 'o/r', title: 'Repo', repo: 'o/r', trackedOnly: true };
   const result = { items: [repo], observations: [{ sourceKey: 'o/r', activity: 5, raw: { stars: 5 } }], removals: [], malformed: 0 };

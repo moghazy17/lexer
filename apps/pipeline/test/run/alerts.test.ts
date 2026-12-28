@@ -278,6 +278,45 @@ it('records paid spend when X fails after charging, and a replayed alert stage d
   expect(contents).toHaveLength(1);
 });
 
+async function relevanceRun(id: string, relevance: { asked: number; answered: number } | undefined, at: number) {
+  const stats: RunStats = relevance === undefined ? {} : { relevance: { ...relevance, passed: 0, failed: 0, held: 0, free: 0 } };
+  await env.DB.prepare("INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version, stats) VALUES (?, ?, ?, 'running', 0, 'test', ?)")
+    .bind(id, at, at, JSON.stringify(stats)).run();
+  await alertStage({ runId: id, now: at, env, db: env.DB, cfg: seededConfig, stats, http }, { alerter });
+}
+
+it('opens the Relevance check alert once at the third unanswered run, ignores runs that asked nothing, and recovers once', async () => {
+  await relevanceRun('r1', { asked: 3, answered: 0 }, now);
+  await relevanceRun('r2', { asked: 0, answered: 0 }, now + 1);
+  await relevanceRun('r3', undefined, now + 2);
+  await relevanceRun('r4', { asked: 2, answered: 0 }, now + 3);
+  expect(contents).toEqual([]);
+  await relevanceRun('r5', { asked: 4, answered: 0 }, now + 4);
+  expect(contents).toEqual(['⚠️ Relevance check down: Haiku gave no answer in 3 runs in a row. New Stories are held.']);
+  await relevanceRun('r6', { asked: 1, answered: 0 }, now + 5);
+  await relevanceRun('r7', { asked: 0, answered: 0 }, now + 6);
+  expect(contents).toHaveLength(1);
+  await relevanceRun('r8', { asked: 2, answered: 1 }, now + 7);
+  expect(contents[1]).toBe('✅ Relevance check recovered: Haiku is answering again.');
+  expect(await env.DB.prepare("SELECT resolved_at FROM alerts WHERE kind = 'relevance_unavailable' AND subject = 'haiku'").first())
+    .toEqual({ resolved_at: now + 7 });
+  await relevanceRun('r9', { asked: 2, answered: 2 }, now + 8);
+  expect(contents).toHaveLength(2);
+});
+
+it('a retried alerted stage does not send the Relevance check alert twice', async () => {
+  await relevanceRun('a', { asked: 1, answered: 0 }, now);
+  await relevanceRun('b', { asked: 1, answered: 0 }, now + 1);
+  await relevanceRun('c', { asked: 1, answered: 0 }, now + 2);
+  expect(contents).toHaveLength(1);
+  await alertStage({
+    runId: 'c', now: now + 2, env, db: env.DB, cfg: seededConfig,
+    stats: { relevance: { asked: 1, answered: 0, passed: 0, failed: 0, held: 0, free: 0 } }, http,
+  }, { alerter });
+  expect(contents).toHaveLength(1);
+  expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM alerts WHERE kind = 'relevance_unavailable'").first()).toEqual({ count: 1 });
+});
+
 it('resuming fetch keeps earlier paid spend and new Items so the empty alert is not invented or duplicated', async () => {
   await env.DB.prepare('DELETE FROM spend').run();
   await env.DB.prepare('DELETE FROM items').run();

@@ -4,11 +4,14 @@ import { budgetCap, chooseSummarizer, decide, periodFor, type Ledger, type Budge
 import { linksOnly, validateSummary, type SummaryInput, type Summary } from '../../domain/summary.js';
 import { buildPrompt } from '../../domain/summaryPrompt.js';
 import { redactSecrets } from '../../domain/redact.js';
+import { haikuCacheWriteMultiplier, haikuInputUsdPerToken, haikuOutputUsdPerToken } from '../../ports/haiku.js';
 import { GemmaSummarizer, HaikuSummarizer, ModelError, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_INPUT_TOKENS,
-  GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS, type Summarizer, type SummarizeResult } from '../../ports/summarizer.js';
+  GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS, SUMMARY_MAX_TOKENS, type Summarizer, type SummarizeResult } from '../../ports/summarizer.js';
 import { listSummaryItems, listSummaryNeeds, saveSummary, recordSummaryFailure, type StoryNeed } from '../../store/summary.js';
-import { addActualCost, readLedger, reconcilePaidCost, reservePaidCost } from '../../store/spend.js';
-import { queueCapAlert, recordSpendStats } from '../budgetAlerts.js';
+import { addActualCost, readLedger } from '../../store/spend.js';
+import { queueHaikuCapAlert, recordSpendStats } from '../budgetAlerts.js';
+import { withHaikuBudget } from '../haikuBudget.js';
+import { productionHaikuOptions } from '../productionHaiku.js';
 import { buildSummaryInput } from '../summaryInput.js';
 import { isOptionalInputFailure } from '../summaryInput.js';
 import type { RunContext } from '../runPipeline.js';
@@ -23,10 +26,6 @@ export const SUMMARY_FAILURES_BEFORE_FALLBACK = 2;
 export const FALLBACK_SUMMARY_TIMEOUT_MS = 75_000;
 /** Wall-clock share of the 15-minute run the summarize stage may use; the rest of the needs wait for the next run. */
 export const SUMMARY_STAGE_BUDGET_MS = 6 * 60_000;
-const maxOutputTokens = 1024;
-const haikuInputUsdPerMillion = 0.10;
-const haikuOutputUsdPerMillion = 0.50;
-const haikuCacheWriteMultiplier = 1.25;
 
 export function isSummarizerUnavailable(error: unknown): boolean {
   return error instanceof ModelError || isOptionalInputFailure(error) || (error instanceof Error
@@ -41,19 +40,17 @@ function promptTokens(input: SummaryInput): number {
 }
 
 export function estimateHaikuCost(input: SummaryInput): number {
-  return promptTokens(input) * (haikuInputUsdPerMillion / 1_000_000) * haikuCacheWriteMultiplier + maxOutputTokens * (haikuOutputUsdPerMillion / 1_000_000);
+  return promptTokens(input) * haikuInputUsdPerToken * haikuCacheWriteMultiplier + SUMMARY_MAX_TOKENS * haikuOutputUsdPerToken;
 }
 
 function estimateFallbackNeurons(input: SummaryInput): number {
   return Math.max(GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, Math.ceil((promptTokens(input) * GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_INPUT_TOKENS
-    + maxOutputTokens * GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS) / 1_000_000));
+    + SUMMARY_MAX_TOKENS * GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS) / 1_000_000));
 }
 
 function productionHaiku(ctx: RunContext): Summarizer | undefined {
-  if (ctx.env.ANTHROPIC_VIA_GATEWAY !== '1' || !ctx.env.ANTHROPIC_API_KEY) return undefined;
-  return new HaikuSummarizer({ account: ctx.env.AI_GATEWAY_ACCOUNT, gatewayId: ctx.env.AI_GATEWAY_ID,
-    apiKey: ctx.env.ANTHROPIC_API_KEY, gatewayToken: ctx.env.AI_GATEWAY_TOKEN,
-    fetch: (input, init) => ctx.http.fetchOnce(input instanceof Request ? input.url : String(input), init) });
+  const options = productionHaikuOptions(ctx);
+  return options && new HaikuSummarizer(options);
 }
 
 async function callSummarizer(ctx: RunContext, summarizer: Summarizer, input: SummaryInput): Promise<SummarizeResult | ModelError | 'invalid_json' | undefined> {
@@ -100,48 +97,30 @@ async function recordFallbackUsage(ctx: RunContext, run: SummaryRun, cost: numbe
   updateUsage(run, { period, service, cap }, cost);
 }
 
-async function noteHaikuCap(ctx: RunContext, run: SummaryRun): Promise<void> {
+async function noteSkippedHaikuCap(ctx: RunContext, run: SummaryRun, input: SummaryInput): Promise<void> {
+  // Keep the cap notice when the summary policy skips Haiku without making a reservation.
   const service = 'haiku';
+  if (!decide(run.ledger, { service, estimate: estimateHaikuCost(input) }, ctx.cfg, ctx.now).capReachedNow) return;
   const previous = run.ledger.find(row => row.service === service);
-  if (previous?.capAlerted) return;
-  await queueCapAlert(ctx, service);
+  await queueHaikuCapAlert(ctx);
   run.ledger = [...run.ledger.filter(row => row !== previous), { period: periodFor(service, ctx.now), service,
     spent: previous?.spent ?? 0, cap: ctx.cfg.budget.haikuUsd, capAlerted: true }];
 }
 
-async function callHaiku(ctx: RunContext, run: SummaryRun, input: SummaryInput): ReturnType<typeof callSummarizer> {
-  const service = 'haiku';
-  const period = periodFor(service, ctx.now);
-  const cap = ctx.cfg.budget.haikuUsd;
-  const estimate = estimateHaikuCost(input);
-  if (!await reservePaidCost(ctx.db, { period, service, cap, estimate })) {
-    await noteHaikuCap(ctx, run);
-    return undefined;
-  }
-  updateUsage(run, { period, service, cap }, estimate);
-  const response = await callSummarizer(ctx, run.options.haiku!, input);
-  const actual = response === 'invalid_json' ? undefined : response?.costUsd;
-  if (actual !== undefined) {
-    const adjustment = actual - estimate;
-    await reconcilePaidCost(ctx.db, { period, service, cap, adjustment });
-    updateUsage(run, { period, service, cap }, adjustment);
-  }
-  return response;
+async function callHaiku(ctx: RunContext, run: SummaryRun, input: SummaryInput): Promise<Awaited<ReturnType<typeof callSummarizer>> | 'capped'> {
+  const attempt = await withHaikuBudget(ctx, estimateHaikuCost(input), async () => {
+    const summary = await callSummarizer(ctx, run.options.haiku!, input);
+    return { summary, costUsd: summary === 'invalid_json' ? undefined : summary?.costUsd };
+  });
+  if (attempt.status === 'capped') return 'capped';
+  updateUsage(run, { period: periodFor('haiku', ctx.now), service: 'haiku', cap: ctx.cfg.budget.haikuUsd }, attempt.accountedUsd);
+  return attempt.response.summary;
 }
 
-async function summaryMode(ctx: RunContext, run: SummaryRun, input: SummaryInput): Promise<Mode> {
-  const { ledger, options } = run;
-  const estimate = estimateHaikuCost(input);
-  const haikuDecision = decide(ledger, { service: 'haiku', estimate }, ctx.cfg, ctx.now);
-  if (haikuDecision.capReachedNow) await noteHaikuCap(ctx, run);
-  const fallbackAllowed = decide(ledger, { service: 'workers_ai', estimate: estimateFallbackNeurons(input), purpose: 'summary' }, ctx.cfg, ctx.now).allow;
-  // An unavailable Haiku uses the same policy decision as an unaffordable call, without a cap alert.
-  return chooseSummarizer(run.ledger, options.haiku ? estimate : Infinity, fallbackAllowed, ctx.cfg, ctx.now);
-}
-
-async function attemptSummary(ctx: RunContext, story: PreparedStory, mode: 'haiku' | 'fallback', run: SummaryRun): Promise<'written' | 'rejected' | 'unavailable'> {
+async function attemptSummary(ctx: RunContext, story: PreparedStory, mode: 'haiku' | 'fallback', run: SummaryRun): Promise<'written' | 'rejected' | 'unavailable' | 'capped'> {
   const response = mode === 'haiku' ? await callHaiku(ctx, run, story.input)
     : await callSummarizer(ctx, run.options.fallback!, story.input);
+  if (response === 'capped') return response;
   if (!response || response instanceof ModelError) { run.counts.deferred[mode]++; return 'unavailable'; }
   if (mode === 'fallback' && response !== 'invalid_json') {
     await recordFallbackUsage(ctx, run, response.neurons ?? estimateFallbackNeurons(story.input));
@@ -154,20 +133,26 @@ async function attemptSummary(ctx: RunContext, story: PreparedStory, mode: 'haik
   await writeSummary(ctx, story, mode, validated.summary); run.counts.written[mode]++; return 'written';
 }
 
-async function summarizeStory(ctx: RunContext, story: PreparedStory, run: SummaryRun, mode: Mode): Promise<void> {
-  if (mode === 'haiku') {
-    const outcome = await attemptSummary(ctx, story, mode, run);
+// An upgrade without a Haiku attempt leaves room in the run for the next Story.
+async function summarizeStory(ctx: RunContext, story: PreparedStory, run: SummaryRun): Promise<boolean> {
+  if (run.options.haiku && story.summaryFailures < SUMMARY_FAILURES_BEFORE_FALLBACK) {
+    const outcome = await attemptSummary(ctx, story, 'haiku', run);
     if (outcome === 'rejected') {
       if (!story.headline) { await writeSummary(ctx, story, 'links_only', linksOnly(story.input)); run.counts.written.links_only++; }
-      return;
+      return true;
     }
-    if (outcome === 'written' || story.need === 'upgrade') return;
-    const fallbackAllowed = decide(run.ledger, { service: 'workers_ai', estimate: estimateFallbackNeurons(story.input), purpose: 'summary' }, ctx.cfg, ctx.now).allow;
-    mode = fallbackAllowed ? 'fallback' : 'links_only';
+    if (outcome === 'written' || (outcome === 'unavailable' && story.need === 'upgrade')) return true;
+  } else {
+    await noteSkippedHaikuCap(ctx, run, story.input);
   }
-  if (mode === 'fallback' && await attemptSummary(ctx, story, mode, run) === 'written') return;
-  if (story.summary !== null) return;
-  await writeSummary(ctx, story, 'links_only', linksOnly(story.input)); run.counts.written.links_only++;
+  if (story.need === 'upgrade') { run.counts.deferred.haiku++; return false; }
+  const fallbackAllowed = decide(run.ledger, { service: 'workers_ai', estimate: estimateFallbackNeurons(story.input), purpose: 'summary' }, ctx.cfg, ctx.now).allow;
+  const mode = chooseSummarizer(run.ledger, Infinity, fallbackAllowed, ctx.cfg, ctx.now);
+  if (mode === 'fallback' && await attemptSummary(ctx, story, mode, run) === 'written') return true;
+  if (story.summary === null) {
+    await writeSummary(ctx, story, 'links_only', linksOnly(story.input)); run.counts.written.links_only++;
+  }
+  return true;
 }
 
 async function summarizeNeeds(ctx: RunContext, stories: readonly StoryNeed[], run: SummaryRun): Promise<void> {
@@ -185,13 +170,7 @@ async function summarizeNeeds(ctx: RunContext, stories: readonly StoryNeed[], ru
       run.counts.deferred[mode]++; continue;
     }
     const prepared = await prepareStory(ctx, story);
-    let mode = await summaryMode(ctx, run, prepared.input);
-    if (story.summaryFailures >= SUMMARY_FAILURES_BEFORE_FALLBACK && mode === 'haiku') {
-      mode = decide(run.ledger, { service: 'workers_ai', estimate: estimateFallbackNeurons(prepared.input), purpose: 'summary' }, ctx.cfg, ctx.now).allow ? 'fallback' : 'links_only';
-    }
-    if (story.need === 'upgrade' && mode !== 'haiku') { run.counts.deferred.haiku++; continue; }
-    await summarizeStory(ctx, prepared, run, mode);
-    requested++;
+    if (await summarizeStory(ctx, prepared, run)) requested++;
   }
 }
 

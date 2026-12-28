@@ -23,6 +23,7 @@
     "lint": "eslint .",
     "test:e2e": "e2e run",
     "calibrate": "tsx tools/calibrate/src/calibrate.ts",
+    "judge": "tsx tools/calibrate/src/judge.ts",
     "playbook": "node scripts/build-playbook.mjs",
     "prepare": "node scripts/install-git-hooks.mjs"
   }

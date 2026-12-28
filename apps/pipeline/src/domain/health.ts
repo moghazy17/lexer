@@ -18,7 +18,9 @@ export type HealthAlert =
   | (Alert & { readonly kind: 'pipeline_stalled'; readonly stalledSince: Ms | undefined; readonly hours: number | undefined })
   | (Alert & { readonly kind: 'pipeline_recovered'; readonly lastCompletedAt: Ms })
   | (Alert & { readonly kind: 'run_failed'; readonly runId: string; readonly stage: string; readonly error: string })
-  | (Alert & { readonly kind: 'paid_source_empty'; readonly sourceName: string; readonly spentUsd: number; readonly runId: string });
+  | (Alert & { readonly kind: 'paid_source_empty'; readonly sourceName: string; readonly spentUsd: number; readonly runId: string })
+  | (Alert & { readonly kind: 'relevance_unavailable' })
+  | (Alert & { readonly kind: 'relevance_recovered' });
 
 export function nextSourceHealth(
   h: SourceHealth,
@@ -71,6 +73,21 @@ export function pipelineStallCheck(
   if (!stalled && stalledOpen && lastCompletedAt !== undefined) return { alert: {
     kind: 'pipeline_recovered', subject: 'pipeline', openedAt: now, lastCompletedAt,
   } };
+  return {};
+}
+
+export function relevanceCheckAlert(
+  recent: readonly { readonly asked: number; readonly answered: number }[],
+  alertOpen: boolean,
+  now: Ms,
+): { alert?: Extract<HealthAlert, { kind: 'relevance_unavailable' | 'relevance_recovered' }> } {
+  const newest = recent[0];
+  if (alertOpen && newest !== undefined && newest.answered > 0) {
+    return { alert: { kind: 'relevance_recovered', subject: 'haiku', openedAt: now } };
+  }
+  if (!alertOpen && recent.length >= 3 && recent.slice(0, 3).every((run) => run.answered === 0)) {
+    return { alert: { kind: 'relevance_unavailable', subject: 'haiku', openedAt: now } };
+  }
   return {};
 }
 

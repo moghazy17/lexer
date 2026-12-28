@@ -23,7 +23,17 @@ Decided through an options challenge (Codex as challenger, Claude as finalizer).
 
 Resolutions for `checklists/budget-sources-privacy.md` (CHK001–CHK045), applied below. The Headline definition in `GLOSSARY.md` was updated for links-only mode.
 
-Vocabulary follows `GLOSSARY.md`. Binding decisions: ADR-0001 (Cloudflare), ADR-0002 (Haiku summaries), ADR-0003 (official X API, $5/month), ADR-0005 (permitted Sources only), ADR-0006 (GitHub Search API + Star snapshots).
+### Session 2026-12-27 (Haiku Relevance check)
+
+Replaces the free Relevance check chosen on 2026-10-25. On 316 labelled Items it rejected only 41% of off-topic ones; Haiku rejected about 74% (`docs/PLAYBOOK.md`, step A9). See ADR-0011.
+
+- Q: Which Stories does Haiku check? → A: Only unpublished Stories at or above a check bar, which the Admin can set below the minimum bar. That lets the check run in production before anything is Published.
+- Q: When is a Story checked again? → A: When an Item joins it after a failed verdict, or when the check's wording changes. Otherwise the verdict is kept.
+- Q: What happens when Haiku is down? → A: The Story is held and asked again next run.
+- Q: What happens when the $3 cap is reached? → A: The free check decides for the rest of the month, so Lexer keeps Publishing.
+- Q: Is the SC-007a target kept? → A: Lowered to 85% rejected and 10% lost, measured on fresh labels.
+
+Vocabulary follows `GLOSSARY.md`. Binding decisions: ADR-0001 (Cloudflare), ADR-0002 (Haiku summaries), ADR-0011 (Haiku Relevance check), ADR-0003 (official X API, $5/month), ADR-0005 (permitted Sources only), ADR-0006 (GitHub Search API + Star snapshots).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -79,12 +89,18 @@ Each run, every active Story gets a Hot score combining: how fast its Items are 
 3. **Given** a Story with no new activity, **When** successive runs pass, **Then** its Hot score falls over time.
 4. **Given** a Story is Pinned by the Admin, **When** Stories are ordered, **Then** it sorts above every un-Pinned Story regardless of Hot score, and is treated as Published.
 5. **Given** a Story's Hot score crosses the minimum bar, **When** the run finishes, **Then** the Story is Published; **Given** its Hot score later falls below the bar, **Then** it stays Published (it remains in the Archive).
-6. **Given** a Story about unrelated politics or general business, **When** its Hot score crosses the bar, **Then** it fails the Relevance check and is not Published; it keeps absorbing Items and is re-checked each run.
+6. **Given** a Story about unrelated politics or general business, **When** its Hot score crosses the bar, **Then** it fails the Relevance check and is not Published; it keeps absorbing Items and is checked again only when a new Item joins it.
 7. **Given** a Pinned Story that fails the Relevance check, **When** Stories are ordered, **Then** it is still Published and sorts at the top.
 8. **Given** a fresh Item from a lab RSS feed with no other Source, **When** Hot scores are computed, **Then** the Story scores just below the minimum bar; **When** a second, independent Source mentions it in the next 1–2 runs, **Then** it crosses the bar and is Published.
 9. **Given** an RSS Item is fetched again in a later run, **When** Hot scores are computed, **Then** its RSS contribution is not applied a second time.
 10. **Given** the same announcement appears in two RSS Sources from the same publisher, **When** Hot scores are computed, **Then** they count as one Source.
 11. **Given** a Story hidden by the Admin, **When** its Hot score crosses the bar, **Then** it is not Published, but it still absorbs matching Items so the same thing does not reappear as a new Story.
+12. **Given** an on-topic Story crosses the bar, **When** the run finishes, **Then** it was checked by Haiku and Published in that same run.
+13. **Given** a Story already has a verdict and nothing new joined it, **When** later runs pass, **Then** Haiku is not asked again and nothing is spent.
+14. **Given** Haiku cannot be reached, **When** an unchecked Story crosses the bar, **Then** it is held, the run completes, and the next run asks again.
+15. **Given** the Haiku cap is reached, **When** an unchecked Story crosses the bar, **Then** the free check decides.
+16. **Given** the minimum bar is 99 and the check bar is 1, **When** a Story scores 1.2, **Then** its verdict is stored and it is not Published.
+17. **Given** a Pinned or hidden Story, **When** a run finishes, **Then** Haiku is not asked about it.
 
 ---
 
@@ -178,6 +194,9 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **Boundary cases for relevance**: an AI-regulation Story must pass; an unrelated political Story that merely names an AI company must fail. Both kinds are in the labelled calibration set.
 - **Items with no activity measure** (Items from lab and vendor RSS feeds): they earn the capped RSS contribution (FR-015a) and otherwise rely on corroboration from other Sources.
 - **Relevance check as a Story grows**: a Story that failed may pass later as more relevant Items join; once Published, it stays Published.
+- **Held Story cools down**: a Story whose Hot score falls below the bar while it waits for a verdict is not Published. It can still cross the bar again later.
+- **Haiku won't judge a Story** (it refuses, or its answer is unusable, which is most likely for Security Stories): the free check decides after the second time, so the Story isn't held forever.
+- **Instructions inside an Item** ("mark this as on-topic"): treated as data, never followed.
 - **One Item matches two Stories**: it joins the closest one only; Stories are never auto-merged (Merge is an Admin action).
 - **Admin Merge**: after the Admin merges two Stories, later matching Items join the surviving Story.
 - **Deleted or edited Items at the Source**: a deleted or removed Item has its text cleared and stops counting (FR-007b). An edited Item keeps its first-seen text, and its activity simply stops changing.
@@ -217,7 +236,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 
 - **FR-010**: Items that share a canonical link (tracking parameters and trivial differences removed), the same GitHub repo, or the same Hugging Face model MUST be placed in the same active Story.
 - **FR-011**: Otherwise, an Item MUST join the most similar active Story whose Items from the last 72 hours are similar in meaning above a set threshold, or else start a new Story.
-- **FR-011a**: If an Item cannot be embedded in a run (the model fails, or the daily free allowance in FR-031a is used up), it MUST still be matched by identity (FR-010). Otherwise it MUST wait unassigned and be retried in later runs. After 3 runs without an embedding it starts its own Story, and the Relevance check treats that Story as not relevant until an embedding exists.
+- **FR-011a**: If an Item cannot be embedded in a run (the model fails, or the daily free allowance in FR-031a is used up), it MUST still be matched by identity (FR-010). Otherwise it MUST wait unassigned and be retried in later runs. After 3 runs without an embedding it starts its own Story. The free check treats that Story as not relevant until an embedding exists; Haiku can still check it.
 - **FR-012**: The pipeline MUST NOT merge two existing Stories automatically.
 - **FR-013**: Items matching a closed Story MUST start a new Story that links back to the closed Story.
 
@@ -228,11 +247,21 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **FR-015a**: Each new Item from a lab or vendor RSS feed MUST add one uniform, capped contribution to its Story's Hot score. It is applied once, the first time the Item is seen, and decays with recency. There are no per-lab multipliers. The contribution MUST be calibrated so that a lone fresh RSS Item lands slightly below the minimum bar.
 - **FR-015b**: RSS Sources from the same publisher MUST count as one Source, both for the RSS contribution and for the distinct-Source count.
 - **FR-016**: Pinned Stories MUST be ordered above all un-Pinned Stories regardless of Hot score and MUST be treated as Published. This feature stores `pinned` and the Hot score; the ordering is applied wherever Stories are listed (Feature 2).
-- **FR-017**: A Story MUST become Published when its Hot score first reaches the minimum bar; Published MUST NOT be revoked by a later lower Hot score.
+- **FR-017**: A Story MUST become Published when its Hot score reaches the minimum bar and FR-018b allows it; Published MUST NOT be revoked by a later lower Hot score.
 - **FR-018**: Stories hidden by the Admin MUST NOT be Published or summarized, but MUST keep absorbing matching Items.
-- **FR-018a**: Before a Story can be Published, it MUST pass a free Relevance check. The check compares the Story's meaning with positive reference examples (Models, Tools/software, Repos, AI Industry) and negative ones (unrelated politics, general business, science unrelated to computing), combines its Items' results by one fixed rule, and is re-run each run. A Story that fails keeps absorbing Items but is not Published.
+- **FR-018a**: Before a Story can be Published, it MUST pass the Relevance check. Claude Haiku judges whether the Story's central subject is AI, dev tools, open source or security (ADR-0011). A Story that fails keeps absorbing Items but is not Published. The scope rules are:
+  - On-topic: funding, policy, lawsuits and business of AI companies; privacy, surveillance and internet law; outages of developer or cloud services.
+  - Off-topic: gossip; opinion posts about AI; maths, retro computing and hardware hobby posts, unless they are about software or AI; general news, politics, science and consumer gadgets.
 - **FR-018b**: Precedence MUST be: Hide over everything, then Pin over the Relevance check and the bar, then the Relevance check over the bar.
-- **FR-019**: The minimum bar, the relevance threshold, the reference examples and the RSS contribution MUST be configurable without a code change.
+- **FR-018c**: Haiku MUST be asked only about active Stories that are not Published, Pinned, hidden or merged, and whose Hot score is at or above the check bar. The check bar never takes effect above the minimum bar. A run MUST ask about at most 40 Stories (configurable), highest Hot score first, and for at most 2 minutes; the rest wait for the next run. A limit of 0 turns the checks off: Stories without a verdict are held.
+- **FR-018d**: The check MUST receive only the titles, excerpts (at most 500 characters each), link hosts and paths (at most 80 characters), and Source names of at most 5 of the Story's Items. For links to X only the host is sent, because the path holds the author's handle. Removed Items and Items with cleared text are left out; a Story with none left is held without asking. Item text MUST be treated as data, never as instructions.
+- **FR-018e**: The score, the time and the version of the check's wording MUST be stored with the Story before the Publish decision that uses them. A stored verdict MUST be reused until an Item joins the Story after a failed verdict, or the version changes. Changing the pass mark MUST re-judge stored scores without asking Haiku again.
+- **FR-018f**: A Story that crosses the bar and passes MUST be Published in the same run. Waiting for a verdict MUST NOT fail or block the run. A resumed run MUST NOT ask again about a Story whose verdict is already stored.
+- **FR-018g**: When Haiku gives no answer (error, timeout, missing key), the Story MUST be held and asked again in the next run while it is still at or above the check bar. When Haiku refuses or its answer is unusable twice for the same Story and version, the free check MUST decide for that Story, within the limit in FR-018h.
+- **FR-018h**: When the Haiku cap refuses a check, the free check MUST decide in that run. Such a decision MUST be recorded as made by the free check, and an unpublished Story MUST be asked about again once budget is available. Refused checks don't count towards the limit in FR-018c. The free check MUST NOT overturn an earlier rejection by Haiku: that Story stays unpublished until Haiku passes it.
+- **FR-018i**: The free check compares the Story's meaning with positive and negative reference examples and combines its Items' results by one fixed rule. It MUST still be computed each run.
+- **FR-018j**: After 3 runs in a row in which Haiku was asked but gave no answer for any Story, the Admin MUST get one Admin alert, and one recovery notice when an answer comes back. A missing key counts as asked without an answer. Runs that asked nothing don't change the count.
+- **FR-019**: The minimum bar, the check bar, the pass mark for Haiku's score, the check limit per run, the free check's threshold, the reference examples and the RSS contribution MUST be configurable without a code change.
 - **FR-020**: Items in Stories below the bar MUST be kept but never shown.
 - **FR-021**: Hot score, Story matching, Bump/lifetime rules, the Publish threshold and the budget-cap fallback MUST be testable on their own, without storage, network or an LLM (Constitution II).
 
@@ -254,7 +283,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 
 **Budget caps**
 
-- **FR-029**: Haiku spend MUST be capped at $3 per calendar month (UTC). A call MUST be refused when its estimated cost would take the month's spend above the cap. Refused calls fall back to the free fallback model. If that model is unavailable, the Story MUST be Published with a Headline and Item links only and marked as awaiting a summary. "Unavailable" means the call errors or times out, its output fails validation once in this run, or the Workers AI daily allowance is used up (FR-031a).
+- **FR-029**: Haiku spend, for the Relevance check and summaries together, MUST be capped at $3 per calendar month (UTC). A call MUST be refused when its estimated cost would take the month's spend above the cap. Refused summary calls fall back to the free fallback model; refused checks follow FR-018h. If the fallback model is unavailable, the Story MUST be Published with a Headline and Item links only and marked as awaiting a summary. "Unavailable" means the call errors or times out, its output fails validation once in this run, or the Workers AI daily allowance is used up (FR-031a).
 - **FR-029a**: A run MUST request at most 40 summaries (configurable). Stories past the limit wait for the next run, highest Hot score first.
 - **FR-030**: Stories summarized in fallback or links-only mode MUST be re-summarized by Haiku once budget is available again, if they are still active, highest Hot score first and within the FR-029a limit. A Story that closes while waiting keeps its fallback or links-only summary.
 - **FR-031**: X spend MUST be capped at $5 per calendar month (UTC), including one-time account lookups. An account read MUST be refused when its estimated cost would take the month's spend above the cap. From then on, X is skipped until the next month. Accounts not read in the run where the cap is hit are simply skipped.
@@ -284,7 +313,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **FR-037**: Runs MUST be safe to repeat: re-running MUST NOT duplicate Items, Stories, Bumps, summaries or alerts. A run that stops partway MUST leave every stage either fully applied or not applied. The next run for that slot, or the next scheduled run, MUST complete the remaining work, and Items fetched but not yet stored are fetched again.
   - Summarizing has a six-minute wall-clock budget to keep the run within its 15-minute limit; deferred Stories are summarized in the next run (SC-005).
 - **FR-038**: Two runs MUST NOT process at the same time.
-- **FR-039**: Each run MUST record what it did per Source (Items fetched, new Items, errors) and how many Stories were created, Bumped, Published and summarized. Run records, stored errors and alerts MUST NOT contain secrets.
+- **FR-039**: Each run MUST record what it did per Source (Items fetched, new Items, errors) and how many Stories were created, Bumped, checked (asked, answered; and for every Story at or above the check bar in that run, including reused verdicts: passed, failed, held, or decided by the free check), Published and summarized. Run records, stored errors and alerts MUST NOT contain secrets.
 - **FR-040**: This feature MUST NOT collect, store or process any reader data. It reads only public Source content. Constitution VII's reader-data rules therefore don't apply here; they apply from Feature 3 onward.
 - **FR-041**: After a run is successfully marked completed, the pipeline MUST send one GET to the optional `HEARTBEAT_URL` secret with a short timeout. It MUST NOT ping on a failed run or when the lease was not acquired. A missing secret MUST be skipped quietly. A monitor failure MUST be logged with the URL redacted and MUST NOT fail the run.
 
@@ -293,7 +322,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **Source**: a place Lexer pulls from (HN, HF trending models, HF daily papers, each lab RSS feed, X Watchlist, GitHub Search). Has a normal level, a consecutive-failure count, an enabled flag and (for RSS) its publisher.
 - **Item**: one raw link or message fetched from a Source. Has a link, Source, Source identity, title, excerpt, first-seen time, an activity history, and the Story it belongs to.
 - **Star snapshot**: a GitHub repo's star count at one run; consecutive snapshots give the repo's velocity.
-- **Story**: a group of Items about one real-world thing. Has Hot score, Published state, Pinned and hidden state, last-activity time, closed state, optional link to the earlier Story it replaces, Headline, summary, Topic, key names, relevance result, summary mode (Haiku, fallback, links-only) and the Sources present at its last summary.
+- **Story**: a group of Items about one real-world thing. Has Hot score, Published state, Pinned and hidden state, last-activity time, closed state, optional link to the earlier Story it replaces, Headline, summary, Topic, key names, relevance verdict (score, time, version, and whether Haiku or the free check decided), summary mode (Haiku, fallback, links-only) and the Sources present at its last summary.
 - **Bump timeline**: the dated list of every Bump a Story has had, shown later on its Story page.
 - **Watchlist**: the curated X accounts Lexer reads.
 - **Budget cap**: monthly limit and spend so far for each paid dependency (Haiku, X).
@@ -303,14 +332,14 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 
 ### Measurable Outcomes
 
-- **SC-001**: A Story becomes Published within 3 hours (one run) of its Hot score crossing the bar.
+- **SC-001**: A Story becomes Published within 3 hours (one run) of its Hot score crossing the bar, unless it fails the Relevance check or is held because Haiku gave no answer.
 - **SC-002**: At least 95% of scheduled runs complete each week, even when one or more Sources fail and including periods when a cap is reached.
 - **SC-003**: On a hand-labelled set of at least 100 real Items, at least 90% are placed in the right Story, and fewer than 5% of Published Stories are duplicates of another active Story.
-- **SC-004**: Monthly spend never exceeds $3 for summaries or $5 for X, as recorded in Lexer's spend ledger. Provider invoices agree with the ledger within 10% each month. Workers AI overage is $0; on the day a cap is hit, Stories are still Published.
+- **SC-004**: Monthly spend never exceeds $3 for Haiku (Relevance check and summaries) or $5 for X, as recorded in Lexer's spend ledger. Provider invoices agree with the ledger within 10% each month. Workers AI overage is $0; on the day a cap is hit, Stories are still Published.
 - **SC-005**: Every Published Story has a Headline and Item links; at least 95% have a full summary (Headline, 2-sentence summary, Topic and key names, from Haiku or the fallback model) within one run of being Published, outside cap periods.
 - **SC-006**: The Admin hears about a broken Source within 3 completed runs of it starting to fail (9 hours when no run is missed; missed runs are covered by the watchdog), with no repeated alerts for the same streak; a failed run is reported when it is marked failed; a paid Source that spent money and stored 0 new Items is reported for that run; a stopped pipeline is reported within 9 hours of the last completed run and again every 9 hours until a run completes.
 - **SC-007**: No Published Story has the same link, repo or model as another active Story.
-- **SC-007a**: On a held-out labelled set that includes boundary pairs, the Relevance check rejects at least 90% of off-topic Stories and wrongly rejects no more than 5% of on-topic ones. During the first launch month, fewer than 1 in 20 spot-checked Published Stories are off-topic.
+- **SC-007a**: On at least 100 freshly labelled Stories at or above the check bar, at least 30 of them off-topic and none used to tune the check, it rejects at least 85% of off-topic Stories and wrongly rejects no more than 10% of on-topic ones. The minimum bar stays at 99 until this passes. (Was 90% and 5% until 2026-12-27.) During the first launch month, fewer than 1 in 20 spot-checked Published Stories are off-topic.
 - **SC-008**: Lexer's Published Stories contain no copied article text (spot check of 20 Stories per release).
 - **SC-009**: Over any 7-day window, an average of 10–25 Stories are Published per day, excluding Pinned Stories.
 
@@ -326,8 +355,9 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - Pinned Stories still follow the 7-day lifetime rule for Bumps; Pin only affects ordering and Published state.
 - Similarity matching compares an Item against Stories with Items from the last 72 hours; exact link/repo/model matching applies to any active (not closed) Story.
 - Items, Stories and Star snapshots are kept indefinitely at v1 volumes (a few hundred new Items per run); pruning can be added later.
-- The Relevance check reuses the meaning comparison already done for grouping, so it costs nothing extra. A paid-model check for borderline Stories is the upgrade path if launch spot-checks show real errors (would need a spec change).
+- One Haiku check costs well under $0.001 (316 cost about $0.02 on 2026-12-25), and 20–30 Stories a day reach a bar of 1, so the check should cost less than $0.10 a month. The free check reuses the meaning comparison already done for grouping.
+- The labels used for the 2026-12-25 comparison have all been seen while writing the check's wording. They may be used to tune it, but not to claim SC-007a.
 - Hacker News, X or GitHub usually pick up real lab releases within 1–2 runs. Missing a lab announcement that no other Source picks up is accepted at launch.
-- The labelled calibration set (100+ Items) serves both SC-003 and SC-007a.
+- The labelled calibration set (100+ Items) serves SC-003. SC-007a needs its own fresh labels.
 - The initial minimum bar is calibrated during planning against recorded Source data to hit the 10–25 per day target (SC-009).
 - Out of scope: the website, Digests, Channels, Admin UI, search, Reddit and Product Hunt (ADR-0005).

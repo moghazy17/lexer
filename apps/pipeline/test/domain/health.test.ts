@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { nextSourceHealth, paidSourceEmptyAlert, pipelineStallCheck as watchdog, runFailedAlert, type SourceHealth } from '../../src/domain/health.js';
+import { nextSourceHealth, paidSourceEmptyAlert, pipelineStallCheck as watchdog, relevanceCheckAlert, runFailedAlert, type SourceHealth } from '../../src/domain/health.js';
 import type { Config } from '../../src/domain/types.js';
 
 const cfg: Config = {
   version: 'test', publish: { bar: 1 },
   hot: { defaults: {}, tauHours: 24, rssContribution: 0.9, cap: 1.5, mapKnots: [] },
-  match: { tMatch: 0.8, tAnchor: 0.7 }, relevance: { threshold: 0, version: 'test' },
+  match: { tMatch: 0.8, tAnchor: 0.7 }, relevance: { threshold: 0, version: 'test', checkBar: 1, passMark: 40, maxChecksPerRun: 40 },
   hn: { minPoints: 20 }, summary: { maxPerRun: 40 },
   budget: { haikuUsd: 3, xUsd: 5, workersAiNeuronsDay: 10_000 },
 };
@@ -118,6 +118,32 @@ describe('runFailedAlert', () => {
     });
     expect(runFailedAlert('2026-10-25T09', 'fetched', 'Bearer abc123 boom', 5, []).error).toBe('[redacted] boom');
     expect(runFailedAlert('2026-10-25T09', 'start', 'x'.repeat(301), 5, []).error).toBe('x'.repeat(300));
+  });
+});
+
+describe('relevanceCheckAlert', () => {
+  const unanswered = { asked: 4, answered: 0 };
+  const answered = { asked: 4, answered: 2 };
+  const openedAt = 9 * hour;
+
+  it.each([
+    ['opens after three unanswered asking runs', [unanswered, unanswered, unanswered], false, {
+      kind: 'relevance_unavailable', subject: 'haiku', openedAt,
+    }],
+    ['opens from the newest three even if an older run answered', [unanswered, unanswered, unanswered, answered], false, {
+      kind: 'relevance_unavailable', subject: 'haiku', openedAt,
+    }],
+    ['stays silent before three asking runs', [unanswered, unanswered], false, undefined],
+    ['stays silent when one of the newest three answered', [unanswered, answered, unanswered], false, undefined],
+    ['stays silent on a later unanswered run while the alert is open', [unanswered, unanswered, unanswered], true, undefined],
+    ['recovers on the first answer while the alert is open', [answered, unanswered, unanswered], true, {
+      kind: 'relevance_recovered', subject: 'haiku', openedAt,
+    }],
+    ['does not recover when no alert is open', [answered], false, undefined],
+    ['does not recover while the newest asking run is still unanswered', [unanswered, answered], true, undefined],
+    ['does nothing with no asking runs', [], false, undefined],
+  ] as const)('%s', (_scenario, recent, alertOpen, alert) => {
+    expect(relevanceCheckAlert(recent, alertOpen, openedAt)).toEqual(alert ? { alert } : {});
   });
 });
 

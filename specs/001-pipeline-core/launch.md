@@ -30,6 +30,15 @@ Do these in order. Tick each box when it is done.
       (status, stage, stats) and `run_sources`. Confirm the hourly watchdog cron runs.
 - [x] **Wait 3–5 days** so real Items, observations and Star snapshots build up.
 
+## Haiku Relevance check (T099–T100)
+
+- [ ] **Migrate** before the deploy: `npx wrangler d1 migrations apply lexer --remote` (0008).
+- [ ] **Deploy** with `npm run deploy`, which also inserts the three missing `relevance.*` settings.
+- [ ] **Check the next run**: `stats.relevance` in `runs`, the `verdict_*` columns of `stories`, Haiku
+      spend, and that nothing was Published while `publish.bar` is 99.
+- [ ] **Label** 100 fresh Stories, at least 30 off-topic, without looking at Haiku's score. SC-007a
+      needs ≥ 85% of off-topic rejected and ≤ 10% of on-topic lost before the bar comes down.
+
 ## Calibrate (T078–T079)
 
 Don't start yet: the calibration tool needs repair first. Follow steps A6 to A10 in
@@ -40,10 +49,10 @@ Don't start yet: the calibration tool needs repair first. Follow steps A6 to A10
 - [ ] **Label** 100+ real Items in `tools/calibrate/labels.jsonl`, including boundary pairs
       (see `tools/calibrate/README.md`).
 - [ ] **Run** `npm run calibrate -- --labels tools/calibrate/labels.jsonl` and pick settings that meet
-      SC-003 (≥ 90% placed correctly, < 5% duplicate Published Stories), SC-007a (≥ 90% off-topic
-      rejected, ≤ 5% on-topic wrongly rejected) and SC-009 (10–25 Published per day).
-- [ ] **Apply** the chosen `match.t_match`, `match.t_anchor`, `relevance.threshold`, `hot.map_knots`
-      and `publish.bar` with `wrangler d1 execute lexer --remote --command "update settings ..."`.
+      SC-003 (≥ 90% placed correctly, < 5% duplicate Published Stories) and SC-009
+      (10–25 Published per day).
+- [ ] **Apply** the chosen `match.t_match`, `match.t_anchor`, `relevance.threshold` (free check),
+      `hot.map_knots` and `publish.bar` with `wrangler d1 execute lexer --remote --command "update settings ..."`.
 
 ## Terms and content
 

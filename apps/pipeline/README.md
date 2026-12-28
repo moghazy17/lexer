@@ -23,8 +23,8 @@ these stages in order. Each stage records `runs.stage` when it finishes, so a re
 |---|---|---|
 | `fetched` | `src/run/stages/fetch.ts` | Fetches every enabled Source concurrently (3-minute deadline each), stores Items, activity observations and Star snapshots, and records one `run_sources` row per Source. A failing Source never stops the others. |
 | `embedded` | `src/run/stages/embed.ts` | Embeds new Items with Workers AI bge-m3 and caches each Item's similarity to the Relevance check references. Stops at 95% of the daily free Neuron allowance; the rest wait. |
-| `matched` | `src/run/stages/match.ts` | Runs `storyEngine.advance` once: matches Items to Stories, applies Bumps and the 7-day lifetime, computes Hot scores, runs the Relevance check and decides what is Published. The whole result is committed in one batch. |
-| `scored` | `src/run/stages/score.ts` | Records the Published count in the run stats. |
+| `matched` | `src/run/stages/match.ts` | Runs `storyEngine.advance` once: matches Items to Stories, applies Bumps and the 7-day lifetime, computes Hot scores and the free check, Publishes Pinned Stories and lists the Stories that need a Relevance check. The whole result is committed in one batch. |
+| `scored` | `src/run/stages/score.ts` | Asks Haiku for a Relevance check score for Stories near the bar that have no verdict yet, stores each verdict, then Publishes the Stories that pass and reach `publish.bar`. At most 40 checks and 2 minutes per run; the rest wait. |
 | `maintained` | `src/run/stages/maintain.ts` | Clears the text of X Items 30 days after their Story closed and deletes embeddings of Stories closed more than 30 days ago. |
 | `summarized` | `src/run/stages/summarize.ts` | Writes Headlines and summaries for up to `summary.max_per_run` Stories, choosing Haiku, the Workers AI fallback or links-only from the budget. |
 | `alerted` | `src/run/stages/alert.ts` | Updates Source failure streaks and sends every pending Admin alert as one Discord message. |
@@ -99,6 +99,9 @@ Tokens come from `.dev.vars`. With the file elsewhere, pass its path: never copy
 npx tsx --env-file=<path to .dev.vars> scripts/record.ts <source ids>
 ```
 
+The Relevance check fixture `test/fixtures/haiku/relevance-response.json` was recorded through AI Gateway on 2026-12-27, with
+the message ID sanitized. `npm run record` does not cover it.
+
 ## Change settings
 
 Every tunable is a row in `settings`, stored as JSON, and takes effect on the next run:
@@ -117,11 +120,14 @@ npx wrangler d1 execute lexer --remote --command "update settings set value='0.8
 | `hot.defaults` | per Source, see `seed/settings.json` | Cold-start median and MAD per normalization key until history exists |
 | `match.t_match` | `0.8` | Similarity needed to join a Story |
 | `match.t_anchor` | `0.7` | Similarity to the Story's anchor Item also needed |
-| `relevance.threshold` | `0` | Relevance check pass mark |
+| `relevance.check_bar` | `1` | Hot score from which Haiku checks a Story. Never takes effect above `publish.bar` |
+| `relevance.pass_mark` | `50` | Haiku score (0–100) needed to pass. Changing it re-judges stored scores without new calls |
+| `relevance.max_checks_per_run` | `40` | Haiku checks per run. `0` turns them off: Stories without a verdict are held |
+| `relevance.threshold` | `0` | Pass mark of the free check, which decides when the Haiku cap is reached |
 | `relevance.version` | `"1"` | Bump after changing the references to recompute cached values |
 | `hn.min_points` | `20` | Hacker News points needed to store an Item |
 | `summary.max_per_run` | `40` | Summaries requested per run |
-| `budget.haiku_usd` | `3` | Monthly Haiku cap |
+| `budget.haiku_usd` | `3` | Monthly Haiku cap, for Relevance checks and summaries together |
 | `budget.x_usd` | `5` | Monthly X cap |
 | `budget.workers_ai_neurons_day` | `10000` | Daily Workers AI allowance |
 

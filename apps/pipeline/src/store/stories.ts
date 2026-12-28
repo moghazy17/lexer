@@ -173,7 +173,7 @@ function scoreStatements(db: D1Database, result: EngineResult, options: PersistO
   return [db.prepare(`UPDATE stories SET hot_score = json_extract(j.value, '$.hot'), hot_breakdown = json_extract(j.value, '$.breakdown'),
     relevant = json_extract(j.value, '$.relevant'), relevance_score = json_extract(j.value, '$.relevanceScore')
     FROM json_each(?) j WHERE stories.id = json_extract(j.value, '$.storyId')`).bind(JSON.stringify(scores)),
-  db.prepare(`UPDATE stories SET published_at = ? WHERE published_at IS NULL AND id IN (SELECT value FROM json_each(?))`)
+  db.prepare(`UPDATE stories SET published_at = ?, published_by = 'pin' WHERE published_at IS NULL AND id IN (SELECT value FROM json_each(?))`)
     .bind(options.now, JSON.stringify(result.publish)),
   insertJson(db, { table: 'baselines', columns: ['norm_key', 'run_id', 'median', 'mad', 'n', 'fitted_at'],
     rows: result.baselines.map(baseline => [baseline.normKey, options.runId, baseline.median, baseline.mad, baseline.n, baseline.fittedAt]),
@@ -203,11 +203,16 @@ function lifetimeStatements(db: D1Database, result: EngineResult, options: Persi
 }
 
 export async function persistGrouping(db: D1Database, result: EngineResult, options: PersistOptions): Promise<void> {
+  const newStories = new Set(result.newStories.map(story => story.id));
+  const joined = [...new Set(result.assignments.map(assignment => assignment.storyId))].filter(id => !newStories.has(id));
   Object.assign(options.stats, { storiesCreated: result.newStories.length, storiesBumped: result.bumps.length,
     storiesClosed: result.closures.length, storiesPublished: result.publish.length,
     itemsWaiting: options.stats.itemsWaiting ?? options.input.arrivals.filter(item => !item.vector).length,
-    summaryNeeds: result.summaryNeeds.map(need => ({ ...need })), engineNow: options.now });
-  await db.batch([...groupingStatements(db, result, options), ...scoreStatements(db, result, options), ...lifetimeStatements(db, result, options),
+    candidates: [...result.candidates], summaryNeeds: [...result.summaryNeeds], engineNow: options.now });
+  await db.batch([...groupingStatements(db, result, options),
+    ...(joined.length ? [db.prepare('UPDATE stories SET verdict_stale = 1 WHERE published_at IS NULL AND id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(joined))] : []),
+    ...scoreStatements(db, result, options), ...lifetimeStatements(db, result, options),
     db.prepare("UPDATE runs SET stage = 'matched', stats = ? WHERE id = ?")
       .bind(JSON.stringify(options.stats), options.runId)]);
 }

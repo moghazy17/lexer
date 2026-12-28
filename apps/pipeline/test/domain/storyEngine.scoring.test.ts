@@ -12,13 +12,14 @@ it('does not count tracked-only GitHub Items as new summary Sources', () => {
   expect(result.summaryNeeds).toEqual([]);
 });
 
-it('scores assigned arrivals in the same run and publishes relevant Stories above the bar', () => {
+it('scores assigned arrivals and queues the Relevance check in the same run', () => {
   const state = input({ arrivals: [arrival('a')] });
   const before = structuredClone(state);
   const result = advance(state, cfg, now);
   expect(result.scores).toEqual([{ storyId: 's_a', hot: 1.5, breakdown: { hn: 1.5 }, relevant: true }]);
-  expect(result.publish).toEqual(['s_a']);
-  expect(result.summaryNeeds).toEqual([{ storyId: 's_a', need: 'first' }]);
+  expect(result.publish).toEqual([]);
+  expect(result.summaryNeeds).toEqual([]);
+  expect(result.candidates).toEqual([{ storyId: 's_a', hot: 1.5, relevant: true }]);
   expect(state).toEqual(before);
   expect(advance(state, cfg, now)).toEqual(result);
 });
@@ -53,7 +54,7 @@ it('adds distinct Sources, keeps the best Item per Source, and decays without ne
 });
 
 it.each([
-  ['AI regulation at the boundary', 0.6, 0.6, false, false, true, true],
+  ['AI regulation at the boundary', 0.6, 0.6, false, false, true, false],
   ['politics mentioning an AI company', 0.5, 0.7, false, false, true, false],
   ['Pinned off-topic', 0.1, 0.9, true, false, true, true],
   ['Hidden and Pinned', 0.9, 0.1, true, true, true, false],
@@ -73,7 +74,7 @@ it('rechecks a growing off-topic Story when a relevant Item joins', () => {
     itemFacts: [arrival('old', { relPos: 0.1, relNeg: 0.5 })] });
   expect(advance(input({ stories: [initial] }), cfg, now).publish).toEqual([]);
   const result = advance(input({ stories: [initial], arrivals: [arrival('new', { repo: 'o/r' })] }), cfg, now);
-  expect(result.publish).toEqual(['growing']);
+  expect(result.candidates).toEqual([{ storyId: 'growing', hot: 1.5, relevant: true }]);
 });
 
 it('keeps an existing publication below the bar without republishing or requesting a summary', () => {
@@ -84,7 +85,7 @@ it('keeps an existing publication below the bar without republishing or requesti
   expect(archived.summaryNeeds).toEqual([]);
 });
 
-it('counts RSS once per publisher, decays repeated sightings, and publishes after independent corroboration', () => {
+it('counts RSS once per publisher, decays repeated sightings, and queues a check after independent corroboration', () => {
   const rss = arrival('rss', { sourceId: 'rss:lab', sourceKind: 'rss', normKey: 'rss', publisher: 'lab', observations: [] });
   const initial = story('lab', { keys: [{ kind: 'repo', key: 'o/r' }], itemFacts: [rss,
     arrival('rss2', { ...rss, id: 'rss2', sourceId: 'rss:lab2' })] });
@@ -95,7 +96,7 @@ it('counts RSS once per publisher, decays repeated sightings, and publishes afte
   expect(later.scores[0]!.hot).toBeCloseTo(0.7009207048);
   const joined = advance(input({ stories: [initial], arrivals: [arrival('hn', { repo: 'o/r', firstSeenAt: now + 6 * HOUR,
     observations: [{ at: now + 6 * HOUR, activity: 10000 }] })] }), cfg, now + 6 * HOUR);
-  expect(joined.publish).toEqual(['lab']);
+  expect(joined.candidates.map(candidate => candidate.storyId)).toEqual(['lab']);
 });
 
 it('keeps backfill below the bar and excludes removed Items from scoring and relevance', () => {
@@ -117,13 +118,13 @@ it('orders summary needs by Hot score then Story id, keeping publisher identitie
   ] }), { ...cfg, summary: { maxPerRun: 1 } }, now);
   expect(result.summaryNeeds).toEqual([
     { storyId: 'a', need: 'rewrite' }, { storyId: 'b', need: 'first' },
-    { storyId: 'c', need: 'first' }, { storyId: 'z', need: 'first' },
+    { storyId: 'z', need: 'first' },
   ]);
 });
 
-it.each([[1.5, true], [1.500001, false]])('publishes at an inclusive Hot score bar of %f', (bar, eligible) => {
-  const result = advance(input({ arrivals: [arrival('a')] }), { ...cfg, publish: { bar } }, now);
-  expect(result.publish).toEqual(eligible ? ['s_a'] : []);
+it.each([[1.5, true], [1.500001, false]])('queues a check at an inclusive lower bar of %f', (bar, eligible) => {
+  const result = advance(input({ arrivals: [arrival('a')] }), { ...cfg, publish: { bar }, relevance: { ...cfg.relevance, checkBar: 2 } }, now);
+  expect(result.candidates.map(candidate => candidate.storyId)).toEqual(eligible ? ['s_a'] : []);
 });
 
 it('counts two RSS Sources from one publisher as only one new summary Source', () => {
@@ -135,4 +136,24 @@ it('counts two RSS Sources from one publisher as only one new summary Source', (
   const independent = { ...initial, itemFacts: [...initial.itemFacts,
     arrival('rss3', { sourceId: 'rss:three', sourceKind: 'rss', normKey: 'rss', publisher: 'other-lab' })] };
   expect(advance(input({ stories: [independent] }), cfg, now).summaryNeeds).toEqual([{ storyId: 's', need: 'rewrite' }]);
+});
+
+it('orders eligible Stories by Hot score then id, including those that fail the free check', () => {
+  const item = arrival('off-topic', { relPos: 0, relNeg: 1 });
+  const result = advance(input({ stories: [
+    story('b', { itemFacts: [item] }),
+    story('a', { itemFacts: [item] }),
+    story('hotter', { itemFacts: [item, arrival('repo', { sourceId: 'github' })] }),
+    story('hidden', { hidden: true, itemFacts: [item] }),
+    story('pinned', { pinned: true, itemFacts: [item] }),
+    story('published', { published: true, itemFacts: [item] }),
+    story('closed', { state: 'closed', itemFacts: [item] }),
+    story('merged', { mergedInto: 'a', itemFacts: [item] }),
+  ] }), { ...cfg, publish: { bar: 99 }, relevance: { ...cfg.relevance, checkBar: 1 } }, now);
+  expect(result.candidates).toEqual([
+    { storyId: 'hotter', hot: 3, relevant: false },
+    { storyId: 'a', hot: 1.5, relevant: false },
+    { storyId: 'b', hot: 1.5, relevant: false },
+  ]);
+  expect(result.publish).toEqual(['pinned']);
 });

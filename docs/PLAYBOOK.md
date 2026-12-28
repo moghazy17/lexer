@@ -189,8 +189,17 @@ pipeline had already joined, so read that as an upper bound. The Relevance check
 | 89 new examples (dropped), threshold -0.02 | 39.3% | 5.7% |
 | Claude Haiku, title, link and excerpt, held-out halves | 73-75% | 2% |
 
-The new examples are no better than the old ones. Haiku cost about $0.02 for 316 Items. Next: spec
-a Haiku on-topic check before Publishing. Testing Gemini Decision 2 was skipped (2026-12-25).
+The new examples are no better than the old ones. Testing Gemini Decision 2 was skipped (2026-12-25).
+
+**Haiku Relevance check (2026-12-27).** Built on branch `feat/haiku-relevance` (ADR-0011), waiting for
+merge and deploy. Haiku scores each Story near the bar before it can be Published, and the free check
+only decides when the $3 cap is reached or Haiku refuses twice. SC-007a is now 85% rejected and at most
+10% lost. After tuning, the same 316 labels give 91.4% and 6.8% (research R14), but those labels were used
+for tuning. After the deploy, with the bar still at 99:
+
+1. Let runs collect verdicts until 100 Stories have one.
+2. Label them without seeing Haiku's score, at least 30 off-topic. That result decides SC-007a.
+3. If it fails, change the wording, and label a new set.
 
 Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn't; opinion posts
 about AI aren't; maths, retro computing and hardware hobby posts aren't, unless they are about software or
@@ -203,8 +212,8 @@ settings only affect new Items: existing Stories stay as they are and stay unpub
 
 **When:** after A9 · **Where:** Claude Code · **Who:** Claude runs, you read the results
 
-1. Make one live Haiku call first. The request combines `thinking: disabled` with a low effort
-   setting, and the API has never been asked to accept that.
+1. Make one live summary call first. AI Gateway accepted `thinking: disabled` with a low effort setting
+   for the Relevance check on 2026-12-27, but the summary prompt and schema are still untested.
 2. Write 20–30 real Haiku summaries without Publishing the Stories. Test the Gemma fallback and
    links-only mode too.
 3. Read each one: correct, neutral, and no copied article text (SC-008).

@@ -85,11 +85,6 @@ export async function readMatchCheckpoint(db: D1Database, runId: string) {
     .bind(runId).first<{ stage: string | null; stats: string; started_at: number }>();
 }
 
-export async function readPublishedCount(db: D1Database, runId: string) {
-  return db.prepare("SELECT json_extract(stats, '$.storiesPublished') AS published FROM runs WHERE id = ?")
-    .bind(runId).first<{ published: number | null }>();
-}
-
 export async function watchdogLastRun(db: D1Database, now: number) {
   await db.prepare('INSERT INTO watchdog_state (id, first_tick_at) VALUES (1, ?) ON CONFLICT DO NOTHING').bind(now).run();
   const firstTick = await db.prepare('SELECT first_tick_at FROM watchdog_state WHERE id = 1').first<{ first_tick_at: number }>();
