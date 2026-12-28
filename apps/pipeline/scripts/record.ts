@@ -10,8 +10,8 @@ interface SourceRow { readonly id: string; readonly kind: string; readonly url?:
 
 const DAY = 86_400_000;
 const HN = 'https://hacker-news.firebaseio.com/v0';
-/** An account on the Watchlist; the adapter builds the same URL from the account's user id. */
-const X_USER = '4398626122';
+/** AnthropicAI, an account on the Watchlist; the adapter builds the same URL from the account's user id. */
+const X_USER = '1353836358901501952';
 const sources = JSON.parse(readFileSync(join('seed', 'sources.json'), 'utf8')) as readonly SourceRow[];
 
 function day(ms: number): string { return new Date(ms).toISOString().slice(0, 10); }

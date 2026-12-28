@@ -230,11 +230,12 @@ Discord call so stall alerts are sent. Runs complete again from 2026-12-12 03:00
 <div class="meta"><span class="chip chip-when"><b>When</b> 2027-01-01, when the X budget resets</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude checks, you decide</span></div>
 <p>The live API returns <code>retweet_count</code>; the adapter expected <code>repost_count</code> and rejected every post.
 Merge PR #5 before anyone deploys from <code>main</code>. After the first January run:</p>
-<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist account, and this month's X spend. Also check whether the CohereAI handle still exists.</code></pre></div>
+<div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist account, and this month's X spend.</code></pre></div>
 <p>Two changes make the trial fair:</p>
 <ul>
-<li>Trim the Watchlist. OpenAI, GoogleDeepMind, huggingface, GitHub and Cloudflare already reach
-Lexer through free RSS feeds. Keep mostly labs that have no feed.</li>
+<li>Trim the Watchlist to 14 accounts (done 2026-12-28). OpenAI, GoogleDeepMind, huggingface, GitHub and
+Cloudflare already reach Lexer through free RSS feeds, and CohereAI never resolved to a user id. At the end
+of January, also judge AWSCloud, nvidia and databricks, which may post mostly marketing.</li>
 <li>Use the first link that doesn&#39;t point to x.com or twitter.com (done 2026-12-27). The adapter took the
 first link of any kind, which can be the post&#39;s own photo.</li>
 </ul>

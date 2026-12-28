@@ -79,13 +79,14 @@ Merge PR #5 before anyone deploys from `main`. After the first January run:
 
 ```
 Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist
-account, and this month's X spend. Also check whether the CohereAI handle still exists.
+account, and this month's X spend.
 ```
 
 Two changes make the trial fair:
 
-- Trim the Watchlist. OpenAI, GoogleDeepMind, huggingface, GitHub and Cloudflare already reach
-  Lexer through free RSS feeds. Keep mostly labs that have no feed.
+- Trim the Watchlist to 14 accounts (done 2026-12-28). OpenAI, GoogleDeepMind, huggingface, GitHub and
+  Cloudflare already reach Lexer through free RSS feeds, and CohereAI never resolved to a user id. At the end
+  of January, also judge AWSCloud, nvidia and databricks, which may post mostly marketing.
 - Use the first link that doesn't point to x.com or twitter.com (done 2026-12-27). The adapter took the
   first link of any kind, which can be the post's own photo.
 
