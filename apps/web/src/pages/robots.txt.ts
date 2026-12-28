@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { siteOrigin } from '../feeds/site.js';
+import { siteOrigin } from '@lexer/shared';
 
 const body = [
   'User-agent: *',

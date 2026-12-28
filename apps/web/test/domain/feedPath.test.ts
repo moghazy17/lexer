@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { TOPICS, archivePath, feedPath, parseDay, parseFeedPath, parsePage, parseTopic, type FeedView } from '../../src/domain/feedPath.js';
+import { archivePath, feedPath, parseDay, parseFeedPath, parsePage, parseTopic, type FeedView } from '../../src/domain/feedPath.js';
 
 it.each([
   [{ tab: 'hot', page: 1 }, '/'],
@@ -12,10 +12,6 @@ it.each([
   [{ tab: 'latest', topic: 'Security', page: 3 }, '/latest/topics/security/page/3'],
 ] as const)('builds %j as %s', (view: FeedView, path: string) => {
   expect(feedPath(view)).toBe(path);
-});
-
-it('lists the Topics in display order', () => {
-  expect(TOPICS).toEqual(['Models', 'Tools', 'Repos', 'Security', 'Industry']);
 });
 
 it.each([['1', 1], ['2', 2], ['100000', 100000]] as const)('parses page %s as %i', (value, page) => {

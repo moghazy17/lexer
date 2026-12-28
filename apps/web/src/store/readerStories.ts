@@ -99,7 +99,7 @@ interface BumpSourceRow {
 
 const pageSize = 30;
 const archiveDayCap = 500;
-export const sitemapPageSize = 10_000;
+const sitemapPageSize = 10_000;
 // Bad Merge rows can cycle; the walk must stop even then.
 const mergeWalkLimit = 32;
 
@@ -331,7 +331,6 @@ const sitemapStoriesSql = visibleStoriesSql(
 );
 
 export async function listRecent(db: D1Database, limit: number): Promise<FeedStory[]> {
-  if (!Number.isInteger(limit) || limit <= 0) return [];
   const { results } = await db.prepare(recentStoriesSql).bind(limit).all<FeedStoryRow>();
   return results.map(row => ({
     id: row.id,

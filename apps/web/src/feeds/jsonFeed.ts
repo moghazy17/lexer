@@ -1,5 +1,5 @@
-import { storyUrl } from '@lexer/shared';
-import { siteDescription, siteOrigin, siteTitle } from './site.js';
+import { siteOrigin, storyUrl } from '@lexer/shared';
+import { siteDescription, siteTitle } from './site.js';
 import type { FeedStory } from './types.js';
 
 /** JSON Feed 1.1 for the given Stories, in the order given. */

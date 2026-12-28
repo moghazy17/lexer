@@ -4,10 +4,6 @@ import { SAMPLE } from '../scripts/seedData.js';
 import { accessAdminAud, accessTeamDomain, adminEmail, adminToken, previewPort } from './support/access.js';
 import { executeSql, hotFeedIds, queryOne, querySql, sqlString, storyHeadline, utcDay } from './support/db.js';
 
-function writeSql(sql: string): void {
-  executeSql(sql);
-}
-
 const origin = `http://127.0.0.1:${previewPort}`;
 const adminPaths = ['/admin', '/admin/merge', '/admin/actions', '/Admin'] as const;
 const runningRunId = 'e2e-running-run';
@@ -114,7 +110,7 @@ test('Pin puts a Story on top of the Hot feed and unpin removes it', async ({ br
     await page.goto('/');
     await expect(page.locator(`[data-story-id="${target.id}"]`).getByText('Pinned')).toHaveCount(0);
   } finally {
-    writeSql(`UPDATE stories SET pinned = 0 WHERE id = ${sqlString(target.id)}`);
+    executeSql(`UPDATE stories SET pinned = 0 WHERE id = ${sqlString(target.id)}`);
     await page.context().close();
   }
 });
@@ -138,7 +134,7 @@ test('Hide removes a Story from reader pages and unhide brings it back', async (
     await expect.poll(async () => (await page.request.get(`/stories/${target.id}`)).status()).toBe(200);
     expect(await (await page.request.get('/latest')).text()).toContain(target.id);
   } finally {
-    writeSql(`UPDATE stories SET hidden = 0 WHERE id = ${sqlString(target.id)}`);
+    executeSql(`UPDATE stories SET hidden = 0 WHERE id = ${sqlString(target.id)}`);
     await page.context().close();
   }
 });
@@ -156,7 +152,7 @@ test('Pinning an unpublished Story says it appears after the next run', async ({
     await page.locator(`[data-story-id="${id}"]`).getByRole('button', { name: 'Unpin' }).click();
     await expect(page.getByRole('status')).toHaveText('Story unpinned.');
   } finally {
-    writeSql(`UPDATE stories SET pinned = 0 WHERE id = ${sqlString(id)}`);
+    executeSql(`UPDATE stories SET pinned = 0 WHERE id = ${sqlString(id)}`);
     await page.context().close();
   }
 });
@@ -175,7 +171,7 @@ test('a Merge is refused while a run is in progress and changes nothing', async 
     `SELECT id, story_id FROM items WHERE story_id IN (${sqlString(left)}, ${sqlString(right)}) ORDER BY id`,
   );
   const now = Date.now();
-  writeSql(
+  executeSql(
     `INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, stage, config_version, stats) VALUES (${sqlString(runningRunId)}, ${now}, ${now}, 'running', ${now + 600_000}, 'matched', 'e2e', '{}')`,
   );
   const page = await signedIn(browser);
@@ -188,7 +184,7 @@ test('a Merge is refused while a run is in progress and changes nothing', async 
       `SELECT id, story_id FROM items WHERE story_id IN (${sqlString(left)}, ${sqlString(right)}) ORDER BY id`,
     )).toEqual(before);
   } finally {
-    writeSql(`DELETE FROM runs WHERE id = ${sqlString(runningRunId)}`);
+    executeSql(`DELETE FROM runs WHERE id = ${sqlString(runningRunId)}`);
     await page.context().close();
   }
 });
@@ -237,7 +233,8 @@ test('Merge through the pages joins the Stories, and the same form posted twice 
       form: fields,
       maxRedirects: 0,
     });
-    expect([303, 200]).toContain(replay.status());
+    expect(replay.status()).toBe(303);
+    expect(replay.headers().location).toBe('/admin?done=merged');
     expect(querySql<{ n: number }>(
       `SELECT COUNT(*) AS n FROM admin_actions WHERE action = 'merge' AND story_id = ${sqlString(closing)}`,
     )[0]!.n).toBe(1);

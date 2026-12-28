@@ -1,5 +1,5 @@
+import { siteOrigin } from '@lexer/shared';
 import { escapeXml } from './escapeXml.js';
-import { siteOrigin } from './site.js';
 import type { SitemapEntry } from './types.js';
 
 const namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';

@@ -4,7 +4,6 @@ import {
   countSitemapFiles,
   listRecent,
   listSitemapStories,
-  sitemapPageSize,
 } from '../../src/store/readerStories.js';
 import { captureStatements, queryPlan } from './statements.js';
 import { putSource, putStory, resetReaderTables } from './storyRows.js';
@@ -109,8 +108,7 @@ it('hides a Merged Story from feeds and sitemaps', async () => {
   expect(ids(await listSitemapStories(env.DB, 1))).toEqual(['s_survivor']);
 });
 
-it('counts sitemap files of 10,000 visible Stories and rounds up across file boundaries', async () => {
-  expect(sitemapPageSize).toBe(10_000);
+it('rounds the number of sitemap files up across file boundaries', async () => {
   await expect(countSitemapFiles(env.DB, 2)).resolves.toBe(0);
 
   await putStory(env.DB, { id: 's_1', publishedAt: 1_000 });

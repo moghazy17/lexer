@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
 import { findMergePair, listAdminStories } from '../../src/store/adminStories.js';
+import { captureStatements, queryPlan } from './statements.js';
 import { putItem, putRun, putSource, putStory, resetReaderTables } from './storyRows.js';
 
 beforeEach(async () => {
@@ -278,11 +279,7 @@ it('uses indexes for Item lookups and does not scan every Item', async () => {
     const captured = captureStatements(env.DB);
     await listAdminStories(captured.db, query);
     for (const statement of captured.queries) {
-      const explained = statement.binds.length === 0
-        ? env.DB.prepare(`EXPLAIN QUERY PLAN ${statement.sql}`)
-        : env.DB.prepare(`EXPLAIN QUERY PLAN ${statement.sql}`).bind(...statement.binds);
-      const { results } = await explained.all<{ detail: string }>();
-      const plan = results.map(({ detail }) => detail).join('\n');
+      const plan = await queryPlan(env.DB, statement);
       expect(plan).not.toMatch(/SCAN items(?! USING)/);
     }
   }
@@ -430,38 +427,3 @@ it.each([
   await expect(listAdminStories(env.DB, { page: 1 })).rejects.toThrow(message);
   await expect(findMergePair(env.DB, 's_a', 's_b', 1)).rejects.toThrow(message);
 });
-
-function captureStatements(db: D1Database): {
-  db: D1Database;
-  queries: { sql: string; binds: unknown[] }[];
-} {
-  const queries: { sql: string; binds: unknown[] }[] = [];
-  return {
-    queries,
-    db: new Proxy(db, {
-      get(target, property, receiver) {
-        if (property === 'prepare') {
-          return (sql: string) => {
-            const query = { sql, binds: [] as unknown[] };
-            queries.push(query);
-            const statement = target.prepare(sql);
-            return new Proxy(statement, {
-              get(statementTarget, statementProperty, statementReceiver) {
-                if (statementProperty === 'bind') {
-                  return (...binds: unknown[]) => {
-                    query.binds = binds;
-                    return statementTarget.bind(...binds);
-                  };
-                }
-                const value = Reflect.get(statementTarget, statementProperty, statementReceiver);
-                return typeof value === 'function' ? value.bind(statementTarget) : value;
-              },
-            });
-          };
-        }
-        const value = Reflect.get(target, property, receiver);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    }),
-  };
-}

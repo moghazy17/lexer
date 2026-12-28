@@ -1,6 +1,6 @@
-import { storyUrl } from '@lexer/shared';
+import { siteOrigin, storyUrl } from '@lexer/shared';
 import { escapeXml } from './escapeXml.js';
-import { siteDescription, siteOrigin, siteTitle } from './site.js';
+import { siteDescription, siteTitle } from './site.js';
 import type { FeedStory } from './types.js';
 
 const feedUrl = `${siteOrigin}/feed.xml`;

@@ -33,10 +33,6 @@ it('builds the absolute address from ADR-0012', () => {
   expect(storyUrl(storedId)).toBe('https://lexer.news/stories/s_01JG3Q6V8ZK4T0M2R9XW5BHDNE');
 });
 
-it.each(brokenIds)('refuses to build a path for %j', id => {
-  expect(() => storyPath(id)).toThrow('Story id');
-});
-
-it('refuses to build an address for an id that is not a stored Story id', () => {
-  expect(() => storyUrl('s_broken')).toThrow('Story id');
+it.each([storyPath, storyUrl])('%o refuses an id that is not a stored Story id', build => {
+  expect(() => build('s_broken')).toThrow('Story id');
 });

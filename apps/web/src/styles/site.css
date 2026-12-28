@@ -10,7 +10,6 @@
   --color-border-strong: #9ca3af;
   --color-accent: #0f6b4a;
   --color-accent-hover: #0a4f36;
-  --color-accent-subtle: #e6f4ee;
   --color-on-accent: #ffffff;
   --color-focus: var(--color-accent);
   --color-hot-text: #9a3412;
@@ -24,7 +23,6 @@
   --text-headline: 1.0625rem;
   --text-body: 1rem;
   --text-detail: 0.8125rem;
-  --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
@@ -56,8 +54,7 @@
     --color-border-strong: #475569;
     --color-accent: #4fd1a5;
     --color-accent-hover: #7ae0bc;
-    --color-accent-subtle: #102a22;
-    --color-on-accent: #071a12;
+      --color-on-accent: #071a12;
     --color-focus: var(--color-accent);
     --color-hot-text: #fdba74;
     --color-hot-bg: #2e190b;
@@ -1097,10 +1094,6 @@ time {
 .bump-reason {
   color: var(--color-text);
   font-weight: var(--weight-medium);
-}
-
-.bump-sources {
-  color: var(--color-text-muted);
 }
 
 .bump-older {
