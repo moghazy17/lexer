@@ -43,7 +43,7 @@
 
 **Goal**: Hot feed, Latest, Topic chips, Load more. **Independent test**: seeded Stories appear in the right order on every tab, Topic and page.
 
-- [ ] T010 [US1] [feature] Test-first: `listFeed` in `apps/web/src/store/readerStories.ts` with the one shared visibility condition, order and distinct-Source count from `data-model.md`, and the Hot level from settings. Tests in `apps/web/test/store/readerStories.test.ts` cover every kind of Story that must not appear
+- [x] T010 [US1] [feature] Test-first: `listFeed` in `apps/web/src/store/readerStories.ts` with the one shared visibility condition, order and distinct-Source count from `data-model.md`, and the Hot level from settings. Tests in `apps/web/test/store/readerStories.test.ts` cover every kind of Story that must not appear
 - [ ] T011 [US1] [ui] Create `apps/web/src/components/StoryRow.astro`, `TopicChips.astro`, `FeedTabs.astro` and `FeedList.astro` (FR-007, FR-009 to FR-011), with the empty message. Times are UTC and labelled
 - [ ] T012 [US1] [feature] Create the feed routes under `apps/web/src/pages/` from `contracts/routes.md` (Hot, Latest, Topics, pages), sharing one loader, with the `/page/1` redirect and 404 rules. Depends on T010, T011
 - [ ] T013 [P] [US1] [tests] Test-first: `apps/web/src/scripts/loadMore.ts` (research R7): adds the next page's Stories without duplicates, updates or removes the link, falls back to normal navigation on failure, announces the result to screen readers. Tests in `apps/web/test/scripts/loadMore.test.ts`
