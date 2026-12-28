@@ -6,6 +6,10 @@ export default defineConfig({
   site: 'https://lexer.news',
   trailingSlash: 'never',
   session: false,
+  // Keeps the space between neighbouring elements, so text reads right without styles.
+  compressHTML: true,
+  // The toolbar needs inline styles, which the Content Security Policy blocks.
+  devToolbar: { enabled: false },
   adapter: cloudflare({
     imageService: 'passthrough',
     // Preview defaults to `.wrangler/state`. Playwright sets this so e2e uses its own folder.
