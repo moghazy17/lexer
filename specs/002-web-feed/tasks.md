@@ -73,7 +73,7 @@
 - [x] T021 [US3] [risky] Test-first: `applyAction` in `apps/web/src/store/adminActions.ts` for Pin, unpin, Hide, unhide and Merge as single transactions with their log entry, per `data-model.md` and research R5. Tests in `apps/web/test/store/adminActions.test.ts`: each rule, each effect, the same form sent twice, a chain of Merges, a run in progress, and Bumps from the same run. After a Merge, load the database with the pipeline's `loadEngineInput` and `advance` and prove the run succeeds, now and 31 days later, and that a matching Item joins the survivor. Depends on T004, T020
 - [x] T022 [US3] [feature] Test-first: `apps/web/src/store/adminStories.ts`: the admin list with state filter, words in Headline or Item titles, paging, and the two sides of a Merge
 - [x] T023 [US3] [ui] Create `apps/web/src/pages/admin/index.astro` and `admin/merge.astro` as plain forms per `contracts/routes.md`, with messages for every result and refusal. Depends on T022
-- [ ] T024 [US3] [risky] Create `apps/web/src/pages/admin/actions.ts`: validate the form, call `applyAction`, answer 303 with a message code, accept only `POST`. Depends on T019, T021
+- [x] T024 [US3] [risky] Create `apps/web/src/pages/admin/actions.ts`: validate the form, call `applyAction`, answer 303 with a message code, accept only `POST`. Depends on T019, T021
 - [ ] T025 [US3] [tests] Playwright: `apps/web/e2e/admin.spec.ts` with a local key server that signs test tokens: a stranger, a tester and a forged token are refused on every admin address; Pin, Hide, unhide and Merge change the reader pages; a Merge is refused during a run; a post from another origin is refused. Depends on T023, T024
 
 ---
