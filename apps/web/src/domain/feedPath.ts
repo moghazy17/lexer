@@ -34,3 +34,35 @@ export function parseDay(value: string): { start: number; end: number } | undefi
   if (Number.isNaN(start) || !new Date(start).toISOString().startsWith(value)) return undefined;
   return { start, end: start + dayMs };
 }
+
+export function archivePath(parts: { day: string; topic?: Topic }): string {
+  const topic = parts.topic ? `/${parts.topic.toLowerCase()}` : '';
+  return `/archive/${parts.day}${topic}`;
+}
+
+export function parseFeedPath(pathname: string): FeedView | undefined {
+  if (pathname === '/') return { tab: 'hot', page: 1 };
+  const parts = pathname.split('/').filter(part => part !== '');
+  let index = 0;
+  let tab: FeedView['tab'] = 'hot';
+  if (parts[0] === 'latest') {
+    tab = 'latest';
+    index = 1;
+  }
+  if (parts.length === index) return tab === 'latest' ? { tab, page: 1 } : undefined;
+
+  let topic: Topic | undefined;
+  if (parts[index] === 'topics') {
+    topic = parseTopic(parts[index + 1] ?? '');
+    if (!topic) return undefined;
+    index += 2;
+    if (parts.length === index) return { tab, topic, page: 1 };
+  }
+
+  if (parts[index] === 'page' && parts.length === index + 2) {
+    const page = parsePage(parts[index + 1] ?? '');
+    if (page === undefined) return undefined;
+    return topic ? { tab, topic, page } : { tab, page };
+  }
+  return undefined;
+}

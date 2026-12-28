@@ -45,7 +45,7 @@
 
 - [x] T010 [US1] [feature] Test-first: `listFeed` in `apps/web/src/store/readerStories.ts` with the one shared visibility condition, order and distinct-Source count from `data-model.md`, and the Hot level from settings. Tests in `apps/web/test/store/readerStories.test.ts` cover every kind of Story that must not appear
 - [x] T011 [US1] [ui] Create `apps/web/src/components/StoryRow.astro`, `TopicChips.astro`, `StoryTime.astro` and `FeedList.astro` (the header links are the tabs) (FR-007, FR-009 to FR-011), with the empty message. Times are UTC and labelled
-- [ ] T012 [US1] [feature] Create the feed routes under `apps/web/src/pages/` from `contracts/routes.md` (Hot, Latest, Topics, pages), sharing one loader, with the `/page/1` redirect and 404 rules. Depends on T010, T011
+- [x] T012 [US1] [feature] Create the feed routes under `apps/web/src/pages/` from `contracts/routes.md` (Hot, Latest, Topics, pages), sharing one loader, with the `/page/1` redirect and 404 rules. Depends on T010, T011
 - [ ] T013 [P] [US1] [tests] Test-first: `apps/web/src/scripts/loadMore.ts` (research R7): adds the next page's Stories without duplicates, updates or removes the link, falls back to normal navigation on failure, announces the result to screen readers. Tests in `apps/web/test/scripts/loadMore.test.ts`
 - [ ] T014 [US1] [tests] Playwright: `apps/web/e2e/feed.spec.ts` for order, badge, Topic chips, tabs, Load more with and without scripts, `/page/2`, 404s, and no hidden, Merged or unpublished Story on any page
 
@@ -82,7 +82,7 @@
 
 **Goal**: every Story by day and Topic. **Independent test**: seeded days and Topics list exactly their Stories.
 
-- [ ] T026 [US4] [feature] Test-first: `listArchiveDays` and `listArchiveDay` in `apps/web/src/store/readerStories.ts`, with UTC day limits, and the routes `apps/web/src/pages/archive/index.astro`, `[day]/index.astro` and `[day]/[topic].astro`, reusing T011's components. Depends on T011
+- [x] T026 [US4] [feature] Test-first: `listArchiveDays` and `listArchiveDay` in `apps/web/src/store/readerStories.ts`, with UTC day limits, and the routes `apps/web/src/pages/archive/index.astro`, `[day]/index.astro` and `[day]/[topic].astro`, reusing T011's components. Depends on T011
 - [ ] T027 [US4] [tests] Playwright: `apps/web/e2e/archive.spec.ts` for all four acceptance scenarios
 
 ---

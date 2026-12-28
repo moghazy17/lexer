@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { TOPICS, feedPath, parseDay, parsePage, parseTopic, type FeedView } from '../../src/domain/feedPath.js';
+import { TOPICS, archivePath, feedPath, parseDay, parseFeedPath, parsePage, parseTopic, type FeedView } from '../../src/domain/feedPath.js';
 
 it.each([
   [{ tab: 'hot', page: 1 }, '/'],
@@ -51,4 +51,44 @@ it.each([
 it.each(['2026-02-30', '2026-2-3', '20261227', '2026-02-29', '2026-13-01', '2026-00-10', '2026-01-00',
   '2026-01-32', '', '2026-12-27T00:00:00Z', '2026-12-27\n', '2026/12/27'])('rejects day %j', value => {
   expect(parseDay(value)).toBeUndefined();
+});
+
+it.each([
+  [{ day: '2026-12-27' }, '/archive/2026-12-27'],
+  [{ day: '2026-12-27', topic: 'Security' }, '/archive/2026-12-27/security'],
+  [{ day: '2024-02-29', topic: 'Models' }, '/archive/2024-02-29/models'],
+] as const)('builds archive path %j as %s', (parts: { day: string; topic?: 'Security' | 'Models' }, path: string) => {
+  expect(archivePath(parts)).toBe(path);
+});
+
+it.each([
+  ['/', { tab: 'hot', page: 1 }],
+  ['/page/1', { tab: 'hot', page: 1 }],
+  ['/page/3', { tab: 'hot', page: 3 }],
+  ['/topics/security', { tab: 'hot', topic: 'Security', page: 1 }],
+  ['/topics/security/page/3', { tab: 'hot', topic: 'Security', page: 3 }],
+  ['/latest', { tab: 'latest', page: 1 }],
+  ['/latest/page/1', { tab: 'latest', page: 1 }],
+  ['/latest/page/3', { tab: 'latest', page: 3 }],
+  ['/latest/topics/models', { tab: 'latest', topic: 'Models', page: 1 }],
+  ['/latest/topics/models/page/2', { tab: 'latest', topic: 'Models', page: 2 }],
+] as const)('parses feed path %s as %j', (pathname, view: FeedView) => {
+  expect(parseFeedPath(pathname)).toEqual(view);
+});
+
+it.each([
+  '/page/0',
+  '/page/02',
+  '/page/x',
+  '/page/2/extra',
+  '/topics/Security',
+  '/topics/ai',
+  '/topics/security/page/0',
+  '/latest/topics/Security',
+  '/latest/page/02',
+  '/archive',
+  '/about',
+  '',
+])('rejects feed path %j', pathname => {
+  expect(parseFeedPath(pathname)).toBeUndefined();
 });

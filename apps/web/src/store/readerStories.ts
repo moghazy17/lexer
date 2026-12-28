@@ -15,6 +15,11 @@ export interface ListedStory {
   lastActivityAt: number;
 }
 
+export interface ArchiveDay {
+  day: string;
+  count: number;
+}
+
 export interface StoryPage extends ListedStory {
   items: StoryItem[];
   bumps: Bump[];
@@ -43,13 +48,15 @@ interface StoryPageRow extends ListedStoryRow {
   requested_id: string;
   requested_merged_into: string | null;
   resolved_merged_into: string | null;
-  hidden: 0 | 1;
+  page_visible: 0 | 1;
   previous_id: string | null;
   previous_headline: string | null;
-  previous_published_at: number | null;
-  previous_hidden: 0 | 1 | null;
-  previous_merged_into: string | null;
-  previous_resolved_merged_into: string | null;
+  previous_visible: 0 | 1 | null;
+}
+
+interface ArchiveDayRow {
+  day: string;
+  count: number;
 }
 
 interface StoryItemRow {
@@ -69,11 +76,15 @@ interface BumpSourceRow {
 }
 
 const pageSize = 30;
+const archiveDayCap = 500;
 // Bad Merge rows can cycle; the walk must stop even then.
 const mergeWalkLimit = 32;
 
-export const readerVisibleStory =
-  'published_at IS NOT NULL AND hidden = 0 AND merged_into IS NULL AND headline IS NOT NULL';
+/** The one rule for which Stories readers may see (FR-001), as SQL for a table or its alias. */
+function readerVisible(table: 'stories' | 'previous'): string {
+  return `${table}.published_at IS NOT NULL AND ${table}.hidden = 0
+    AND ${table}.merged_into IS NULL AND ${table}.headline IS NOT NULL`;
+}
 
 const sourceCount = `(
   SELECT COUNT(DISTINCT COALESCE(sources.publisher, sources.id))
@@ -127,7 +138,7 @@ function feedSql(view: FeedView): string {
   return `
     SELECT ${listedColumns}
     FROM stories
-    WHERE ${readerVisibleStory} ${condition} ${view.topic ? 'AND topic = ?' : ''}
+    WHERE ${readerVisible('stories')} ${condition} ${view.topic ? 'AND topic = ?' : ''}
     ORDER BY ${order}
     LIMIT ? OFFSET ?
   `;
@@ -166,9 +177,9 @@ export async function findStoryPage(db: D1Database, id: string): Promise<StoryPa
   const row = resolved.results[0] as StoryPageRow | undefined;
   if (!row || row.resolved_merged_into !== null) return { kind: 'missing' };
   if (row.requested_merged_into !== null) {
-    return pageVisible(row) ? { kind: 'moved', id: row.id } : { kind: 'missing' };
+    return row.page_visible === 1 ? { kind: 'moved', id: row.id } : { kind: 'missing' };
   }
-  if (!pageVisible(row)) return { kind: 'missing' };
+  if (row.page_visible !== 1) return { kind: 'missing' };
   const level = parseHotLevel((setting.results[0] as { value: string } | undefined)?.value);
   const previous = previousStory(row);
   return {
@@ -204,9 +215,10 @@ const storyPageSql = `
       requested.merged_into AS requested_merged_into,
       merge_end.merged_into AS resolved_merged_into,
       stories.id, stories.headline, stories.summary, stories.topic, stories.state,
-      stories.hot_score, stories.pinned, stories.hidden, stories.published_at,
+      stories.hot_score, stories.pinned, stories.published_at,
       stories.last_activity_at, stories.previous_story_id,
-      ${sourceCount} AS source_count
+      ${sourceCount} AS source_count,
+      (${readerVisible('stories')}) AS page_visible
     FROM requested
     JOIN merge_end
     JOIN stories ON stories.id = merge_end.id
@@ -227,11 +239,9 @@ const storyPageSql = `
   SELECT
     page.requested_id, page.requested_merged_into, page.resolved_merged_into,
     page.id, page.headline, page.summary, page.topic, page.state, page.hot_score,
-    page.pinned, page.hidden, page.published_at, page.last_activity_at, page.source_count,
+    page.pinned, page.published_at, page.last_activity_at, page.source_count, page.page_visible,
     previous.id AS previous_id, previous.headline AS previous_headline,
-    previous.published_at AS previous_published_at, previous.hidden AS previous_hidden,
-    previous.merged_into AS previous_merged_into,
-    prev_end.merged_into AS previous_resolved_merged_into
+    (previous.id != page.id AND ${readerVisible('previous')}) AS previous_visible
   FROM page
   LEFT JOIN prev_end
   LEFT JOIN stories AS previous ON previous.id = prev_end.id
@@ -264,35 +274,8 @@ const storyBumpsSql = `
   ORDER BY bumps.at DESC, bumps.run_id DESC, json_each.key
 `;
 
-function pageVisible(row: StoryPageRow): boolean {
-  return readerVisible({
-    published_at: row.published_at,
-    hidden: row.hidden,
-    merged_into: row.resolved_merged_into,
-    headline: row.headline,
-  });
-}
-
-function readerVisible(row: {
-  published_at: number | null;
-  hidden: 0 | 1 | null;
-  merged_into: string | null;
-  headline: string | null;
-}): boolean {
-  return row.published_at !== null && row.hidden === 0 && row.merged_into === null
-    && row.headline !== null;
-}
-
 function previousStory(row: StoryPageRow): { id: string; headline: string } | undefined {
-  if (!row.previous_id || !row.previous_headline) return undefined;
-  if (row.previous_id === row.id) return undefined;
-  if (row.previous_resolved_merged_into !== null) return undefined;
-  if (!readerVisible({
-    published_at: row.previous_published_at,
-    hidden: row.previous_hidden,
-    merged_into: row.previous_merged_into,
-    headline: row.previous_headline,
-  })) return undefined;
+  if (row.previous_visible !== 1 || !row.previous_id || !row.previous_headline) return undefined;
   return { id: row.previous_id, headline: row.previous_headline };
 }
 
@@ -305,6 +288,52 @@ function storyItem(row: StoryItemRow): StoryItem {
     ...(row.url ? { url: row.url } : {}),
     ...(row.author ? { author: row.author } : {}),
   };
+}
+
+const archiveDaysSql = `
+  SELECT strftime('%Y-%m-%d', published_at / 1000, 'unixepoch') AS day, COUNT(*) AS count
+  FROM stories
+  WHERE ${readerVisible('stories')}
+  GROUP BY day
+  ORDER BY day DESC
+`;
+
+function archiveDaySql(topic: Topic | undefined): string {
+  return `
+    SELECT ${listedColumns}
+    FROM stories
+    WHERE ${readerVisible('stories')}
+      AND published_at >= ? AND published_at < ?
+      ${topic ? 'AND topic = ?' : ''}
+    ORDER BY published_at DESC, id
+    LIMIT ?
+  `;
+}
+
+export async function listArchiveDays(db: D1Database): Promise<ArchiveDay[]> {
+  const { results } = await db.prepare(archiveDaysSql).all<ArchiveDayRow>();
+  return results.map(row => ({ day: row.day, count: row.count }));
+}
+
+export async function listArchiveDay(
+  db: D1Database,
+  day: { start: number; end: number },
+  topic?: Topic,
+): Promise<ListedStory[]> {
+  const statement = topic
+    ? db.prepare(archiveDaySql(topic)).bind(day.start, day.end, topic, archiveDayCap + 1)
+    : db.prepare(archiveDaySql(topic)).bind(day.start, day.end, archiveDayCap + 1);
+  const [setting, listed] = await db.batch([
+    db.prepare("SELECT value FROM settings WHERE key = 'hot.badge'"),
+    statement,
+  ]);
+  if (!setting || !listed) throw new Error('listArchiveDay batch returned no result');
+  const rows = listed.results as ListedStoryRow[];
+  if (rows.length > archiveDayCap) {
+    throw new Error(`Archive day has more than ${archiveDayCap} Stories`);
+  }
+  const level = parseHotLevel((setting.results[0] as { value: string } | undefined)?.value);
+  return rows.map(row => listedStory(row, level));
 }
 
 function storyBumps(rows: BumpSourceRow[]): Bump[] {

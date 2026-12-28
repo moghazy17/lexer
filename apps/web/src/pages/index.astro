@@ -1,7 +1,11 @@
 ---
-import Page from '../layouts/Page.astro';
+import { env } from 'cloudflare:workers';
+import FeedView from '../components/FeedView.astro';
+import { loadFeed } from '../pages-data/feed.js';
+
+const outcome = await loadFeed(env.DB, Astro.url.pathname);
+if (outcome.kind === 'redirect') return Astro.redirect(outcome.location, 301);
+if (outcome.kind === 'missing') return Astro.rewrite('/404');
 ---
 
-<Page title="Hot" canonicalPath="/">
-  <h1>Hot</h1>
-</Page>
+<FeedView {...outcome.feed} />
