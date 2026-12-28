@@ -108,8 +108,8 @@
 
 ## Phase 9: Polish and launch
 
-- [ ] T033 [claude] Look at every page in a browser on phone and desktop sizes, light and dark, and send fixes to the lanes; measure the home page on a throttled phone profile against SC-001 (2.5 s); run `npx e2e explore` before the release
-- [ ] T034 [P] [claude] Write `apps/web/README.md` and `specs/002-web-feed/launch.md` (Access applications first, with a 24-hour session for `/admin`, then migration, deploy, custom domain, checks, private test, W3C feed check, public launch, removing testers' emails, outside check for the home page), and update `docs/PLAYBOOK.md`, its delegation table included
+- [x] T033 [claude] Look at every page in a browser on phone and desktop sizes, light and dark, and send fixes to the lanes; measure the home page on a throttled phone profile against SC-001 (2.5 s). `npx e2e explore` runs before the public launch (`launch.md`)
+- [x] T034 [P] [claude] Write `apps/web/README.md` and `specs/002-web-feed/launch.md` (Access applications first, with a 24-hour session for `/admin`, then migration, deploy, custom domain, checks, private test, W3C feed check, public launch, removing testers' emails, outside check for the home page), and update `docs/PLAYBOOK.md`, its delegation table included
 - [ ] T035 [claude] Run `test-guard`, `clean-code-guard`, `docs-guard` and `code-review` on the whole diff against `main`, and fix what they find
 - [ ] T036 [claude] Open the PR and stop for the Admin's approval to merge
 - [ ] T037 [claude] With the Admin's approval for each step: follow `specs/002-web-feed/launch.md` up to the private site

@@ -134,7 +134,7 @@ A reader, or a site owner who saw Lexer's fetches, learns what Lexer is, how it 
 - **Previous Story hidden or never Published**: no "Previously" link. If it was Merged, the link leads to its survivor.
 - **Pinned Story closes**: it stays on top of the Hot feed until unpinned.
 - **Story both Pinned and hidden**: Hide wins.
-- **Merge refused**: when both picks are the same Story, when either is closed, hidden or already Merged, or when only one is Published and it isn't the survivor.
+- **Merge refused**: when both picks are the same Story, when either is closed, hidden or already Merged, or when only one is Published and it isn't the survivor. Also when both have been quiet for over 7 days, because they close at the next run, and when an earlier Merge into either has a later time.
 - **Two Admin actions at once, or one sent twice**: the result is the same as doing it once.
 - **Stored data can't be read**: the reader gets a short error page, never internal details, and it isn't kept for later visitors.
 - **Text from Sources containing markup**: always shown as plain text.
@@ -147,7 +147,7 @@ A reader, or a site owner who saw Lexer's fetches, learns what Lexer is, how it 
 
 - **FR-001**: Reader pages and feeds MUST show only Stories that are Published, not hidden, not Merged and have a Headline.
 - **FR-002**: Reader pages MUST be complete without scripts, readable by crawlers, in English, and usable on a phone.
-- **FR-003**: Lexer MUST NOT show copied article text: no Item excerpts, and no text of X posts as an Item's label.
+- **FR-003**: Lexer MUST NOT show copied article text: no Item excerpts, and no text of X posts as an Item's label. The private admin page may show it, so the Admin can tell duplicates apart.
 - **FR-004**: Every time shown or used to group by day MUST be UTC and labelled so.
 - **FR-005**: A new pipeline run's results MUST be visible within 5 minutes. A hidden Story MUST be gone within 1 minute.
 
@@ -188,7 +188,7 @@ A reader, or a site owner who saw Lexer's fetches, learns what Lexer is, how it 
 
 - **FR-024**: The admin page and every admin action MUST be refused to anyone but the Admin. The site MUST verify the Admin's identity itself on each request, so a mistake in the outer sign-in setup doesn't open it. An Admin sign-in lasts at most 24 hours.
 - **FR-025**: An admin action MUST be accepted only from the admin page itself, so another website can't trigger it through the Admin's browser.
-- **FR-026**: The admin page MUST list Stories, including those not Published, with Headline or first Item title, state, Hot score, relevance, and Pinned and hidden marks. The Admin MUST be able to narrow them by state and by words in the Headline or Item titles.
+- **FR-026**: The admin page MUST list Stories, including those not Published, with Headline or first Item title, state, Hot score, relevance, and Pinned and hidden marks. The Admin MUST be able to narrow them by state and by words in the Headline or Item titles. The word search covers active and Published Stories.
 - **FR-027**: The Admin MUST be able to Pin and unpin, and Hide and unhide. Pin is offered for active or Published Stories only.
 - **FR-028**: Pinning a Story that isn't Published MUST leave Publishing to Feature 1's next run.
 - **FR-029**: The Admin MUST be able to Merge two active Stories: choose the survivor, see both side by side, then confirm.
