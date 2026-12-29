@@ -2,7 +2,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/.wrangler/**', 'tools/calibrate/data/**', '.e2e/**'],
+    ignores: ['**/node_modules/**', '**/dist/**', '**/.wrangler/**', '**/.astro/**', 'tools/calibrate/data/**', '.e2e/**'],
   },
   ...tseslint.configs.recommended,
   {
@@ -50,6 +50,24 @@ export default tseslint.config(
               message: 'src/domain must stay pure: no imports from run/, store/, sources/ or ports/.',
             },
             { group: ['cloudflare:*'], message: 'src/domain must not use Workers runtime modules.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Pure web modules: no D1, admin identity or Workers runtime (Constitution II).
+    files: ['apps/web/src/domain/**/*.ts', 'apps/web/src/feeds/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['../store', '../store/*', '../admin', '../admin/*'],
+              message: 'src/domain and src/feeds must stay pure: no imports from store/ or admin/.',
+            },
+            { group: ['cloudflare:*'], message: 'src/domain and src/feeds must not use Workers runtime modules.' },
           ],
         },
       ],

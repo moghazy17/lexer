@@ -1,0 +1,18 @@
+---
+const footerLinks = [
+  { href: '/about', label: 'About' },
+  { href: '/privacy', label: 'Privacy' },
+  { href: '/feed.xml', label: 'RSS' },
+  { href: '/feed.json', label: 'JSON feed' },
+] as const;
+---
+
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <nav class="site-footer-nav" aria-label="Site information">
+      {footerLinks.map((link) => (
+        <a href={link.href}>{link.label}</a>
+      ))}
+    </nav>
+  </div>
+</footer>

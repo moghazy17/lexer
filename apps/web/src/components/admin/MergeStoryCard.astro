@@ -1,0 +1,75 @@
+---
+import { isStoryId, storyPath } from '@lexer/shared';
+import { adminMarks } from '../../admin/marks.js';
+import { countLabel } from '../../domain/countLabel.js';
+import { itemLink } from '../../domain/itemLabel.js';
+import type { MergeCandidate } from '../../store/adminStories.js';
+import StoryTime from '../StoryTime.astro';
+
+interface Props {
+  story: MergeCandidate;
+  heading?: string;
+}
+
+const { story, heading } = Astro.props;
+
+const canLinkToStory =
+  story.isPublished && story.hasHeadline && !story.isHidden && !story.isMerged && isStoryId(story.id);
+
+const marks = adminMarks(story);
+const itemLinks = story.items.map((storyItem) => {
+  const link = itemLink(storyItem);
+  return { ...link, label: storyItem.title || link.label };
+});
+---
+
+<section class="admin-merge-card" data-story-id={story.id}>
+  {heading && <p class="admin-card-eyebrow">{heading}</p>}
+  <h2 class="admin-story-label">
+    {canLinkToStory ? <a href={storyPath(story.id)}>{story.label}</a> : story.label}
+  </h2>
+  <p class="admin-story-id"><code>{story.id}</code></p>
+
+  {story.summary && <p class="admin-merge-summary">{story.summary}</p>}
+
+  {marks.length > 0 && (
+    <div class="admin-marks">
+      {marks.map((mark) => (
+        <span class="admin-mark">{mark}</span>
+      ))}
+    </div>
+  )}
+
+  <div class="admin-story-meta">
+    {story.topic && <span>{story.topic}</span>}
+    {story.publishedAt !== undefined ? (
+      <StoryTime timestamp={story.publishedAt} label="Published" />
+    ) : (
+      <span>Not Published</span>
+    )}
+    <span>{countLabel(story.itemCount, 'Item', 'Items')}</span>
+  </div>
+
+  <div class="admin-merge-items">
+    <h3>Items</h3>
+    {itemLinks.length === 0 ? (
+      <p class="admin-hint">No active Items.</p>
+    ) : (
+      <ul class="admin-item-list">
+        {itemLinks.map((link) => (
+          <li>
+            {link.href ? (
+              <a href={link.href}>{link.label}</a>
+            ) : (
+              <span>{link.label}</span>
+            )}
+            <span class="admin-item-source">({link.sourceName})</span>
+            {link.discussionHref && (
+              <a href={link.discussionHref}>Discussion</a>
+            )}
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</section>

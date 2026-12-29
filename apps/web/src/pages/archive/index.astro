@@ -1,0 +1,31 @@
+---
+import { env } from 'cloudflare:workers';
+import { countLabel } from '../../domain/countLabel.js';
+import Page from '../../layouts/Page.astro';
+import { loadArchiveIndex } from '../../pages-data/archive.js';
+
+if (Astro.url.pathname !== '/archive') return Astro.redirect('/archive', 301);
+const months = await loadArchiveIndex(env.DB);
+---
+
+<Page title="Archive" canonicalPath="/archive">
+  <h1>Archive</h1>
+  <p class="page-note">Days are in UTC.</p>
+  {months.length === 0 ? (
+    <p class="feed-empty">No Stories yet. New ones appear here a few times a day.</p>
+  ) : (
+    months.map((month) => (
+      <section class="archive-month">
+        <h2>{month.label}</h2>
+        <ul class="archive-days">
+          {month.days.map((day) => (
+            <li>
+              <a href={day.href}>{day.label}</a>
+              <span class="archive-count">{countLabel(day.count, 'Story', 'Stories')}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  )}
+</Page>

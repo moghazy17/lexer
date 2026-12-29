@@ -1,0 +1,17 @@
+---
+import { env } from 'cloudflare:workers';
+import ArchiveDayView from '../../../components/ArchiveDayView.astro';
+import { archivePath } from '../../../domain/feedPath.js';
+import { loadArchiveDay } from '../../../pages-data/archive.js';
+
+const day = Astro.params.day ?? '';
+const canonical = archivePath({ day });
+if (Astro.url.pathname !== canonical && Astro.url.pathname !== `${canonical}/`) {
+  return Astro.rewrite('/404');
+}
+if (Astro.url.pathname !== canonical) return Astro.redirect(canonical, 301);
+const outcome = await loadArchiveDay(env.DB, day);
+if (outcome.kind === 'missing') return Astro.rewrite('/404');
+---
+
+<ArchiveDayView {...outcome.page} />

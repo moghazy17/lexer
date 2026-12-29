@@ -1,0 +1,14 @@
+---
+import { formatUtcDateTime } from '../domain/utcDate.js';
+
+interface Props {
+  timestamp: number;
+  label: 'Active' | 'Published';
+}
+
+const { timestamp, label } = Astro.props;
+const iso = new Date(timestamp).toISOString();
+const formatted = formatUtcDateTime(timestamp);
+---
+
+<span class="story-time">{label} <time datetime={iso}>{formatted}</time></span>

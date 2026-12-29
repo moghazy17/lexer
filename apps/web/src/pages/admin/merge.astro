@@ -1,0 +1,234 @@
+---
+import { env } from 'cloudflare:workers';
+import { refusedMessage } from '../../admin/messages.js';
+import MergeStoryCard from '../../components/admin/MergeStoryCard.astro';
+import { countLabel } from '../../domain/countLabel.js';
+import { parseStoryRef, pickDefaultSurvivor } from '../../domain/mergePick.js';
+import { checkMerge, type MergeSide } from '../../domain/mergeRules.js';
+import Page from '../../layouts/Page.astro';
+import {
+  findMergePair,
+  listAdminStories,
+  type AdminStory,
+  type MergeCandidate,
+} from '../../store/adminStories.js';
+
+function toMergeSide(candidate: MergeCandidate): MergeSide {
+  return {
+    id: candidate.id,
+    isActive: candidate.lifecycle === 'active',
+    isHidden: candidate.isHidden,
+    isMerged: candidate.isMerged,
+    isPublished: candidate.isPublished,
+  };
+}
+
+const searchParams = Astro.url.searchParams;
+const rawStory = searchParams.get('story')?.trim() ?? '';
+if (!rawStory) {
+  return Astro.rewrite('/404');
+}
+
+const rawWith = searchParams.get('with')?.trim() ?? '';
+const rawQuery = searchParams.get('q') ?? '';
+const words = rawQuery.trim() || undefined;
+const now = Date.now();
+
+let selectedStory: MergeCandidate | undefined;
+let candidates: AdminStory[] = [];
+let pair: { closing: MergeCandidate; survivor: MergeCandidate; runInProgress: boolean } | undefined;
+
+if (rawWith) {
+  const otherId = parseStoryRef(rawWith);
+  if (!otherId) {
+    return Astro.rewrite('/404');
+  }
+  pair = await findMergePair(env.DB, rawStory, otherId, now);
+  if (!pair) {
+    return Astro.rewrite('/404');
+  }
+} else {
+  const single = await findMergePair(env.DB, rawStory, rawStory, now);
+  if (!single) {
+    return Astro.rewrite('/404');
+  }
+  selectedStory = single.closing;
+  const listed = await listAdminStories(env.DB, { words, page: 1 });
+  candidates = listed.stories.filter(
+    (item) => item.id !== selectedStory!.id && item.lifecycle === 'active' && !item.isHidden,
+  );
+}
+
+const storyA = pair?.closing;
+const storyB = pair?.survivor;
+const defaultSurvivorId = storyA && storyB ? pickDefaultSurvivor(storyA, storyB) : undefined;
+const defaultSurvivor =
+  storyA && storyB ? (defaultSurvivorId === storyA.id ? storyA : storyB) : undefined;
+const defaultClosing =
+  storyA && storyB ? (defaultSurvivorId === storyA.id ? storyB : storyA) : undefined;
+const mergeRefusal =
+  defaultClosing && defaultSurvivor && pair
+    ? checkMerge(toMergeSide(defaultClosing), toMergeSide(defaultSurvivor), pair.runInProgress)
+    : undefined;
+const onlyOnePublished =
+  storyA && storyB ? storyA.isPublished !== storyB.isPublished : false;
+---
+
+<Page title="Merge Stories" canonicalPath="/admin/merge" noIndex={true}>
+  <div class="admin-page">
+    <nav class="admin-back-nav" aria-label="Admin navigation">
+      <a href="/admin">Back to Admin</a>
+      {storyA && (
+        <a href={`/admin/merge?story=${encodeURIComponent(storyA.id)}`}>Pick another Story</a>
+      )}
+    </nav>
+
+    <div class="admin-header">
+      <h1>Merge Stories</h1>
+      <p class="admin-intro">
+        Items and Bumps move to the surviving Story. The other Story closes, and its Story page
+        address leads to the survivor.
+      </p>
+    </div>
+
+    {selectedStory && (
+      <div class="admin-merge-pick">
+        <MergeStoryCard story={selectedStory} heading="Selected Story" />
+
+        <section class="admin-merge-section">
+          <h2>Enter the other Story</h2>
+          <form class="admin-search-form" method="get" action="/admin/merge">
+            <input type="hidden" name="story" value={selectedStory.id} />
+            <label class="admin-field-label" for="merge-with">
+              Other Story id or Story page address
+            </label>
+            <div class="admin-search-row">
+              <input
+                id="merge-with"
+                class="admin-input"
+                type="text"
+                name="with"
+                required
+                placeholder="s_… or https://lexer.news/stories/s_…"
+              />
+              <button class="admin-btn admin-btn-primary" type="submit">Compare</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="admin-merge-section">
+          <h2>Or pick an active Story</h2>
+          <form class="admin-search-form" method="get" action="/admin/merge">
+            <input type="hidden" name="story" value={selectedStory.id} />
+            <label class="admin-field-label" for="merge-q">Search active Stories</label>
+            <div class="admin-search-row">
+              <input
+                id="merge-q"
+                class="admin-input"
+                type="search"
+                name="q"
+                value={rawQuery}
+                placeholder="Words in Headline or Item titles"
+              />
+              <button class="admin-btn admin-btn-primary" type="submit">Search</button>
+              {words && (
+                <a
+                  class="admin-btn admin-btn-secondary"
+                  href={`/admin/merge?story=${encodeURIComponent(selectedStory.id)}`}
+                >
+                  Clear
+                </a>
+              )}
+            </div>
+          </form>
+
+          {candidates.length === 0 ? (
+            <p class="feed-empty">No matching active Stories.</p>
+          ) : (
+            <ol class="story-list admin-candidate-list">
+              {candidates.map((candidate) => (
+                <li class="admin-candidate-row">
+                  <div class="admin-candidate-info">
+                    <span class="admin-candidate-label">{candidate.label}</span>
+                    <div class="admin-story-meta">
+                      {candidate.isPublished && <span class="admin-mark">Published</span>}
+                      {candidate.isPinned && <span class="admin-mark">Pinned</span>}
+                      {candidate.topic && <span>{candidate.topic}</span>}
+                      <span>
+                        {countLabel(candidate.itemCount, 'Item', 'Items')}
+                      </span>
+                    </div>
+                  </div>
+                  <a
+                    class="admin-btn admin-btn-secondary"
+                    href={`/admin/merge?story=${encodeURIComponent(selectedStory.id)}&with=${encodeURIComponent(candidate.id)}`}
+                  >
+                    Select
+                  </a>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
+    )}
+
+    {storyA && storyB && (
+      <div class="admin-merge-compare">
+        <div class="admin-merge-grid">
+          <MergeStoryCard story={storyA} heading="Story A" />
+          <MergeStoryCard story={storyB} heading="Story B" />
+        </div>
+
+        {mergeRefusal ? (
+          <p class="admin-status admin-status-refused" role="status">
+            {refusedMessage(mergeRefusal)}
+          </p>
+        ) : (
+          <form class="admin-merge-form" method="post" action="/admin/actions">
+            <input type="hidden" name="id" value={crypto.randomUUID()} />
+            <input type="hidden" name="action" value="merge" />
+            <input type="hidden" name="a" value={storyA.id} />
+            <input type="hidden" name="b" value={storyB.id} />
+
+            <fieldset class="admin-survivor-fieldset">
+              <legend>Choose the surviving Story</legend>
+              {onlyOnePublished && (
+                <p class="admin-hint">Only the Published Story can survive a Merge.</p>
+              )}
+              <label class="admin-radio">
+                <input
+                  type="radio"
+                  name="survivor"
+                  value={storyA.id}
+                  checked={defaultSurvivorId === storyA.id}
+                />
+                <span>
+                  <strong>Story A:</strong> {storyA.label}
+                </span>
+              </label>
+              <label class="admin-radio">
+                <input
+                  type="radio"
+                  name="survivor"
+                  value={storyB.id}
+                  checked={defaultSurvivorId === storyB.id}
+                />
+                <span>
+                  <strong>Story B:</strong> {storyB.label}
+                </span>
+              </label>
+            </fieldset>
+
+            <div class="admin-merge-actions">
+              <button class="admin-btn admin-btn-muted" type="submit">
+                Merge. This cannot be undone.
+              </button>
+              <a class="admin-btn admin-btn-secondary" href="/admin">Cancel</a>
+            </div>
+          </form>
+        )}
+      </div>
+    )}
+  </div>
+</Page>

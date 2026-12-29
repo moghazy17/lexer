@@ -1,0 +1,23 @@
+---
+import type { Topic } from '@lexer/shared';
+import { TOPICS } from '../domain/feedPath.js';
+
+interface Props {
+  current?: Topic;
+  hrefFor: (topic?: Topic) => string;
+}
+
+const { current, hrefFor } = Astro.props;
+---
+
+<nav class="topic-chips" aria-label="Topics">
+  <a href={hrefFor()} aria-current={!current ? 'page' : undefined}>All</a>
+  {TOPICS.map((topic) => (
+    <a
+      href={hrefFor(topic)}
+      aria-current={current === topic ? 'page' : undefined}
+    >
+      {topic}
+    </a>
+  ))}
+</nav>

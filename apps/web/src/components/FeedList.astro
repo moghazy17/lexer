@@ -1,0 +1,41 @@
+---
+import type { Topic } from '@lexer/shared';
+import type { ListedStory } from '../store/readerStories.js';
+import StoryRow from './StoryRow.astro';
+
+interface Props {
+  stories: readonly ListedStory[];
+  time: 'activity' | 'published';
+  nextHref?: string;
+  topic?: Topic;
+}
+
+const { stories, time, nextHref, topic } = Astro.props;
+
+const emptyMessage = topic
+  ? `No ${topic} Stories yet.`
+  : 'No Stories yet. New ones appear here a few times a day.';
+---
+
+{stories.length === 0 ? (
+  <p class="feed-empty">{emptyMessage}</p>
+) : (
+  <div class="feed-list">
+    <ol class="story-list" data-story-list>
+      {stories.map((story) => (
+        <li>
+          <StoryRow story={story} time={time} />
+        </li>
+      ))}
+    </ol>
+    <div class="feed-pagination">
+      {nextHref && (
+        <a class="load-more" href={nextHref} rel="next" data-load-more>
+          Load more
+        </a>
+      )}
+      {nextHref && <script src="../scripts/loadMore.ts"></script>}
+      <p class="load-status" role="status" data-load-status></p>
+    </div>
+  </div>
+)}

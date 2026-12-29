@@ -1,0 +1,114 @@
+---
+import Page from '../layouts/Page.astro';
+---
+
+<Page
+  title="About"
+  description="What Lexer is, how Stories are chosen, how the fetcher works and how to contact the Admin."
+  canonicalPath="/about"
+>
+  <article class="prose">
+    <h1>About Lexer</h1>
+
+    <section>
+      <h2>What Lexer is</h2>
+      <p>
+        Lexer collects trending news about AI, dev tools, open source and
+        security, so tech readers can follow it without social media.
+      </p>
+      <p>
+        Lexer pulls links (Items) from each Source, such as Hacker News, GitHub
+        or a lab's RSS feed. A group of Items about one event is one Story. Each
+        Published Story belongs to one Topic: Models, Tools, Repos, Security or
+        Industry.
+      </p>
+    </section>
+
+    <section>
+      <h2>How Stories are chosen</h2>
+      <p>
+        Every 3 hours, Lexer reads its Sources and calculates a Hot score for each
+        active Story from three signals:
+      </p>
+      <ul>
+        <li>
+          how fast its Items are rising compared with that Source's normal level
+        </li>
+        <li>how many distinct Sources mention it</li>
+        <li>how recent it is</li>
+      </ul>
+      <p>
+        A Story must also pass a Relevance check before it is Published. Claude
+        Haiku decides whether it is on topic, and a free comparison stands in if
+        the monthly budget cap is reached. Stories are not personalised; every
+        reader sees the same Hot feed.
+      </p>
+      <p>
+        There is no review step before a Story is Published. The Admin can Pin,
+        Hide or Merge Stories afterwards.
+      </p>
+    </section>
+
+    <section>
+      <h2>Who writes the summaries</h2>
+      <p>
+        Published Stories are summarized by an AI model: Claude Haiku, or a
+        smaller backup model on Cloudflare Workers AI if the monthly budget cap
+        is reached. If neither model is available, the Story shows its Headline
+        and Item links only.
+      </p>
+      <p>
+        The model reads only Item titles, short excerpts, README or model-card
+        heads and top comments. For the Relevance check it also reads the Source
+        name and each link's site and path (for X links, only the site).
+        Summaries can be wrong, so read the linked originals. Lexer does not
+        copy or display article text.
+      </p>
+    </section>
+
+    <section>
+      <h2>Where it comes from</h2>
+      <p>
+        Lexer reads only official APIs and published feeds, never scraped web
+        pages. The enabled Sources are:
+      </p>
+      <ul>
+        <li>Hacker News (official API)</li>
+        <li>Hugging Face Models and Hugging Face Daily Papers (API)</li>
+        <li>GitHub (Search API and Star snapshots)</li>
+        <li>A short list of X accounts chosen by the Admin (official X API)</li>
+        <li>
+          Published RSS feeds: OpenAI News, Google DeepMind, Hugging Face Blog,
+          GitHub Blog and Cloudflare Blog
+        </li>
+      </ul>
+    </section>
+
+    <section id="fetcher">
+      <h2>The fetcher</h2>
+      <p>
+        Lexer's fetcher identifies itself with the User-Agent{' '}
+        <code>LexerBot/1.0 (+https://lexer.news/about)</code>.
+      </p>
+      <p>
+        It reads published feeds and official APIs only, at most once every 3
+        hours per feed. For RSS feeds it sends <code>If-None-Match</code> and{' '}
+        <code>If-Modified-Since</code>, so an unchanged feed can answer{' '}
+        <code>304 Not Modified</code>. It does not crawl web pages.
+      </p>
+    </section>
+
+    <section>
+      <h2>Contact and removals</h2>
+      <p>
+        Email <a href="mailto:hello@lexer.news">hello@lexer.news</a> with
+        questions or removal requests.
+      </p>
+      <p>
+        To have an Item or Story removed, send its link. Requests are handled by
+        a person. Removal requests from X or the author of an X Item are handled
+        within 24 hours.
+      </p>
+    </section>
+  </article>
+</Page>

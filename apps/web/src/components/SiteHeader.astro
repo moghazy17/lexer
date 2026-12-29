@@ -1,0 +1,48 @@
+---
+import { feedPath, type FeedView } from '../domain/feedPath.js';
+
+interface Props {
+  currentPath: string;
+  view?: FeedView;
+}
+
+const { currentPath, view } = Astro.props;
+
+const isHot = view
+  ? view.tab === 'hot'
+  : currentPath === '/' ||
+    currentPath.startsWith('/page/') ||
+    currentPath.startsWith('/topics/');
+const isLatest = view
+  ? view.tab === 'latest'
+  : currentPath === '/latest' || currentPath.startsWith('/latest/');
+const isArchive =
+  currentPath === '/archive' || currentPath.startsWith('/archive/');
+
+const navItems = [
+  {
+    href: feedPath({ tab: 'hot', topic: view?.topic, page: 1 }),
+    label: 'Hot',
+    current: isHot,
+  },
+  {
+    href: feedPath({ tab: 'latest', topic: view?.topic, page: 1 }),
+    label: 'Latest',
+    current: isLatest,
+  },
+  { href: '/archive', label: 'Archive', current: isArchive },
+] as const;
+---
+
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="site-wordmark" href={feedPath({ tab: 'hot', page: 1 })}>Lexer</a>
+    <nav class="site-nav" aria-label="Primary">
+      {navItems.map((item) => (
+        <a href={item.href} aria-current={item.current ? 'page' : undefined}>
+          {item.label}
+        </a>
+      ))}
+    </nav>
+  </div>
+</header>

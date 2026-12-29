@@ -1,7 +1,8 @@
 # Lexer
 
-A news feed for tech readers: AI, dev tools, open source and security. Only the pipeline
-(`apps/pipeline`) exists so far, and nothing is Published yet: `publish.bar` is 99 on purpose.
+A news feed for tech readers: AI, dev tools, open source and security. `apps/pipeline` collects and scores
+Stories; `apps/web` shows them and holds the admin page. Nothing is Published yet: `publish.bar` is 99 on
+purpose.
 
 ## Where to look
 

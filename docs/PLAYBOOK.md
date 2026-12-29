@@ -22,7 +22,7 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Summaries | Never run in production (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
 | CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
-| Features 2–5 | Feature 2 is being specified (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
+| Features 2–5 | Feature 2 is built and tested, waiting for merge and deploy (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
 
 **Who Lexer is for:** tech readers. It is a feed and a notifier for AI, dev tools, open source and
 security. Not general tech business, gadgets or science.
@@ -35,7 +35,7 @@ other branches merge `origin/main`. Each track has its own migration numbers, so
 | Track | Worktree | Branch | Migrations |
 |---|---|---|---|
 | 1. Haiku on-topic check, then A10 | `lexer-relevance` | `feat/haiku-relevance` | 0008, 0009 |
-| 2. Web feed (Feature 2) | `lexer-web` | `002-web-feed` | 0010–0019 |
+| 2. Web feed (Feature 2): built, launch per `specs/002-web-feed/launch.md` | `lexer-web` | `002-web-feed` | 0010–0019 |
 | 3. Discord and Telegram (Feature 3) | created once Track 2's plan is approved, because it needs the Story page URLs | | from 0020 |
 
 This order comes from a review of the repo by Codex, GLM, Grok and Gemini on 2026-12-25, checked by Claude.
@@ -230,6 +230,12 @@ Run the full cycle (Phase C, steps 1–12) once for each feature, in this order.
 Code session for each feature, and run steps 1–7 in one unbroken context.
 
 ### Feature 2: Web feed
+
+**Built 2026-12-28** on branch `002-web-feed`; steps 1 to 10 are done. Next: `specs/002-web-feed/launch.md` for
+the private site, then step 11 after A10, because nothing is Published yet.
+
+Story pages live at `https://lexer.news/stories/<Story id>` forever (ADR-0012). Features 3 and 4 build every
+link with `storyUrl(id)` from `packages/shared`.
 
 **When:** after Phase A · **Where:** new Claude Code session in this repo · **Who:** Claude, you answer clarifications
 
@@ -591,16 +597,21 @@ specify, tasks and implement steps already do that job.
 ### Delegation lanes
 
 `~/.config/delegate-skills/config.json` maps each kind of work to an implementer. All lanes run at
-medium effort. Models checked with `agy models` and `codex` config on 2026-12-11.
+medium effort. Models checked with each CLI's own list on 2026-12-27.
 
 | Lane | Implementer | Model | Use for |
 |---|---|---|---|
-| risky | Codex | gpt-6.1-sol | Hot score, Story matching, budget caps, unsubscribe/privacy, bounce handling, auth |
-| feature | Codex | gpt-6.1-terra | Source adapters, D1 queries, Queues consumers, Discord/Telegram senders |
-| feature-agy | agy | gemini-4-neon-medium | Same as feature, when Codex quota is low |
+| risky | Codex | gpt-6.2-sol | Hot score, Story matching, budget caps, migrations, admin access, unsubscribe/privacy, bounce handling |
+| feature | Cursor | grok-4.7 | Source adapters, D1 queries, routes, Queues consumers, Discord/Telegram senders, CI |
+| tests | OpenCode | zai-coding-plan/glm-5.4 | Tests, sample data and small pure modules. Slow on long files, and has a 5-hour limit |
 | ui | agy | gemini-4-neon-medium | Astro pages and components, Digest email layout |
-| mechanical | agy | gemini-4-hydrogen-medium | Renames, wiring config, applying a pattern that already exists |
-| fallback | agy | gemini-4-neon-medium | Any lane whose implementer is out of quota (never for risky without Claude's extra review) |
+| fallback | agy or Cursor | as above | A lane whose implementer is out of quota (never for risky without Claude's extra review) |
+
+Learned while building the web feed:
+
+- agy hangs when it leaves a server running. Forbid background processes in its brief; Claude checks pages in a browser.
+- Give each delegate its own files, and commit one result at a time. Up to four worked side by side in one worktree.
+- After another track merges, merge `origin/main` before the final review and rerun the tests that use its code.
 
 Why these agy models: Neon is Google's balanced tier and scores highest of the Gemini 4 models on
 coding-agent benchmarks, with stronger secure-code results than Carbon. Hydrogen is the fast

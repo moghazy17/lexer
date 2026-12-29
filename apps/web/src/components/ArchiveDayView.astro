@@ -1,0 +1,35 @@
+---
+import type { Topic } from '@lexer/shared';
+import { archivePath } from '../domain/feedPath.js';
+import type { ListedStory } from '../store/readerStories.js';
+import Page from '../layouts/Page.astro';
+import FeedList from './FeedList.astro';
+import TopicChips from './TopicChips.astro';
+
+interface Props {
+  day: string;
+  topic?: Topic;
+  heading: string;
+  stories: readonly ListedStory[];
+  previousHref?: string;
+  nextHref?: string;
+}
+
+const { day, topic, heading, stories, previousHref, nextHref } = Astro.props;
+
+function topicHref(next?: Topic): string {
+  return archivePath({ day, topic: next });
+}
+---
+
+<Page title={heading} canonicalPath={archivePath({ day, topic })}>
+  <h1>{heading}</h1>
+  <TopicChips current={topic} hrefFor={topicHref} />
+  <FeedList stories={stories} time="published" topic={topic} />
+  {(previousHref || nextHref) && (
+    <nav class="archive-neighbours" aria-label="Archive days">
+      {previousHref && <a href={previousHref}>Previous day</a>}
+      {nextHref && <a href={nextHref}>Next day</a>}
+    </nav>
+  )}
+</Page>

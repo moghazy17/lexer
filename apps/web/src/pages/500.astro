@@ -1,0 +1,13 @@
+---
+import Page from '../layouts/Page.astro';
+
+Astro.response.status = 500;
+---
+
+<Page title="Something went wrong" canonicalPath="/500" noIndex={true}>
+  <section class="status-page">
+    <h1>Something went wrong</h1>
+    <p>Something went wrong. Please try again soon.</p>
+    <p><a href="/">Back to Hot feed</a></p>
+  </section>
+</Page>

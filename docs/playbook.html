@@ -173,7 +173,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Features 2–5</td>
-<td>Feature 2 is being specified (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment</td>
+<td>Feature 2 is built and tested, waiting for merge and deploy (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment</td>
 </tr>
 </tbody></table>
 </div><p><strong>Who Lexer is for:</strong> tech readers. It is a feed and a notifier for AI, dev tools, open source and
@@ -197,7 +197,7 @@ other branches merge <code>origin/main</code>. Each track has its own migration 
 <td>0008, 0009</td>
 </tr>
 <tr>
-<td>2. Web feed (Feature 2)</td>
+<td>2. Web feed (Feature 2): built, launch per <code>specs/002-web-feed/launch.md</code></td>
 <td><code>lexer-web</code></td>
 <td><code>002-web-feed</code></td>
 <td>0010–0019</td>
@@ -374,6 +374,10 @@ links-only mode too.</li>
 <p>Run the full cycle (Phase C, steps 1–12) once for each feature, in this order. Use a fresh Claude
 Code session for each feature, and run steps 1–7 in one unbroken context.</p>
 <h3 id="feature-2-web-feed" class="step"><label><input type="checkbox" data-step="feature-2-web-feed"><span>Feature 2: Web feed</span></label></h3>
+<p><strong>Built 2026-12-28</strong> on branch <code>002-web-feed</code>; steps 1 to 10 are done. Next: <code>specs/002-web-feed/launch.md</code> for
+the private site, then step 11 after A10, because nothing is Published yet.</p>
+<p>Story pages live at <code>https://lexer.news/stories/&lt;Story id&gt;</code> forever (ADR-0012). Features 3 and 4 build every
+link with <code>storyUrl(id)</code> from <code>packages/shared</code>.</p>
 <div class="meta"><span class="chip chip-when"><b>When</b> after Phase A</span><span class="chip chip-where"><b>Where</b> new Claude Code session in this repo</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
 <p>Step 1 prompt:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-specify Feature 2 &quot;Web feed&quot; for Lexer. Use GLOSSARY.md terms exactly and respect docs/adr/*. Build on the Published Stories from Feature 1. Home page shows the Hot feed (sorted by Hot score, Hot Stories get a badge) with a Latest tab and Topic chips (Models, Tools, Repos, Security, Industry). Pagination is a &quot;Load more&quot; button backed by crawlable /page/N URLs. Each Story has a Story page with its Headline, summary, Topic, every Item's link and its Bump timeline, plus a &quot;previously&quot; link when a Story replaced an older one. The Archive lets readers browse every Story by date and Topic. Also: an RSS feed, a JSON feed, sitemap, robots.txt, an /about page (the fetch User-Agent links to it) and a privacy page. Admin page at /admin, behind Cloudflare Access, lets the Admin Pin, Hide and Merge Stories. Server-rendered Astro on Workers, English only, no tracking cookies (Cloudflare Web Analytics only), never show copied article text. Out of scope: search, email, Channels, WebMCP.</code></pre></div>
@@ -658,7 +662,7 @@ feature at step 1.</p>
 specify, tasks and implement steps already do that job.</p>
 <h3 id="delegation-lanes">Delegation lanes</h3>
 <p><code>~/.config/delegate-skills/config.json</code> maps each kind of work to an implementer. All lanes run at
-medium effort. Models checked with <code>agy models</code> and <code>codex</code> config on 2026-12-11.</p>
+medium effort. Models checked with each CLI&#39;s own list on 2026-12-27.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -671,20 +675,20 @@ medium effort. Models checked with <code>agy models</code> and <code>codex</code
 <tbody><tr>
 <td>risky</td>
 <td>Codex</td>
-<td>gpt-6.1-sol</td>
-<td>Hot score, Story matching, budget caps, unsubscribe/privacy, bounce handling, auth</td>
+<td>gpt-6.2-sol</td>
+<td>Hot score, Story matching, budget caps, migrations, admin access, unsubscribe/privacy, bounce handling</td>
 </tr>
 <tr>
 <td>feature</td>
-<td>Codex</td>
-<td>gpt-6.1-terra</td>
-<td>Source adapters, D1 queries, Queues consumers, Discord/Telegram senders</td>
+<td>Cursor</td>
+<td>grok-4.7</td>
+<td>Source adapters, D1 queries, routes, Queues consumers, Discord/Telegram senders, CI</td>
 </tr>
 <tr>
-<td>feature-agy</td>
-<td>agy</td>
-<td>gemini-4-neon-medium</td>
-<td>Same as feature, when Codex quota is low</td>
+<td>tests</td>
+<td>OpenCode</td>
+<td>zai-coding-plan/glm-5.4</td>
+<td>Tests, sample data and small pure modules. Slow on long files, and has a 5-hour limit</td>
 </tr>
 <tr>
 <td>ui</td>
@@ -693,19 +697,19 @@ medium effort. Models checked with <code>agy models</code> and <code>codex</code
 <td>Astro pages and components, Digest email layout</td>
 </tr>
 <tr>
-<td>mechanical</td>
-<td>agy</td>
-<td>gemini-4-hydrogen-medium</td>
-<td>Renames, wiring config, applying a pattern that already exists</td>
-</tr>
-<tr>
 <td>fallback</td>
-<td>agy</td>
-<td>gemini-4-neon-medium</td>
-<td>Any lane whose implementer is out of quota (never for risky without Claude&#39;s extra review)</td>
+<td>agy or Cursor</td>
+<td>as above</td>
+<td>A lane whose implementer is out of quota (never for risky without Claude&#39;s extra review)</td>
 </tr>
 </tbody></table>
-</div><p>Why these agy models: Neon is Google&#39;s balanced tier and scores highest of the Gemini 4 models on
+</div><p>Learned while building the web feed:</p>
+<ul>
+<li>agy hangs when it leaves a server running. Forbid background processes in its brief; Claude checks pages in a browser.</li>
+<li>Give each delegate its own files, and commit one result at a time. Up to four worked side by side in one worktree.</li>
+<li>After another track merges, merge <code>origin/main</code> before the final review and rerun the tests that use its code.</li>
+</ul>
+<p>Why these agy models: Neon is Google&#39;s balanced tier and scores highest of the Gemini 4 models on
 coding-agent benchmarks, with stronger secure-code results than Carbon. Hydrogen is the fast
 tier, fine for mechanical work. Carbon is meant for long, deep tasks and isn&#39;t needed for Lexer&#39;s
 small, well-specified tasks. agy also offers Claude Opus/Sonnet 5.5, but those share a separate

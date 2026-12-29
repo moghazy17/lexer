@@ -1,0 +1,99 @@
+---
+import { isStoryId, storyPath } from '@lexer/shared';
+import { adminMarks } from '../../admin/marks.js';
+import { countLabel } from '../../domain/countLabel.js';
+import type { AdminStory } from '../../store/adminStories.js';
+import StoryTime from '../StoryTime.astro';
+
+interface Props {
+  story: AdminStory;
+}
+
+const { story } = Astro.props;
+
+const canLinkToStory =
+  story.isPublished && story.hasHeadline && !story.isHidden && isStoryId(story.id);
+const canPin = !story.isPinned && (story.lifecycle === 'active' || story.isPublished);
+const canMerge = story.lifecycle === 'active' && !story.isHidden;
+
+const marks = adminMarks(story);
+const sourceLabel = countLabel(story.sourceCount, 'Source', 'Sources');
+const itemLabel = countLabel(story.itemCount, 'Item', 'Items');
+const verdictLabel = story.verdict
+  ? `${story.verdict.passes ? 'On topic' : 'Off topic'} ${story.verdict.score}/100`
+  : story.publishedBy === 'free'
+    ? 'On topic (free check)'
+    : 'Not checked yet';
+---
+
+<article class="admin-story-row" data-story-id={story.id}>
+  <div class="admin-story-head">
+    <h2 class="admin-story-label">
+      {canLinkToStory ? <a href={storyPath(story.id)}>{story.label}</a> : story.label}
+    </h2>
+    {marks.length > 0 && (
+      <div class="admin-marks">
+        {marks.map((mark) => (
+          <span class="admin-mark">{mark}</span>
+        ))}
+      </div>
+    )}
+  </div>
+
+  <div class="admin-story-meta">
+    {story.topic && <span>{story.topic}</span>}
+    <span class="admin-num">Hot score {story.hotScore.toFixed(2)}</span>
+    <span class="admin-num">{verdictLabel}</span>
+    <span>{sourceLabel}</span>
+    <span>{itemLabel}</span>
+    <StoryTime timestamp={story.lastActivityAt} label="Active" />
+  </div>
+
+  <div class="admin-row-actions">
+    {story.isPinned ? (
+      <form class="admin-action-form" method="post" action="/admin/actions">
+        <input type="hidden" name="id" value={crypto.randomUUID()} />
+        <input type="hidden" name="action" value="unpin" />
+        <input type="hidden" name="story" value={story.id} />
+        <button class="admin-btn admin-btn-primary" type="submit">Unpin</button>
+      </form>
+    ) : (
+      canPin && (
+        <form class="admin-action-form" method="post" action="/admin/actions">
+          <input type="hidden" name="id" value={crypto.randomUUID()} />
+          <input type="hidden" name="action" value="pin" />
+          <input type="hidden" name="story" value={story.id} />
+          <button class="admin-btn admin-btn-primary" type="submit">Pin</button>
+          {!story.isPublished && (
+            <span class="admin-hint">Appears at the next run</span>
+          )}
+        </form>
+      )
+    )}
+
+    {story.isHidden ? (
+      <form class="admin-action-form" method="post" action="/admin/actions">
+        <input type="hidden" name="id" value={crypto.randomUUID()} />
+        <input type="hidden" name="action" value="unhide" />
+        <input type="hidden" name="story" value={story.id} />
+        <button class="admin-btn admin-btn-secondary" type="submit">Unhide</button>
+      </form>
+    ) : (
+      <form class="admin-action-form" method="post" action="/admin/actions">
+        <input type="hidden" name="id" value={crypto.randomUUID()} />
+        <input type="hidden" name="action" value="hide" />
+        <input type="hidden" name="story" value={story.id} />
+        <button class="admin-btn admin-btn-muted" type="submit">Hide</button>
+      </form>
+    )}
+
+    {canMerge && (
+      <a
+        class="admin-btn admin-btn-muted"
+        href={`/admin/merge?story=${encodeURIComponent(story.id)}`}
+      >
+        Merge
+      </a>
+    )}
+  </div>
+</article>

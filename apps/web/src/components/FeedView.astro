@@ -1,0 +1,29 @@
+---
+import type { Topic } from '@lexer/shared';
+import { feedPath, type FeedView } from '../domain/feedPath.js';
+import type { ListedStory } from '../store/readerStories.js';
+import Page from '../layouts/Page.astro';
+import FeedList from './FeedList.astro';
+import TopicChips from './TopicChips.astro';
+
+interface Props {
+  view: FeedView;
+  stories: readonly ListedStory[];
+  heading: string;
+  time: 'activity' | 'published';
+  nextHref?: string;
+}
+
+const { view, stories, heading, time, nextHref } = Astro.props;
+const canonicalPath = feedPath(view);
+
+function topicHref(topic?: Topic): string {
+  return feedPath({ tab: view.tab, topic, page: 1 });
+}
+---
+
+<Page title={heading} canonicalPath={canonicalPath} view={view}>
+  <h1>{heading}</h1>
+  <TopicChips current={view.topic} hrefFor={topicHref} />
+  <FeedList stories={stories} time={time} nextHref={nextHref} topic={view.topic} />
+</Page>
