@@ -27,6 +27,7 @@ Platform facts were read on 2026-12-27 from developers.cloudflare.com and the As
 - **Decision**: verify the `Cf-Access-Jwt-Assertion` header with `jose`: RS256 signature against the team's published keys, issuer, the admin application's audience, expiry, and the Admin's email.
 - **Rationale**: Cloudflare's simpler `ctx.access` isn't passed to Workers that have static assets, and Astro sites do. When two Access applications overlap, the more specific path wins, so `/admin` gets its own rule and its own audience.
 - **Testing**: Playwright signs tokens with a throwaway key served by a small local key server. The Worker's code has no test bypass.
+- The token may list other audiences too: Access keeps one token per hostname, so it names both applications once the Admin has signed in to the site and to `/admin`.
 - Settings: `ACCESS_TEAM_DOMAIN` and `ACCESS_ADMIN_AUD` as variables, `ADMIN_EMAIL` as a secret.
 
 ## R5. Merge

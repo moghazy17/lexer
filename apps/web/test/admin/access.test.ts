@@ -81,7 +81,7 @@ it.each([
 it.each([
   ['another issuer', () => ({ iss: 'https://other-team.example' })],
   ["a tester's audience", () => ({ aud: ['tester-app'] })],
-  ['an extra audience', () => ({ aud: [audience, 'tester-app'] })],
+  ["a tester's email on both sign-ins", () => ({ aud: ['tester-app', audience], email: 'reader@example.test' })],
   ['another email', () => ({ email: 'reader@example.test' })],
   ['no email', () => ({ email: undefined })],
   ['no expiry', () => ({ exp: undefined })],
@@ -92,6 +92,12 @@ it.each([
   ['an age over 24 hours', () => ({ iat: Math.floor(Date.now() / 1000) - 86_401 })],
 ] satisfies [string, () => JWTPayload][])('refuses a signed token with %s', async (_reason, overrides) => {
   expect(await verifyAdmin(request(await signedToken(overrides())), settings)).toBe(false);
+});
+
+// Access keeps one token per hostname, so signing in to the site and to /admin puts both audiences in it.
+it('accepts the Admin after they signed in to the site as well', async () => {
+  const token = await signedToken({ aud: ['tester-app', audience] });
+  expect(await verifyAdmin(request(token), settings)).toBe(true);
 });
 
 it('allows clock skew within 60 seconds', async () => {
