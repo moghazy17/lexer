@@ -293,11 +293,15 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **FR-033a**: At the first run of each UTC month, every cap MUST reset, X resumes, open cap alerts close without a message, and waiting summary upgrades start (FR-030).
 - **FR-033b**: Each run MUST report the monthly ledger totals for Haiku and X and the day's Workers AI use. Before each paid Haiku or X call, the D1 ledger MUST already include its estimated cost. X may reserve the worst case for one account's lookup and post read together. The ledger MUST replace the estimate with actual cost when known, including zero for a confirmed free call. It MUST retain the estimate for any request with an unknown billing outcome, including when the Worker stops before correction. Cap decisions MUST include those estimates.
 
+  For X, a response with a first error object and no returned resources is a confirmed free call, and any unrecognized response keeps its estimate.
+
 **Failure alerts**
 
 - **FR-034**: The pipeline MUST track consecutive failed runs per Source. Definitions:
   - A Source **fails** in a run when it returns no valid data: an error, a timeout per FR-009a, a rate-limit refusal, or only malformed records.
   - A run that returns any valid record, or nothing new, is a **success**.
+  - A valid empty response from any Watchlist account counts as a successful X read. X records account request errors and unexpected response diagnostics in the run record even on success.
+  - If X stops reading the Watchlist at its unknown-charge limit, the Source fails unless it read at least one valid post.
   - A Source **skipped** because of a budget cap or because it is disabled is neither: its streak is unchanged.
   - Each lab RSS feed is its own Source for failures and alerts. The same-publisher rule (FR-015b) applies only to scoring.
 - **FR-035**: On a Source's 3rd consecutive failure, the Admin MUST receive exactly one alert naming the Source and its last error; on the first success after an alerted streak, one recovery notice. The error text MUST be at most 300 characters, with secrets removed (tokens, keys, webhook URLs).

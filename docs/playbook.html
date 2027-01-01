@@ -231,6 +231,10 @@ Discord call so stall alerts are sent. Runs complete again from 2026-12-12 03:00
 <p>The live API returns <code>retweet_count</code>; the adapter expected <code>repost_count</code> and rejected every post.
 Merge PR #5 before anyone deploys from <code>main</code>. After the first January run:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist account, and this month's X spend.</code></pre></div>
+<p>The first real run on 2027-01-01 at 00:00 UTC stored 51 Items, advanced <code>since_id</code>, and confirmed
+$0.255 in charges. The ledger reconciled the confirmed charges and kept one $0.025 estimate.
+One account&#39;s read returned no posts data in every run. PR #14 names the account and releases
+the estimate when X explicitly rejects the read.</p>
 <p>Two changes make the trial fair:</p>
 <ul>
 <li>Trim the Watchlist to 14 accounts (done 2026-12-28). OpenAI, GoogleDeepMind, huggingface, GitHub and
@@ -271,7 +275,7 @@ looked like silent deaths. The match stage now needs about 63% less database tim
 once after 11 seconds, and <code>stats.stageMs</code> records how long every stage took. The logs for the
 2026-12-14 run had expired, so its cause is unknown.</p>
 </li>
-<li><p>The estimated cost is in the ledger before each paid call and corrected afterwards.</p>
+<li><p>The estimated cost is in the ledger before each paid call. Known charges replace the estimate, and unknown outcomes keep it.</p>
 </li>
 <li><p>A pre-push hook: type check, lint, fast domain tests.</p>
 </li>
