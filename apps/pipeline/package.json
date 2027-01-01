@@ -7,6 +7,7 @@
     "clear-item": "tsx scripts/clear-item.ts",
     "deploy": "npm run settings:sync && wrangler deploy",
     "settings:sync": "tsx scripts/seed.ts --missing-settings && wrangler d1 execute lexer --remote --file=seed/.settings.sql",
+    "run-now": "wrangler d1 execute lexer --remote --file=scripts/run-now.sql && echo Run requested. It starts on the next eligible minute tick or with the next scheduled run.",
     "test": "vitest run",
     "test:domain": "vitest run --project domain",
     "bench": "vitest bench --run --project 'domain*'",

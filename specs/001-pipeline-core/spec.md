@@ -212,6 +212,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 **Ingest**
 
 - **FR-001**: The pipeline MUST run every 3 hours.
+- **FR-001a**: The Admin MUST be able to request one production run with `npm run run-now`. A minute cron checks for a pending request with one read. A manual run may start at least 30 minutes after the last run started and at least 30 minutes before the next scheduled slot, provided no run holds an active lease. Starting any run clears the request atomically with acquisition. A failed manual run is reported through the existing Admin alerts and never resumes.
 - **FR-002**: Each run MUST fetch Items from every enabled v1 Source: Hacker News, Hugging Face trending models, Hugging Face daily papers, each configured lab and vendor RSS feed, the X Watchlist, and the GitHub Search API (repos created in the last 7 days, sorted by stars).
 - **FR-002a**: From Hacker News, the pipeline MUST read the top stories list (up to 500) and store an Item only once it has at least 20 points. The floor MUST be configurable without a code change. An Item below the floor is not stored and is checked again in later runs while it stays on the list.
 - **FR-003**: The pipeline MUST read Sources only through official APIs or published feeds, MUST NOT scrape HTML pages (including github.com/trending), MUST identify itself with an honest User-Agent, and MUST stay within each Source's published rate limits (listed per Source in `research-sources.md` §2).

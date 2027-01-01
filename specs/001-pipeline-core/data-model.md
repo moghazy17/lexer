@@ -170,19 +170,19 @@ Normal level per normalization key [FR-015]. PK(`norm_key`, `run_id`): `norm_key
 ## Operations
 
 ### `watchdog_state`
-Singleton operational state [FR-035a], created by migration 0003. `id INTEGER PK CHECK (id = 1)`, `first_tick_at INTEGER NOT NULL` (epoch milliseconds). The first watchdog tick inserts the row; later ticks preserve its timestamp. It supplies the nine-hour grace period when no run record exists, independently of pipeline configuration parsing. It is stored outside `settings` so watchdog ticks do not change operator configuration or `Config.version`.
+Singleton operational state [FR-001a, FR-035a], created by migration 0003. `id INTEGER PK CHECK (id = 1)`, `first_tick_at INTEGER NOT NULL` (epoch milliseconds). The first watchdog tick or run request inserts the row and supplies the starting point for the nine-hour grace period when no run record exists. Later ticks and requests preserve that timestamp. Migration 0011 adds `run_requested_at INTEGER`, the epoch milliseconds of the pending request, or NULL when there is none. Repeated requests preserve the pending timestamp. The pipeline clears it when it acquires a run. This state sits outside `settings` and `Config.version`.
 
 ### `runs`
 [FR-037, FR-038, FR-039]
 
 | Column | Type | Notes |
 |---|---|---|
-| id | TEXT PK | derived from the scheduled time slot (`2026-10-25T09`) so a repeat of the same slot reuses it |
-| scheduled_for | INTEGER | |
+| id | TEXT PK | UTC hour for a scheduled slot (`2027-01-01T18`), UTC minute for a manual run (`2027-01-01T19:07`) |
+| scheduled_for | INTEGER | epoch milliseconds at the start of the scheduled slot or manual tick minute |
 | started_at / finished_at | INTEGER | |
 | status | TEXT | `running` \| `completed` \| `failed` |
 | lease_until | INTEGER | run lock; a new run may start only if no `running` row has an unexpired lease |
-| stage | TEXT | last completed stage, in order: `fetched`, `embedded`, `matched`, `scored`, `maintained`, `summarized`, `alerted`; used for resuming |
+| stage | TEXT | last completed stage, in order: `fetched`, `embedded`, `matched`, `scored`, `maintained`, `summarized`, `alerted`; used for resuming scheduled runs |
 | config_version | TEXT | |
 | stats | TEXT | JSON: per-Source counts, Stories created/Bumped/Published/summarized and `paidSpend` (USD spent in this run per paid Source id). The number of new X Items in a run is not kept here: the fetch stage counts them from `items` (that Source, `first_seen_at >= runs.started_at`), so a run that resumes after a crash still has the number |
 

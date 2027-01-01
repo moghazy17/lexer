@@ -2,7 +2,8 @@ import { knownSecrets } from './secrets.js';
 import { redactSecrets } from '../domain/redact.js';
 import type { Config } from '../domain/types.js';
 import type { Env } from '../env.js';
-import { acquireRun, checkpointRun, failRun, finishRun, RUN_STAGES, type RunStage, type RunStats } from '../store/runs.js';
+import { acquireRun, checkpointRun, failRun, finishRun, readRunRequest, RUN_STAGES, type RunStage, type RunStats, type RunTrigger } from '../store/runs.js';
+import { canStartManualRun } from '../domain/runTiming.js';
 import { runFailedAlert } from '../domain/health.js';
 import { DiscordAlerter, type Alerter } from '../ports/alerter.js';
 import { flushAlerts } from './stages/alert.js';
@@ -64,11 +65,17 @@ const defaultStages: Partial<Record<RunStage, Stage>> = {
   maintained: maintainStage, summarized: summarizeStage, alerted: alertStage,
 };
 
-export async function runPipeline(event: Pick<ScheduledController, 'scheduledTime'>, env: Env, options: RunOptions = {}): Promise<void> {
+export async function runPipeline(event: RunTrigger, env: Env, options: RunOptions = {}): Promise<void> {
   const clock = options.clock ?? Date.now;
-  const now = clock();
+  let now = clock();
+  const request = event.kind === 'manual' ? await readRunRequest(env.DB) : null;
+  if (event.kind === 'manual' && (!request || !canStartManualRun(now, request.last_started_at))) return;
   const cfg = await loadConfig(env.DB);
-  const lease = await acquireRun(env.DB, event.scheduledTime, now, cfg.version);
+  if (request) {
+    now = clock();
+    if (!canStartManualRun(now, request.last_started_at)) return;
+  }
+  const lease = await acquireRun(env.DB, event, now, cfg.version);
   if (!lease) return;
   const http = new Http(options.fetchImpl ?? globalThis.fetch, {
     knownSecrets: knownSecrets(env),

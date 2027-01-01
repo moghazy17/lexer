@@ -5,7 +5,7 @@
 
 ## Summary
 
-Every 3 hours, one cron run of the `pipeline` Worker does all of the following:
+The `pipeline` Worker runs every 3 hours and on eligible Admin requests. Each run does all of the following:
 1. Fetches Items from the six v1 Source kinds through official APIs.
 2. Stores them in D1 and embeds new Items with bge-m3.
 3. Hands everything to a pure, deterministic `storyEngine`, which matches Items to Stories (identity first, then similarity within 72h checked against the Story's anchor Item), runs the Relevance check, applies the Bump and 7-day lifetime rules, computes the bounded additive Hot score and decides which Stories become Published.
@@ -23,7 +23,7 @@ Design decisions come from [research.md](research.md), two debates (`.claude/deb
 - Vitest. Pure domain modules run under plain Node Vitest (`apps/pipeline/test/domain`).
 - Adapters and orchestrator run under `@cloudflare/vitest-pool-workers` with local D1 and recorded fixtures.
 - No live network or model calls in CI.
-**Target Platform**: Cloudflare Workers Paid. Cron `0 */3 * * *` (run) and `17 * * * *` (watchdog). Bindings: D1, Workers AI, and secrets for AI Gateway, X, GitHub, HF and the Admin webhook.
+**Target Platform**: Cloudflare Workers Paid. Cron `0 */3 * * *` runs the pipeline, `17 * * * *` runs the watchdog, and `* * * * *` checks D1 for an Admin run request. Bindings: D1, Workers AI, and secrets for AI Gateway, X, GitHub, HF and the Admin webhook.
 **Project Type**: background worker (scheduled pipeline) in a monorepo with a shared types package.
 **Performance Goals**:
 - A run finishes in under 5 min wall time (15 min limit).
@@ -88,7 +88,7 @@ apps/
     ├── migrations/
     │   └── 0001_init.sql
     ├── src/
-    │   ├── index.ts              # scheduled(): run or watchdog by cron string
+    │   ├── index.ts              # scheduled(): dispatch by cron string
     │   ├── run/
     │   │   ├── runPipeline.ts    # orchestrator: lease, stages, resume
     │   │   ├── config.ts         # re-exports Config construction from domain/config.ts

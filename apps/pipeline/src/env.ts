@@ -15,3 +15,4 @@ export interface Env {
 
 export const RUN_CRON = '0 */3 * * *';
 export const WATCHDOG_CRON = '17 * * * *';
+export const RUN_REQUEST_CRON = '* * * * *';

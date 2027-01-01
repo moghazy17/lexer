@@ -12,6 +12,16 @@ about failures. Domain terms (Source, Item, Story, Hot score, Bump, ...) are def
 |---|---|
 | `0 */3 * * *` | `runPipeline`: one full run |
 | `17 * * * *` | `watchdog`: alerts the Admin when no run has completed for 9 hours |
+| `* * * * *` | Checks D1 for a pending Admin run request |
+
+## Run now
+
+From `apps/pipeline`, run `npm run run-now` to request one production run. The next eligible minute
+tick starts it once at least 30 minutes have passed since the last run started, the next scheduled
+slot is at least 30 minutes away, and no active lease remains. Any scheduled run that starts while
+the request is pending serves it. Repeating the command while a request is pending keeps one request.
+
+The watchdog marks an expired manual run as failed and alerts the Admin. Manual runs have no retries.
 
 ## What a run does
 
