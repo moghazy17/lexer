@@ -23,7 +23,7 @@ function secretRanges(text: string, knownSecrets: readonly string[]): SecretRang
   return ranges.sort(([start], [otherStart]) => start - otherStart);
 }
 
-export function redactSecrets(text: string, knownSecrets: readonly string[]): string {
+export function redactSecrets(text: string, knownSecrets: readonly string[], maxLength = 300): string {
   let redacted = '';
   let cursor = 0;
   // Match the original text so overlapping credentials cannot hide each other's remaining characters.
@@ -32,5 +32,5 @@ export function redactSecrets(text: string, knownSecrets: readonly string[]): st
     if (start >= cursor) redacted += text.slice(cursor, start) + '[redacted]';
     cursor = end;
   }
-  return (redacted + text.slice(cursor)).slice(0, 300);
+  return (redacted + text.slice(cursor)).slice(0, maxLength);
 }

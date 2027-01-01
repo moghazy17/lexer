@@ -26,7 +26,7 @@ function buildSource(row: SourceRow, ctx: RunContext, watchlist: readonly Watchl
     case 'hn': return new HnSource(ctx.cfg.hn.minPoints);
     case 'hf_models': return new HfModelsSource(ctx.env.HF_TOKEN ?? '');
     case 'hf_papers': return new HfPapersSource(ctx.env.HF_TOKEN ?? '');
-    case 'x': return new XSource(ctx.env.X_BEARER ?? '', watchlist, options.allowRead, options.reserve);
+    case 'x': return new XSource(ctx.env.X_BEARER ?? '', watchlist, options.allowRead, options.reserve, knownSecrets(ctx.env));
     case 'github': return new GithubSource(ctx.env.GITHUB_TOKEN ?? '');
     case 'rss': {
       if (!row.url) throw new Error(`RSS Source has no URL: ${row.id}`);
@@ -82,12 +82,19 @@ async function fetchSource(ctx: RunContext, input: FetchInput): Promise<Outcome>
   return persistSource(ctx, row, result);
 }
 
-/** Names failed requests by their first distinct cause, so an alert says why (e.g. HTTP 403 client-not-enrolled). */
-function sourceError(malformed: number, requestErrors: readonly string[], malformedResponses: readonly string[]): string | null {
-  const parts = requestErrors.length ? [`${requestErrors.length} requests failed: ${[...new Set(requestErrors)].slice(0, 2).join('; ')}`] : [];
-  if (malformed) parts.push(`${malformed} malformed records`);
-  parts.push(...malformedResponses);
-  return parts.join('; ') || null;
+/** Names every account that could not be read, so the Admin can remove it from the Watchlist. */
+function xSourceError(malformed: number, errors: NonNullable<FetchResult['xAccountErrors']>, secrets: readonly string[]): string | null {
+  const malformedPosts = malformed - errors.filter(error => error.unexpectedResponse).length;
+  const count = malformedPosts ? `${malformedPosts} malformed records` : '';
+  if (!errors.length) return count || null;
+  const handles = [...new Set(errors.map(error => error.handle))];
+  const label = handles.length === 1 ? 'account' : 'accounts';
+  const summary = redactSecrets(`${handles.length} ${label} not read: ${handles.join(', ')}`, secrets, Infinity);
+  const suffix = count ? `; ${count}` : '';
+  // Preserve the entire account list even if it alone exceeds the usual message limit.
+  const room = 300 - summary.length - suffix.length - 2;
+  const details = room > 0 ? redactSecrets(errors.map(({ handle, message }) => `${handle}: ${message}`).join('; '), secrets, room).trimEnd() : '';
+  return details ? `${summary}; ${details}${suffix}` : summary + suffix;
 }
 
 async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResult): Promise<Outcome> {
@@ -95,15 +102,13 @@ async function persistSource(ctx: RunContext, row: SourceRow, result: FetchResul
   // Save cursors after Items are durable, so a retry cannot skip an unpersisted Item.
   await saveState(ctx, row, result);
   const malformed = result.malformed;
-  const requestErrors = result.requestErrors ?? [];
-  const malformedResponses = result.malformedResponses ?? [];
+  const xAccountErrors = result.xAccountErrors ?? [];
   const valid = result.validRecords ?? result.items.length;
   const isX = row.kind === 'x';
-  const failed = malformed + requestErrors.length > 0 && valid === 0 && !(isX && result.hasEmptyRead);
-  const report = failed || malformed > valid || requestErrors.length > valid
-    || (isX && (requestErrors.length > 0 || malformedResponses.length > 0));
-  const message = report ? sourceError(malformed, requestErrors, malformedResponses) : null;
-  const error = message && isX ? redactSecrets(message, knownSecrets(ctx.env)) : message;
+  const hasErrors = malformed > 0 || xAccountErrors.length > 0;
+  const failed = hasErrors && valid === 0 && !(isX && result.hasEmptyRead);
+  const error = isX ? xSourceError(malformed, xAccountErrors, knownSecrets(ctx.env))
+    : failed || malformed > valid ? `${malformed} malformed records` : null;
   return { sourceId: row.id, status: failed ? 'failed' : result.skippedCap ? 'skipped_cap' : 'ok', fetched: result.items.length, newItems, error, costUsd: result.costUsd ?? 0, malformed };
 }
 

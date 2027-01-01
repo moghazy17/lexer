@@ -4,6 +4,7 @@ import { fetchStage, SOURCE_DEADLINE_MS } from '../../src/run/stages/fetch.js';
 import { Http } from '../../src/sources/http.js';
 import { seededConfig } from '../domain/helpers/config.js';
 import sources from '../../seed/sources.json';
+import tweets from '../fixtures/x/tweets.json';
 
 const now = Date.parse('2026-10-25T12:00:00Z');
 async function context(http: Http) {
@@ -121,30 +122,40 @@ it('records X spend and earlier Items when a later response breaks the field con
 
 it('fails X with the API\'s reason when every request is refused', async () => {
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
-  await env.DB.prepare("INSERT INTO watchlist (handle, added_at) VALUES ('alice', 0), ('bob', 0)").run();
-  const ctx = await context(new Http(async () => Response.json({ reason: 'client-not-enrolled' }, { status: 403 }), { sleep: async () => undefined }));
+  await env.DB.prepare("INSERT INTO watchlist (handle, added_at) VALUES ('alice', 0), ('bob', 0), ('carol', 0)").run();
+  const ctx = await context(new Http(async () => Response.json({ reason: `client-not-enrolled ${'x'.repeat(100)}` }, { status: 403 })));
   await fetchStage(ctx);
   const outcome = await env.DB.prepare("SELECT status, error FROM run_sources WHERE source_id = 'x'").first<{ status: string; error: string }>();
-  expect(outcome).toMatchObject({ status: 'failed', error: expect.stringContaining('2 requests failed: alice: HTTP 403') });
+  expect(outcome).toMatchObject({ status: 'failed', error: expect.stringMatching(/^3 accounts not read: alice, bob, carol; alice: HTTP 403/) });
+  expect(outcome!.error.length).toBeLessThanOrEqual(300);
   expect(outcome!.error).toContain('client-not-enrolled');
   expect(outcome!.error).not.toContain('malformed');
 });
 
 it.each([
-  { quietAccount: true, status: 'ok' },
-  { quietAccount: false, status: 'failed' },
-])('records a free X account error with Source status $status', async ({ quietAccount, status }) => {
+  { scenario: 'quiet and rejected', read: { meta: { result_count: 0 } }, unknown: false, status: 'ok', spend: 1 },
+  { scenario: 'rejected only', read: undefined, unknown: false, status: 'failed', spend: 1 },
+  { scenario: 'quiet before the unknown-charge limit', read: { meta: { result_count: 0 } }, unknown: true, status: 'failed', spend: 1.05 },
+  { scenario: 'valid posts before the unknown-charge limit', read: { data: [...tweets.data, null] }, unknown: true, status: 'ok', spend: 1.06, malformed: '; 1 malformed records' },
+])('records X account errors for $scenario', async ({ read, unknown, status, spend, malformed = '' }) => {
   await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
   await env.DB.prepare("INSERT INTO spend (period, service, spent, cap) VALUES ('2026-10', 'x', 1, 5) ON CONFLICT(period, service) DO UPDATE SET spent = excluded.spent").run();
   await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, added_at) VALUES ('GroqInc', '42', 0)").run();
-  if (quietAccount) await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, added_at) VALUES ('quiet', '43', 0)").run();
-  const ctx = await context(new Http(async input => Response.json(String(input).includes('/43/')
-    ? { meta: { result_count: 0 } }
-    : { errors: [{ title: 'Authorization Error opaque-secret-value' }] })));
+  if (read) await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, added_at) VALUES ('quiet', '43', 0)").run();
+  if (unknown) await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, added_at) VALUES ('xai', '44', 0), ('zeta', '45', 0), ('zzz', '46', 0)").run();
+  const ctx = await context(new Http(async input => {
+    const id = new URL(String(input)).pathname.split('/')[3];
+    if (id === '42') return Response.json({ errors: [{ title: 'Authorization Error opaque-secret-value' }] });
+    if (id === '43') return Response.json(read);
+    if (id === '44' || id === '45') return Response.json({ meta: {} });
+    throw new Error('Unexpected account read');
+  }));
   await fetchStage(ctx);
+  const names = unknown ? '3 accounts not read: GroqInc, xai, zeta' : '1 account not read: GroqInc';
+  const details = unknown ? '; xai: unexpected response (keys: meta); zeta: unexpected response (keys: meta)' : '';
   expect.soft(await env.DB.prepare("SELECT status, error FROM run_sources WHERE source_id = 'x'").first())
-    .toEqual({ status, error: '1 requests failed: GroqInc: Authorization Error [redacted]' });
-  expect(await env.DB.prepare("SELECT spent FROM spend WHERE service = 'x'").first<number>('spent')).toBeCloseTo(1, 10);
+    .toEqual({ status, error: `${names}; GroqInc: Authorization Error [redacted]${details}${malformed}` });
+  expect(await env.DB.prepare("SELECT spent FROM spend WHERE service = 'x'").first<number>('spent')).toBeCloseTo(spend, 10);
 });
 
 it.each([true, false])('reports malformed HN records without alerting when valid data exists (%s)', async hasValid => {

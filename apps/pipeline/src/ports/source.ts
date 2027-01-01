@@ -22,12 +22,15 @@ export interface FetchResult {
   readonly githubRepos?: readonly string[];
   readonly costUsd?: number;
   readonly malformed: number;
-  /** Requests that failed outright, including an explicit API rejection. */
-  readonly requestErrors?: readonly string[];
-  /** Diagnostics for malformed response envelopes already counted in malformed. */
-  readonly malformedResponses?: readonly string[];
+  /** X only: accounts that could not be read, whether the request failed or X refused it. */
+  readonly xAccountErrors?: readonly {
+    readonly handle: string;
+    readonly message: string;
+    /** This response already counts toward malformed. */
+    readonly unexpectedResponse?: true;
+  }[];
   readonly validRecords?: number;
-  /** At least one X account returned a valid empty posts response. */
+  /** X returned a valid empty posts response and did not stop at the unknown-charge limit. */
   readonly hasEmptyRead?: boolean;
   readonly skippedCap?: boolean;
   readonly state?: unknown;

@@ -1,4 +1,5 @@
 import { HttpError, HttpRequestError } from './http.js';
+import { redactSecrets } from '../domain/redact.js';
 import type { WatchlistState } from '../store/sourcesState.js';
 import { toRawItem, type FetchContext, type FetchResult, type RawItem, type Source } from './source.js';
 
@@ -62,7 +63,7 @@ export class XPartialFetchError extends Error {
 interface XRead<T> {
   records?: T;
   costUsd?: number;
-  malformed?: string;
+  unexpectedResponse?: string;
   error?: string;
 }
 
@@ -80,13 +81,11 @@ function parsePosts(response: Record<string, unknown> | undefined): XRead<readon
   if (response?.data === undefined && envelope(response?.meta)?.result_count === 0) return { records: [], costUsd: 0 };
 }
 
-function rejectionReason(response: Record<string, unknown> | undefined): string | undefined {
-  if (response?.data !== undefined || !Array.isArray(response?.errors) || !response.errors.length) return undefined;
-  const first = envelope(response.errors[0]);
-  for (const text of [first?.title, first?.detail]) {
-    if (typeof text === 'string' && text.trim()) return text.trim();
-  }
-  return 'X could not serve this account';
+function rejectionReason(error: unknown, secrets: readonly string[]): string | undefined {
+  const first = envelope(error);
+  if (!first) return undefined;
+  const title = typeof first.title === 'string' ? first.title.trim() : '';
+  return title ? redactSecrets(title, secrets, 60) : 'X could not serve this account';
 }
 
 export type ReserveXAccount = (estimateUsd: number) => Promise<((adjustment: number, actualUsd: number) => Promise<void>) | undefined>;
@@ -109,31 +108,38 @@ export class XSource implements Source {
   readonly #watchlist: readonly WatchlistState[];
   readonly #allowRead: (estimateUsd: number) => boolean;
   readonly #reserve: ReserveXAccount | undefined;
+  readonly #secrets: readonly string[];
 
-  constructor(token: string, watchlist: readonly WatchlistState[], allowRead: (estimateUsd: number) => boolean = () => true, reserve?: ReserveXAccount) {
+  constructor(token: string, watchlist: readonly WatchlistState[], allowRead: (estimateUsd: number) => boolean = () => true, reserve?: ReserveXAccount, secrets: readonly string[] = [token]) {
     this.#token = token;
     this.#watchlist = watchlist;
     this.#allowRead = allowRead;
     this.#reserve = reserve;
+    this.#secrets = secrets;
   }
 
-  async #read<T>(ctx: FetchContext, handle: string, url: string, parse: (response: Record<string, unknown> | undefined) => XRead<T> | undefined): Promise<XRead<T>> {
+  async #read<T>(ctx: FetchContext, url: string, parse: (response: Record<string, unknown> | undefined) => XRead<T> | undefined): Promise<XRead<T>> {
     let response: Response;
     try {
       response = await ctx.http.fetchOnce(url, { headers: { Authorization: `Bearer ${this.#token}` } });
     } catch (error) {
       // X charges per resource returned, and an error status returns none.
-      if (error instanceof HttpError) return { error: `${handle}: ${error.message}`, costUsd: 0 };
-      if (error instanceof HttpRequestError) return { error: `${handle}: ${error.message}` };
+      if (error instanceof HttpError) return { error: error.message, costUsd: 0 };
+      if (error instanceof HttpRequestError) return { error: error.message };
       throw error;
     }
     const body = envelope(await response.json().catch(() => undefined));
-    const rejection = rejectionReason(body);
-    if (rejection) return { error: `${handle}: ${rejection}`, costUsd: 0 };
-    const parsed = parse(body);
-    if (parsed) return parsed;
-    const keys = Object.keys(body ?? {}).slice(0, 5).join(', ');
-    return { malformed: `${handle}: unexpected response (keys: ${keys || 'none'})` };
+    const noData = body?.data === undefined || (Array.isArray(body.data) && body.data.length === 0);
+    if (noData && Array.isArray(body?.errors) && body.errors.length) {
+      const reason = rejectionReason(body.errors[0], this.#secrets);
+      if (reason) return { error: reason, costUsd: 0 };
+    } else {
+      const parsed = parse(body);
+      if (parsed) return parsed;
+    }
+    const keys = Object.keys(body ?? {}).slice(0, 5)
+      .map(key => /^[A-Za-z0-9_.-]{1,30}$/.test(key) ? key : 'other').join(', ');
+    return { unexpectedResponse: `unexpected response (keys: ${keys || 'none'})` };
   }
 
   async #readAccount(ctx: FetchContext, account: WatchlistState): Promise<AccountRead> {
@@ -141,7 +147,7 @@ export class XSource implements Source {
     let lookup: XRead<string> | undefined;
     if (!userId) {
       if (!this.#allowRead(X_USER_LOOKUP_USD)) return { skippedCap: true };
-      lookup = await this.#read(ctx, account.handle, `https://api.x.com/2/users/by/username/${encodeURIComponent(account.handle)}`, parseLookup);
+      lookup = await this.#read(ctx, `https://api.x.com/2/users/by/username/${encodeURIComponent(account.handle)}`, parseLookup);
       userId = lookup.records;
       if (!userId) return { lookup };
     }
@@ -149,7 +155,7 @@ export class XSource implements Source {
     if (!this.#allowRead(postEstimate)) return { lookup, userId, skippedCap: true };
     const query = new URLSearchParams({ exclude: 'replies,retweets', max_results: String(maxPosts), 'tweet.fields': 'created_at,public_metrics,entities' });
     if (account.sinceId) query.set('since_id', account.sinceId);
-    const posts = await this.#read(ctx, account.handle, `https://api.x.com/2/users/${userId}/tweets?${query}`, parsePosts);
+    const posts = await this.#read(ctx, `https://api.x.com/2/users/${userId}/tweets?${query}`, parsePosts);
     return { lookup, userId, posts };
   }
 
@@ -162,9 +168,8 @@ export class XSource implements Source {
     let validRecords = 0;
     let hasEmptyRead = false;
     let unknownCharges = 0;
-    const requestErrors: string[] = [];
-    const malformedResponses: string[] = [];
-    const outcome = () => ({ items, observations, removals: [], costUsd, state, malformed, requestErrors, malformedResponses, validRecords, hasEmptyRead });
+    const xAccountErrors: NonNullable<FetchResult['xAccountErrors']>[number][] = [];
+    const outcome = () => ({ items, observations, removals: [], costUsd, state, malformed, xAccountErrors, validRecords, hasEmptyRead });
 
     for (const account of this.#watchlist) {
       if (ctx.signal?.aborted) break;
@@ -183,17 +188,19 @@ export class XSource implements Source {
       await settle?.(retained - estimate, actual);
       costUsd += actual;
       for (const read of [lookup, posts]) {
-        if (read?.error) requestErrors.push(read.error);
-        if (read?.malformed) {
+        if (read?.error) xAccountErrors.push({ handle: account.handle, message: read.error });
+        if (read?.unexpectedResponse) {
           malformed++;
-          malformedResponses.push(read.malformed);
+          xAccountErrors.push({ handle: account.handle, message: read.unexpectedResponse, unexpectedResponse: true });
         }
       }
       if (skippedCap) return { ...outcome(), skippedCap: true };
       if ((lookup && lookup.costUsd === undefined) || (posts && posts.costUsd === undefined)) unknownCharges++;
-      if (unknownCharges === MAX_UNKNOWN_CHARGES) break;
+      // An unfinished Watchlist with retained estimates must still trigger failure alerts if no valid posts came back.
+      if (unknownCharges === MAX_UNKNOWN_CHARGES) return { ...outcome(), hasEmptyRead: false };
       if (!posts?.records || !userId) continue;
       const data = posts.records;
+      // A quiet account confirms that X is reachable even when another account cannot be read.
       if (data.length === 0) hasEmptyRead = true;
       // Stop here if the response shape changed, or every run would buy the whole Watchlist again for nothing.
       if (data.length && data.every(tweet => !tweetMetrics(tweet) || !tweet?.created_at)) {

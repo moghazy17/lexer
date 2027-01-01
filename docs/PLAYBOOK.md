@@ -82,6 +82,11 @@ Check the X Source in production: run_sources status, new Items, since_id moved 
 account, and this month's X spend.
 ```
 
+The first real run on 2027-01-01 at 00:00 UTC stored 51 Items, advanced `since_id`, and confirmed
+$0.255 in charges. The ledger reconciled the confirmed charges and kept one $0.025 estimate.
+One account's read returned no posts data in every run. PR #14 names the account and releases
+the estimate when X explicitly rejects the read.
+
 Two changes make the trial fair:
 
 - Trim the Watchlist to 14 accounts (done 2026-12-28). OpenAI, GoogleDeepMind, huggingface, GitHub and
@@ -131,7 +136,7 @@ Live:
    2.66 s on the export, in local SQLite) and decodes vectors page by page. Saving a failure is retried
    once after 11 seconds, and `stats.stageMs` records how long every stage took. The logs for the
    2026-12-14 run had expired, so its cause is unknown.
-5. The estimated cost is in the ledger before each paid call and corrected afterwards.
+5. The estimated cost is in the ledger before each paid call. Known charges replace the estimate, and unknown outcomes keep it.
 6. A pre-push hook: type check, lint, fast domain tests.
 8. Tracked GitHub repos load four at a time.
 9. CI runs again, since the repo is public.
