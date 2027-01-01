@@ -39,7 +39,7 @@ describe('XSource', () => {
     const refused = new Response(JSON.stringify({ title: 'Client Forbidden', reason: 'client-not-enrolled' }), { status: 403 });
     const result = await new XSource('token', [{ handle: 'alice' }]).fetch(context(fakeHttp({ [lookupUrl]: refused })));
     expect(result.malformed).toBe(0);
-    expect(result.requestErrors).toEqual([`HTTP 403: ${lookupUrl} (client-not-enrolled)`]);
+    expect(result.requestErrors).toEqual([`alice: HTTP 403: ${lookupUrl} (client-not-enrolled)`]);
     expect(result.costUsd).toBe(0);
   });
 
@@ -79,11 +79,21 @@ it('counts malformed post identities and metrics without losing valid posts', as
   expect(result.costUsd).toBeCloseTo(0.015);
 });
 
-it('continues after an account returns a malformed response envelope', async () => {
+it('keeps the estimate for a malformed response, reporting only the account and up to five keys', async () => {
   const otherUrl = 'https://api.x.com/2/users/43/tweets?exclude=replies%2Cretweets&max_results=5&tweet.fields=created_at%2Cpublic_metrics%2Centities';
-  const result = await new XSource('token', [{ handle: 'bob', xUserId: '43' }, { handle: 'alice', xUserId: '42', sinceId: '11' }]).fetch(context(fakeHttp({ [otherUrl]: '{"data":{}}', [readUrl]: JSON.stringify(tweets) })));
+  let reserved = 0;
+  const source = new XSource('token', [{ handle: 'bob', xUserId: '43' }, { handle: 'alice', xUserId: '42', sinceId: '11' }], undefined, async estimate => {
+    reserved += estimate;
+    return async adjustment => { reserved += adjustment; };
+  });
+  const unexpected = { meta: { result_count: 1 }, a: 'private', b: 2, c: 3, d: 4, e: 5 };
+  const result = await source.fetch(context(fakeHttp({ [otherUrl]: JSON.stringify(unexpected), [readUrl]: JSON.stringify(tweets) })));
   expect(result.items.map(item => item.sourceKey)).toEqual(['12']);
-  expect(result).toMatchObject({ malformed: 1, costUsd: 0.005 });
+  expect(reserved).toBeCloseTo(0.03);
+  expect(result).toMatchObject({
+    malformed: 1, costUsd: 0.005, requestErrors: [],
+    malformedResponses: ['bob: unexpected response (keys: meta, a, b, c, d)'],
+  });
 });
 
 it('accepts repost_count, the name X\'s API schema documents', async () => {
@@ -102,10 +112,22 @@ it('stops paying for more accounts when no post in a response has usable metrics
   expect(requests).toHaveLength(1);
 });
 
-it('does not charge for a lookup that returns no user', async () => {
+it('reports a lookup that returns no user as a free request error', async () => {
   const missing = { errors: [{ title: 'Not Found Error' }] };
   const result = await new XSource('token', [{ handle: 'alice' }]).fetch(context(fakeHttp({ [lookupUrl]: JSON.stringify(missing) })));
-  expect(result).toMatchObject({ costUsd: 0, malformed: 1 });
+  expect(result).toMatchObject({ costUsd: 0, malformed: 0, requestErrors: ['alice: Not Found Error'] });
+});
+
+it('reports a posts response with only errors as a free request error', async () => {
+  let reserved = 0;
+  const source = new XSource('token', [{ handle: 'alice', xUserId: '42', sinceId: '11' }], undefined, async estimate => {
+    reserved += estimate;
+    return async adjustment => { reserved += adjustment; };
+  });
+  const refused = { errors: [{ title: 'Authorization Error', detail: 'User is protected' }] };
+  const result = await source.fetch(context(fakeHttp({ [readUrl]: JSON.stringify(refused) })));
+  expect.soft(reserved).toBe(0);
+  expect(result).toMatchObject({ costUsd: 0, malformed: 0, requestErrors: ['alice: Authorization Error'] });
 });
 
 const postUrl = 'https://x.com/alice/status/12';

@@ -22,9 +22,13 @@ export interface FetchResult {
   readonly githubRepos?: readonly string[];
   readonly costUsd?: number;
   readonly malformed: number;
-  /** Requests that failed outright (HTTP error, timeout, network), kept apart from malformed records. */
+  /** Requests that failed outright, including an explicit API rejection. */
   readonly requestErrors?: readonly string[];
+  /** Diagnostics for malformed response envelopes already counted in malformed. */
+  readonly malformedResponses?: readonly string[];
   readonly validRecords?: number;
+  /** At least one X account returned a valid empty posts response. */
+  readonly hasEmptyRead?: boolean;
   readonly skippedCap?: boolean;
   readonly state?: unknown;
 }

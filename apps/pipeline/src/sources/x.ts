@@ -62,7 +62,7 @@ export class XPartialFetchError extends Error {
 interface XRead<T> {
   records?: T;
   costUsd?: number;
-  malformed?: true;
+  malformed?: string;
   error?: string;
 }
 
@@ -70,19 +70,23 @@ function envelope(payload: unknown): Record<string, unknown> | undefined {
   return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : undefined;
 }
 
-function parseLookup(payload: unknown): XRead<string> {
-  const response = envelope(payload);
+function parseLookup(response: Record<string, unknown> | undefined): XRead<string> | undefined {
   const id = envelope(response?.data)?.id;
   if (typeof id === 'string' && id) return { records: id, costUsd: X_USER_LOOKUP_USD };
-  if (response?.data === undefined && Array.isArray(response?.errors)) return { costUsd: 0, malformed: true };
-  return { malformed: true };
 }
 
-function parsePosts(payload: unknown): XRead<readonly (Tweet | null)[]> {
-  const response = envelope(payload);
+function parsePosts(response: Record<string, unknown> | undefined): XRead<readonly (Tweet | null)[]> | undefined {
   if (Array.isArray(response?.data)) return { records: response.data, costUsd: response.data.length * X_POST_READ_USD };
   if (response?.data === undefined && envelope(response?.meta)?.result_count === 0) return { records: [], costUsd: 0 };
-  return { malformed: true };
+}
+
+function rejectionReason(response: Record<string, unknown> | undefined): string | undefined {
+  if (response?.data !== undefined || !Array.isArray(response?.errors) || !response.errors.length) return undefined;
+  const first = envelope(response.errors[0]);
+  for (const text of [first?.title, first?.detail]) {
+    if (typeof text === 'string' && text.trim()) return text.trim();
+  }
+  return 'X could not serve this account';
 }
 
 export type ReserveXAccount = (estimateUsd: number) => Promise<((adjustment: number, actualUsd: number) => Promise<void>) | undefined>;
@@ -113,20 +117,23 @@ export class XSource implements Source {
     this.#reserve = reserve;
   }
 
-  async #read<T>(ctx: FetchContext, url: string, parse: (payload: unknown) => XRead<T>): Promise<XRead<T>> {
+  async #read<T>(ctx: FetchContext, handle: string, url: string, parse: (response: Record<string, unknown> | undefined) => XRead<T> | undefined): Promise<XRead<T>> {
     let response: Response;
     try {
       response = await ctx.http.fetchOnce(url, { headers: { Authorization: `Bearer ${this.#token}` } });
     } catch (error) {
       // X charges per resource returned, and an error status returns none.
-      if (error instanceof HttpError) return { error: error.message, costUsd: 0 };
-      if (error instanceof HttpRequestError) return { error: error.message };
+      if (error instanceof HttpError) return { error: `${handle}: ${error.message}`, costUsd: 0 };
+      if (error instanceof HttpRequestError) return { error: `${handle}: ${error.message}` };
       throw error;
     }
-    let payload: unknown;
-    try { payload = await response.json(); }
-    catch { return { malformed: true }; }
-    return parse(payload);
+    const body = envelope(await response.json().catch(() => undefined));
+    const rejection = rejectionReason(body);
+    if (rejection) return { error: `${handle}: ${rejection}`, costUsd: 0 };
+    const parsed = parse(body);
+    if (parsed) return parsed;
+    const keys = Object.keys(body ?? {}).slice(0, 5).join(', ');
+    return { malformed: `${handle}: unexpected response (keys: ${keys || 'none'})` };
   }
 
   async #readAccount(ctx: FetchContext, account: WatchlistState): Promise<AccountRead> {
@@ -134,7 +141,7 @@ export class XSource implements Source {
     let lookup: XRead<string> | undefined;
     if (!userId) {
       if (!this.#allowRead(X_USER_LOOKUP_USD)) return { skippedCap: true };
-      lookup = await this.#read(ctx, `https://api.x.com/2/users/by/username/${encodeURIComponent(account.handle)}`, parseLookup);
+      lookup = await this.#read(ctx, account.handle, `https://api.x.com/2/users/by/username/${encodeURIComponent(account.handle)}`, parseLookup);
       userId = lookup.records;
       if (!userId) return { lookup };
     }
@@ -142,7 +149,7 @@ export class XSource implements Source {
     if (!this.#allowRead(postEstimate)) return { lookup, userId, skippedCap: true };
     const query = new URLSearchParams({ exclude: 'replies,retweets', max_results: String(maxPosts), 'tweet.fields': 'created_at,public_metrics,entities' });
     if (account.sinceId) query.set('since_id', account.sinceId);
-    const posts = await this.#read(ctx, `https://api.x.com/2/users/${userId}/tweets?${query}`, parsePosts);
+    const posts = await this.#read(ctx, account.handle, `https://api.x.com/2/users/${userId}/tweets?${query}`, parsePosts);
     return { lookup, userId, posts };
   }
 
@@ -153,9 +160,11 @@ export class XSource implements Source {
     let costUsd = 0;
     let malformed = 0;
     let validRecords = 0;
+    let hasEmptyRead = false;
     let unknownCharges = 0;
     const requestErrors: string[] = [];
-    const outcome = () => ({ items, observations, removals: [], costUsd, state, malformed, requestErrors, validRecords });
+    const malformedResponses: string[] = [];
+    const outcome = () => ({ items, observations, removals: [], costUsd, state, malformed, requestErrors, malformedResponses, validRecords, hasEmptyRead });
 
     for (const account of this.#watchlist) {
       if (ctx.signal?.aborted) break;
@@ -175,13 +184,17 @@ export class XSource implements Source {
       costUsd += actual;
       for (const read of [lookup, posts]) {
         if (read?.error) requestErrors.push(read.error);
-        if (read?.malformed) malformed++;
+        if (read?.malformed) {
+          malformed++;
+          malformedResponses.push(read.malformed);
+        }
       }
       if (skippedCap) return { ...outcome(), skippedCap: true };
       if ((lookup && lookup.costUsd === undefined) || (posts && posts.costUsd === undefined)) unknownCharges++;
       if (unknownCharges === MAX_UNKNOWN_CHARGES) break;
       if (!posts?.records || !userId) continue;
       const data = posts.records;
+      if (data.length === 0) hasEmptyRead = true;
       // Stop here if the response shape changed, or every run would buy the whole Watchlist again for nothing.
       if (data.length && data.every(tweet => !tweetMetrics(tweet) || !tweet?.created_at)) {
         const error = new Error('X posts missing public_metrics or created_at');

@@ -125,9 +125,26 @@ it('fails X with the API\'s reason when every request is refused', async () => {
   const ctx = await context(new Http(async () => Response.json({ reason: 'client-not-enrolled' }, { status: 403 }), { sleep: async () => undefined }));
   await fetchStage(ctx);
   const outcome = await env.DB.prepare("SELECT status, error FROM run_sources WHERE source_id = 'x'").first<{ status: string; error: string }>();
-  expect(outcome).toMatchObject({ status: 'failed', error: expect.stringContaining('2 requests failed: HTTP 403') });
+  expect(outcome).toMatchObject({ status: 'failed', error: expect.stringContaining('2 requests failed: alice: HTTP 403') });
   expect(outcome!.error).toContain('client-not-enrolled');
   expect(outcome!.error).not.toContain('malformed');
+});
+
+it.each([
+  { quietAccount: true, status: 'ok' },
+  { quietAccount: false, status: 'failed' },
+])('records a free X account error with Source status $status', async ({ quietAccount, status }) => {
+  await env.DB.prepare("INSERT INTO sources (id, kind, name) VALUES ('x', 'x', 'X')").run();
+  await env.DB.prepare("INSERT INTO spend (period, service, spent, cap) VALUES ('2026-10', 'x', 1, 5) ON CONFLICT(period, service) DO UPDATE SET spent = excluded.spent").run();
+  await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, added_at) VALUES ('GroqInc', '42', 0)").run();
+  if (quietAccount) await env.DB.prepare("INSERT INTO watchlist (handle, x_user_id, added_at) VALUES ('quiet', '43', 0)").run();
+  const ctx = await context(new Http(async input => Response.json(String(input).includes('/43/')
+    ? { meta: { result_count: 0 } }
+    : { errors: [{ title: 'Authorization Error opaque-secret-value' }] })));
+  await fetchStage(ctx);
+  expect.soft(await env.DB.prepare("SELECT status, error FROM run_sources WHERE source_id = 'x'").first())
+    .toEqual({ status, error: '1 requests failed: GroqInc: Authorization Error [redacted]' });
+  expect(await env.DB.prepare("SELECT spent FROM spend WHERE service = 'x'").first<number>('spent')).toBeCloseTo(1, 10);
 });
 
 it.each([true, false])('reports malformed HN records without alerting when valid data exists (%s)', async hasValid => {

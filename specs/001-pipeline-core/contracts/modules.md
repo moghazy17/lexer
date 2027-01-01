@@ -214,6 +214,9 @@ interface FetchResult {
   removals: readonly string[];
   githubRepos?: readonly string[];
   malformed: number; validRecords?: number; skippedCap?: boolean; state?: unknown;
+  requestErrors?: readonly string[];     // Failed requests, including explicit API rejections
+  malformedResponses?: readonly string[]; // Diagnostics for envelopes already counted in malformed
+  hasEmptyRead?: boolean;                // X returned a valid empty response for at least one account
   starSnapshots?: readonly { repo: string; stars: number }[];  // GitHub only
   costUsd?: number;                      // X only: actual posts read × price
 }
@@ -222,7 +225,7 @@ interface FetchResult {
 Adapters: `hn`, `hfModels`, `hfPapers`, `rss` (one instance per feed row), `x`, `github`.
 - `Http` is an injected `fetch` that sets Lexer's User-Agent and applies per-host rate limits.
 - Tests replay recorded responses through a fake `Http`.
-- A thrown error or a `FetchResult` with zero valid records after a non-empty response means the Source failed.
+- A thrown error or a `FetchResult` with errors and no valid records means the Source failed. X also counts a valid empty account read as success and records account request errors and malformed response diagnostics on successful runs.
 
 ```ts
 interface Embedder { readonly version: string; readonly recipe: string; embed(items: readonly EmbedItem[]): Promise<EmbedResult> }
