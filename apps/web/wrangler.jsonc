@@ -15,11 +15,11 @@
     }
   ],
   "vars": {
-    // An empty Access setting means everyone is refused.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_ADMIN_AUD": ""
+    // With any Access setting empty, or the secret ADMIN_EMAIL missing, /admin refuses everyone.
+    "ACCESS_TEAM_DOMAIN": "https://moghazy.cloudflareaccess.com",
+    "ACCESS_ADMIN_AUD": "e34d65ca1ebebb51db3ee2ca49b0c96fe4dbc0144b337f0716c94c7622ba64fb"
   },
   "cache": { "enabled": true },
   "observability": { "enabled": true }
-  // No custom domain until the Access applications exist (specs/002-web-feed/launch.md, later task).
+  // The custom domain comes last, after the first deploy, ADMIN_EMAIL and DNS (specs/002-web-feed/launch.md).
 }
