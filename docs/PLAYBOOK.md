@@ -232,8 +232,8 @@ Code session for each feature, and run steps 1–7 in one unbroken context.
 ### Feature 2: Web feed
 
 **Merged 2026-12-29** (PR #13); steps 1 to 10 are done, and the private site is live since
-2027-01-01. Next: step 11 after A10, because nothing is Published yet, then the rest of
-`specs/002-web-feed/launch.md`.
+2027-01-01. Next: the open private-site checks in `specs/002-web-feed/launch.md` (mail, the next
+pipeline run, a tester). Step 11 waits for A10, because nothing is Published yet.
 
 Story pages live at `https://lexer.news/stories/<Story id>` forever (ADR-0012). Features 3 and 4 build every
 link with `storyUrl(id)` from `packages/shared`.

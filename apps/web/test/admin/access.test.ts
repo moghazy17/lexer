@@ -81,6 +81,7 @@ it.each([
 it.each([
   ['another issuer', () => ({ iss: 'https://other-team.example' })],
   ["a tester's audience", () => ({ aud: ['tester-app'] })],
+  ['two other audiences', () => ({ aud: ['tester-app', 'other-app'] })],
   ["a tester's email on both sign-ins", () => ({ aud: ['tester-app', audience], email: 'reader@example.test' })],
   ['another email', () => ({ email: 'reader@example.test' })],
   ['no email', () => ({ email: undefined })],
@@ -94,7 +95,7 @@ it.each([
   expect(await verifyAdmin(request(await signedToken(overrides())), settings)).toBe(false);
 });
 
-// Access keeps one token per hostname, so signing in to the site and to /admin puts both audiences in it.
+// Seen in production: after a sign-in to the site and to /admin, the token named both applications.
 it('accepts the Admin after they signed in to the site as well', async () => {
   const token = await signedToken({ aud: ['tester-app', audience] });
   expect(await verifyAdmin(request(token), settings)).toBe(true);

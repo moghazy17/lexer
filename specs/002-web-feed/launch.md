@@ -17,7 +17,7 @@ The sign-in must exist before the domain is connected. Otherwise the site is pub
       npx wrangler d1 migrations apply lexer --remote
 
 - [x] **Check the next pipeline run** completes with the new migration.
-- [x] **Deploy without a domain**, from `apps/web`: `npm run deploy`. Nobody can reach the Worker yet.
+- [x] **Deploy without a domain**, from `apps/web`: `npm run deploy`. Nobody can reach the Worker yet. (Done before `routes` was added to `wrangler.jsonc`; the same command now deploys with the domain.)
 - [x] **Secret**: `npx wrangler secret put ADMIN_EMAIL` (the Admin types it).
 - [x] **DNS**: write down the old Vercel records for `lexer.news`, then delete only those. Leave the mail records (MX, SPF, DKIM, `_dmarc`) alone.
 - [x] **Connect the domain**: add `lexer.news` as a custom domain in `apps/web/wrangler.jsonc` and deploy.
@@ -28,7 +28,7 @@ Check, in this order:
 - [x] After the Admin has opened `/`, a stranger still gets the sign-in page (a cached page must not leak).
 - [ ] A tester can open `/` and is refused at `/admin`.
 - [x] The Admin can open `/admin`, and Pin and unpin a Story.
-- [x] `curl -I` on `/` shows the headers from `contracts/routes.md`.
+- [x] The signed-in Admin's responses for `/`, `/feed.xml`, `/archive`, a missing Story and `/admin` show the headers from `contracts/routes.md`. (A plain `curl -I` only gets the sign-in redirect before launch.)
 - [ ] Mail to and from `lexer.news` still works.
 - [ ] The next pipeline run completes.
 
