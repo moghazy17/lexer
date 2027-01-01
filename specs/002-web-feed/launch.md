@@ -16,19 +16,19 @@ The sign-in must exist before the domain is connected. Otherwise the site is pub
       npx wrangler d1 migrations list lexer --remote
       npx wrangler d1 migrations apply lexer --remote
 
-- [ ] **Check the next pipeline run** completes with the new migration.
-- [ ] **Deploy without a domain**, from `apps/web`: `npm run deploy`. Nobody can reach the Worker yet.
-- [ ] **Secret**: `npx wrangler secret put ADMIN_EMAIL` (the Admin types it).
-- [ ] **DNS**: write down the old Vercel records for `lexer.news`, then delete only those. Leave the mail records (MX, SPF, DKIM, `_dmarc`) alone.
-- [ ] **Connect the domain**: add `lexer.news` as a custom domain in `apps/web/wrangler.jsonc` and deploy.
+- [x] **Check the next pipeline run** completes with the new migration.
+- [x] **Deploy without a domain**, from `apps/web`: `npm run deploy`. Nobody can reach the Worker yet. (Done before `routes` was added to `wrangler.jsonc`; the same command now deploys with the domain.)
+- [x] **Secret**: `npx wrangler secret put ADMIN_EMAIL` (the Admin types it).
+- [x] **DNS**: write down the old Vercel records for `lexer.news`, then delete only those. Leave the mail records (MX, SPF, DKIM, `_dmarc`) alone.
+- [x] **Connect the domain**: add `lexer.news` as a custom domain in `apps/web/wrangler.jsonc` and deploy.
 
 Check, in this order:
 
-- [ ] A private browser window gets the sign-in page for `/`, `/stories/x`, `/feed.xml` and `/admin`.
-- [ ] After the Admin has opened `/`, a stranger still gets the sign-in page (a cached page must not leak).
+- [x] A private browser window gets the sign-in page for `/`, `/stories/x`, `/feed.xml` and `/admin`.
+- [x] After the Admin has opened `/`, a stranger still gets the sign-in page (a cached page must not leak).
 - [ ] A tester can open `/` and is refused at `/admin`.
-- [ ] The Admin can open `/admin`, and Pin and unpin a Story.
-- [ ] `curl -I` on `/` shows the headers from `contracts/routes.md`.
+- [x] The Admin can open `/admin`, and Pin and unpin a Story.
+- [x] The signed-in Admin's responses for `/`, `/feed.xml`, `/archive`, a missing Story and `/admin` show the headers from `contracts/routes.md`. (A plain `curl -I` only gets the sign-in redirect before launch.)
 - [ ] Mail to and from `lexer.news` still works.
 - [ ] The next pipeline run completes.
 

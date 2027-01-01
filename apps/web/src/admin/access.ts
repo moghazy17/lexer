@@ -37,8 +37,7 @@ async function verifyAssertion(token: string, issuer: string, audience: string, 
     maxTokenAge,
     currentDate,
   });
-  const { aud, email, exp, nbf, iat } = payload;
-  if (Array.isArray(aud) && aud.length !== 1) return refuse('audience');
+  const { email, exp, nbf, iat } = payload;
   if (iat === undefined || ![iat, exp, nbf].every(Number.isFinite)) return refuse('time');
   if (Math.floor(currentDate.getTime() / 1000) - iat > maxTokenAge) return refuse('age');
   if (typeof email !== 'string' || email.trim().toLowerCase() !== adminEmail) return refuse('email');
