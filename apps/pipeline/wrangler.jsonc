@@ -6,7 +6,7 @@
   "workers_dev": false,
   "compatibility_date": "2026-10-01",
   "triggers": {
-    "crons": ["0 */3 * * *", "17 * * * *"]
+    "crons": ["0 */3 * * *", "17 * * * *", "* * * * *"]
   },
   "d1_databases": [
     {

@@ -1,4 +1,4 @@
-import { RUN_CRON, WATCHDOG_CRON, type Env } from './env.js';
+import { RUN_CRON, RUN_REQUEST_CRON, WATCHDOG_CRON, type Env } from './env.js';
 import { runPipeline } from './run/runPipeline.js';
 import { watchdog } from './run/watchdog.js';
 
@@ -11,6 +11,11 @@ export default {
     }
     if (event.cron === RUN_CRON) {
       ctx.waitUntil(runPipeline(event, env));
+      return;
+    }
+    if (event.cron === RUN_REQUEST_CRON) {
+      event.noRetry();
+      ctx.waitUntil(runPipeline({ kind: 'manual', scheduledTime: event.scheduledTime }, env));
       return;
     }
     throw new Error(`unknown cron: ${event.cron}`);

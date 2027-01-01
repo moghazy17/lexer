@@ -326,7 +326,7 @@ const relevanceCfg = { ...cfg, publish: { ...cfg.publish, bar: 0 }, relevance: {
 const slotMs = 3 * 3_600_000;
 
 async function startRun(scheduledAt: number, at = scheduledAt) {
-  const lease = await acquireRun(db, scheduledAt, at, relevanceCfg.version);
+  const lease = await acquireRun(db, { scheduledTime: scheduledAt }, at, relevanceCfg.version);
   if (!lease) throw new Error('Could not acquire test run');
   const ctx: RunContext = {
     db, runId: lease.runId, now: at, cfg: relevanceCfg, stats: lease.stats,

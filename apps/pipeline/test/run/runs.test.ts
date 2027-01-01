@@ -234,14 +234,18 @@ describe('scheduled runs with local D1', () => {
     const error = new Error('embedding failed');
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     let attempts = 0;
+    let savingFailure = false;
     const db = new Proxy(env.DB, { get(target, key) {
-      if (key === 'batch' && ++attempts <= refused) return async () => { throw new Error('D1 is down'); };
+      if (key === 'batch' && savingFailure && ++attempts <= refused) return async () => { throw new Error('D1 is down'); };
       const member: unknown = Reflect.get(target, key);
       return typeof member === 'function' ? member.bind(target) : member;
     } });
     try {
       await expect(runPipeline(event, { ...env, DB: db }, { ...options, sleep: async () => {}, alerter: { send: async () => {} }, stages: stages(async name => {
-        if (name === 'embedded') throw error;
+        if (name === 'embedded') {
+          savingFailure = true;
+          throw error;
+        }
       }) })).rejects.toBe(error);
       expect((await row())!.status).toBe(status);
       expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM alerts WHERE kind = 'run_failed'").first()).toEqual({ n: alerts });
@@ -287,5 +291,104 @@ describe('scheduled runs with local D1', () => {
 describe('main module', () => {
   it('exports only the default handler, because workerd loads every named export as an entrypoint', async () => {
     expect(Object.keys(await import('../../src/index.js'))).toEqual(['default']);
+  });
+});
+
+describe('run requests with local D1', () => {
+  const minute = 60_000;
+  const tickAt = Date.parse('2027-01-01T19:07:00Z');
+  const manualTick = { kind: 'manual', scheduledTime: tickAt } as const;
+  const noopStages = stages(async () => {});
+
+  async function requestRun(at = tickAt - 1000) {
+    await env.DB.prepare(`INSERT INTO watchdog_state (id, first_tick_at, run_requested_at)
+      VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET run_requested_at = excluded.run_requested_at`)
+      .bind(at, at).run();
+  }
+
+  async function pendingRequest() {
+    return env.DB.prepare('SELECT run_requested_at FROM watchdog_state WHERE id = 1').first('run_requested_at');
+  }
+
+  async function runIds() {
+    return (await env.DB.prepare('SELECT id FROM runs ORDER BY id').all<{ id: string }>()).results.map(({ id }) => id);
+  }
+
+  beforeEach(async () => {
+    await env.DB.prepare('DELETE FROM watchdog_state').run();
+  });
+
+  it('dispatches an idle minute tick with just one D1 read and no writes', async () => {
+    const queries: string[] = [];
+    const db = new Proxy(env.DB, { get(target, key) {
+      if (key === 'prepare') return (sql: string) => {
+        queries.push(sql.trim());
+        return target.prepare(sql);
+      };
+      const member: unknown = Reflect.get(target, key);
+      return typeof member === 'function' ? member.bind(target) : member;
+    } });
+    const ctx = createExecutionContext();
+    await worker.scheduled({ cron: '* * * * *', scheduledTime: tickAt, noRetry() {} }, { ...env, DB: db }, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/^SELECT\b/i);
+    expect(await runIds()).toEqual([]);
+    expect(await env.DB.prepare('SELECT id FROM watchdog_state').first()).toBeNull();
+  });
+
+  it('clears a request at acquisition and completes the run for the UTC minute', async () => {
+    await requestRun();
+    await runPipeline({ ...manualTick, scheduledTime: tickAt + 1234 }, env, {
+      clock: () => tickAt + 2345,
+      stages: { ...noopStages, fetched: async () => { expect(await pendingRequest()).toBeNull(); } },
+    });
+    expect(await row('2027-01-01T19:07')).toMatchObject({
+      scheduled_for: tickAt, started_at: tickAt + 2345, status: 'completed', stage: 'alerted',
+    });
+    expect(await runIds()).toEqual(['2027-01-01T19:07']);
+  });
+
+  it.each([
+    { scenario: 'a recent start', offset: 0, status: 'completed', sinceStart: 29, lease: 0 },
+    { scenario: 'a nearby slot', offset: 100, status: 'completed', sinceStart: 60, lease: 0 },
+    { scenario: 'an active lease', offset: 0, status: 'running', sinceStart: 31, lease: 1 },
+  ])('keeps the request pending with $scenario', async ({ offset, status, sinceStart, lease }) => {
+    const at = tickAt + offset * minute;
+    const started = at - sinceStart * minute;
+    await env.DB.prepare(`INSERT INTO runs (id, scheduled_for, started_at, status, lease_until, config_version)
+      VALUES ('previous', ?, ?, ?, ?, 'old')`).bind(started, started, status, at + lease).run();
+    await requestRun(at - 1000);
+    await runPipeline({ ...manualTick, scheduledTime: at }, env, { clock: () => at, stages: noopStages });
+    expect(await runIds()).toEqual(['previous']);
+    expect(await pendingRequest()).toBe(at - 1000);
+  });
+
+  it('serves a request with a scheduled run and leaves a request made during that run pending', async () => {
+    const slot = Date.parse('2027-01-01T21:00:00Z');
+    await requestRun(slot - 1000);
+    await runPipeline({ scheduledTime: slot }, env, {
+      clock: () => slot,
+      stages: { ...noopStages, fetched: async () => {
+        expect(await pendingRequest()).toBeNull();
+        await requestRun(slot + 1);
+      } },
+    });
+    expect(await row('2027-01-01T21')).toMatchObject({ status: 'completed' });
+    expect(await pendingRequest()).toBe(slot + 1);
+  });
+
+  it('starts one run when two ticks compete for a request and still runs the next slot', async () => {
+    await requestRun();
+    await Promise.all([tickAt, tickAt + minute].map(at =>
+      runPipeline({ ...manualTick, scheduledTime: at }, env, { clock: () => at, stages: noopStages })));
+    const manualRuns = await runIds();
+    expect(manualRuns).toHaveLength(1);
+    expect(manualRuns[0]).toMatch(/^2027-01-01T19:0[78]$/);
+    expect(await pendingRequest()).toBeNull();
+    const slot = Date.parse('2027-01-01T21:00:00Z');
+    await runPipeline({ scheduledTime: slot }, env, { clock: () => slot, stages: noopStages });
+    expect(await runIds()).toEqual([...manualRuns, '2027-01-01T21']);
+    expect(await row('2027-01-01T21')).toMatchObject({ status: 'completed' });
   });
 });

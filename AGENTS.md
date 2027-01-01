@@ -42,6 +42,7 @@ values; you may list secret names.
 
 - Runs start every 3 hours on the hour (UTC) and take about 3 minutes; the watchdog runs at minute 17. Work
   between them, apply migrations before the deploy, and check the next run afterwards.
+- From `apps/pipeline`, use `npm run run-now` to request a run at least 30 minutes from the last start and the next slot, or let the next scheduled run serve it.
 - From `apps/pipeline`, set `CLOUDFLARE_ACCOUNT_ID` to the `account_id` in `wrangler.jsonc`: some
   `wrangler d1` commands ignore the config and fail.
 - Load changed settings or examples with targeted SQL. `scripts/seed.ts` without flags overwrites Source
