@@ -173,7 +173,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Features 2–5</td>
-<td>Feature 2 is built and tested, waiting for merge and deploy (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment</td>
+<td>Feature 2 is merged, waiting for its private deploy (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment</td>
 </tr>
 </tbody></table>
 </div><p><strong>Who Lexer is for:</strong> tech readers. It is a feed and a notifier for AI, dev tools, open source and
@@ -197,7 +197,7 @@ other branches merge <code>origin/main</code>. Each track has its own migration 
 <td>0008, 0009</td>
 </tr>
 <tr>
-<td>2. Web feed (Feature 2): built, launch per <code>specs/002-web-feed/launch.md</code></td>
+<td>2. Web feed (Feature 2): merged, launch per <code>specs/002-web-feed/launch.md</code></td>
 <td><code>lexer-web</code></td>
 <td><code>002-web-feed</code></td>
 <td>0010–0019</td>
@@ -374,7 +374,7 @@ links-only mode too.</li>
 <p>Run the full cycle (Phase C, steps 1–12) once for each feature, in this order. Use a fresh Claude
 Code session for each feature, and run steps 1–7 in one unbroken context.</p>
 <h3 id="feature-2-web-feed" class="step"><label><input type="checkbox" data-step="feature-2-web-feed"><span>Feature 2: Web feed</span></label></h3>
-<p><strong>Built 2026-12-28</strong> on branch <code>002-web-feed</code>; steps 1 to 10 are done. Next: <code>specs/002-web-feed/launch.md</code> for
+<p><strong>Merged 2026-12-29</strong> (PR #13); steps 1 to 10 are done. Next: <code>specs/002-web-feed/launch.md</code> for
 the private site, then step 11 after A10, because nothing is Published yet.</p>
 <p>Story pages live at <code>https://lexer.news/stories/&lt;Story id&gt;</code> forever (ADR-0012). Features 3 and 4 build every
 link with <code>storyUrl(id)</code> from <code>packages/shared</code>.</p>

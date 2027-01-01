@@ -54,7 +54,7 @@ No violations, so Complexity Tracking is empty.
 
 ### Admin
 
-- Cloudflare Access guards `/admin`. The Worker also verifies Access's signed token itself: signature, issuer, the admin application's own id, and the Admin's email. If any setting is missing, everyone is refused (R4).
+- Cloudflare Access guards `/admin`. The Worker also verifies Access's signed token itself: signature, issuer, the admin application's audience tag, and the Admin's email. If any setting is missing, everyone is refused (R4).
 - Before launch, a tester's sign-in is valid for the site but not for `/admin`.
 - Actions are plain form posts. A post from another website is refused by its origin.
 - Each action and its log entry are one database transaction. A Merge checks every rule and the pipeline's run lock inside that transaction, so a run can't start halfway through (R5).

@@ -6,12 +6,12 @@ Do these in order. Each production step needs the Admin's yes. Work between pipe
 
 The sign-in must exist before the domain is connected. Otherwise the site is public for a moment.
 
-- [ ] **Zero Trust** is turned on for the Cloudflare account (free plan). Note the team domain.
-- [ ] **Access application "Lexer admin"** for `lexer.news/admin`: allow only the Admin's email, session 24 hours. Note its audience tag.
-- [ ] **Access application "Lexer before launch"** for `lexer.news`: allow the Admin and the invited testers by email.
-- [ ] Put `ACCESS_TEAM_DOMAIN` and `ACCESS_ADMIN_AUD` in `apps/web/wrangler.jsonc`.
-- [ ] **The pipeline with the Haiku Relevance check is deployed** (`npm run deploy` in `apps/pipeline`). It adds the setting `relevance.pass_mark`, and `/admin` answers 503 without it.
-- [ ] **Migration** `0010_web_feed.sql`, from `apps/web`: list first, then apply.
+- [x] **Zero Trust** is turned on for the Cloudflare account (free plan). Note the team domain.
+- [x] **Access application "Lexer admin"** for `lexer.news/admin`: allow only the Admin's email, session 24 hours. Note its audience tag.
+- [x] **Access application "Lexer before launch"** for `lexer.news`: allow the Admin and the invited testers by email.
+- [x] Put `ACCESS_TEAM_DOMAIN` and `ACCESS_ADMIN_AUD` in `apps/web/wrangler.jsonc`.
+- [x] **The pipeline with the Haiku Relevance check is deployed** (`npm run deploy` in `apps/pipeline`). It adds the setting `relevance.pass_mark`, and `/admin` answers 503 without it.
+- [x] **Migration** `0010_web_feed.sql`, from `apps/web`: list first, then apply.
 
       npx wrangler d1 migrations list lexer --remote
       npx wrangler d1 migrations apply lexer --remote
