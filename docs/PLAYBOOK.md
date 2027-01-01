@@ -22,7 +22,7 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Summaries | Never run in production (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
 | CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
-| Features 2–5 | Feature 2 is merged, waiting for its private deploy (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
+| Features 2–5 | Feature 2 is live at `lexer.news` behind a sign-in since 2027-01-01 (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
 
 **Who Lexer is for:** tech readers. It is a feed and a notifier for AI, dev tools, open source and
 security. Not general tech business, gadgets or science.
@@ -35,7 +35,7 @@ other branches merge `origin/main`. Each track has its own migration numbers, so
 | Track | Worktree | Branch | Migrations |
 |---|---|---|---|
 | 1. Haiku on-topic check, then A10 | `lexer-relevance` | `feat/haiku-relevance` | 0008, 0009 |
-| 2. Web feed (Feature 2): merged, launch per `specs/002-web-feed/launch.md` | `lexer-web` | `002-web-feed` | 0010–0019 |
+| 2. Web feed (Feature 2): private site live, launch per `specs/002-web-feed/launch.md` | `lexer-web` | `002-web-feed` | 0010–0019 |
 | 3. Discord and Telegram (Feature 3) | created once Track 2's plan is approved, because it needs the Story page URLs | | from 0020 |
 
 This order comes from a review of the repo by Codex, GLM, Grok and Gemini on 2026-12-25, checked by Claude.
@@ -231,8 +231,9 @@ Code session for each feature, and run steps 1–7 in one unbroken context.
 
 ### Feature 2: Web feed
 
-**Merged 2026-12-29** (PR #13); steps 1 to 10 are done. Next: `specs/002-web-feed/launch.md` for
-the private site, then step 11 after A10, because nothing is Published yet.
+**Merged 2026-12-29** (PR #13); steps 1 to 10 are done, and the private site is live since
+2027-01-01. Next: step 11 after A10, because nothing is Published yet, then the rest of
+`specs/002-web-feed/launch.md`.
 
 Story pages live at `https://lexer.news/stories/<Story id>` forever (ADR-0012). Features 3 and 4 build every
 link with `storyUrl(id)` from `packages/shared`.
