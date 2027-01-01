@@ -16,8 +16,8 @@
   ],
   "vars": {
     // An empty Access setting means everyone is refused.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_ADMIN_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "https://moghazy.cloudflareaccess.com",
+    "ACCESS_ADMIN_AUD": "e34d65ca1ebebb51db3ee2ca49b0c96fe4dbc0144b337f0716c94c7622ba64fb"
   },
   "cache": { "enabled": true },
   "observability": { "enabled": true }
