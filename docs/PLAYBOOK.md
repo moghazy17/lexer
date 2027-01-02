@@ -11,15 +11,17 @@ Spec Kit is the backbone. Matt Pocock's skills, the guard skills, the debate ski
 delegate skills plug into specific steps. Domain vocabulary is in `GLOSSARY.md`, binding decisions
 are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 
-## Where things stand (2026-12-27)
+## Where things stand (2027-01-02)
+
+**You are here:** step A10. Part 1 is live in private; next is PR 2, the summaries.
 
 | Item | State |
 |---|---|
-| Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99, so nothing is Published |
+| Feature 1: Pipeline core | Deployed; not launched. `publish.bar` = 99 and `publish.live` = 0, so nothing is Published |
 | Production runs | Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fixed in step A7 |
-| X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
-| Calibration | Tool repaired: its replay matches production (step A6). Labelled on 2026-12-25; no setting meets every target (step A9) |
-| Summaries | Never run in production; first live test 2027-01-01 (step A10) |
+| X Source | Works since 2027-01-01. On trial until the end of January (step A4) |
+| Choosing Stories | Finds first is live in private since 2027-01-02 (PR #18, ADR-0013, step A10). It replaced the Relevance check settings that A9 tried to calibrate |
+| Summaries | Never run in production. In the 2027-01-01 test 47 of 108 failed validation; PR 2 fixes that (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS refused production access on 2026-10-31; ask again before Feature 4 launches (step A5) |
 | CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
 | Features 2–5 | Feature 2 is live at `lexer.news` behind a sign-in since 2027-01-01 (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
@@ -34,9 +36,9 @@ other branches merge `origin/main`. Each track has its own migration numbers, so
 
 | Track | Worktree | Branch | Migrations |
 |---|---|---|---|
-| 1. Haiku on-topic check, then A10 | `lexer-relevance` | `feat/haiku-relevance` | 0008, 0009 |
+| 1. Finds first (A10): part 1 merged, PR 2 next | `lexer-relevance` | `feat/haiku-relevance` | 0008, 0009 |
 | 2. Web feed (Feature 2): private site live, launch per `specs/002-web-feed/launch.md` | `lexer-web` | `002-web-feed` | 0010–0019 |
-| 3. Discord and Telegram (Feature 3) | created once Track 2's plan is approved, because it needs the Story page URLs | | from 0020 |
+| 3. Discord and Telegram (Feature 3): not started. Its spec can start now, because the Story page URLs are final | not created yet | | from 0020 |
 
 This order comes from a review of the repo by Codex, GLM, Grok and Gemini on 2026-12-25, checked by Claude.
 
@@ -70,9 +72,9 @@ Check runs any time:
 The hourly watchdog marks any `running` run whose lease has expired as `failed`, with
 `stats.error = "lease expired at <stage>"`.
 
-### A4. Prove the X fix
+### A4. Prove the X fix (works since 2027-01-01; trial until the end of January)
 
-**When:** 2027-01-01, when the X budget resets · **Where:** Claude Code · **Who:** Claude checks, you decide
+**When:** judge the trial at the end of January · **Where:** Claude Code · **Who:** Claude checks, you decide
 
 The live API returns `retweet_count`; the adapter expected `repost_count` and rejected every post.
 Merge PR #5 before anyone deploys from `main`. After the first January run:
@@ -85,7 +87,8 @@ account, and this month's X spend.
 The first real run on 2027-01-01 at 00:00 UTC stored 51 Items, advanced `since_id`, and confirmed
 $0.255 in charges. The ledger reconciled the confirmed charges and kept one $0.025 estimate.
 One account's read returned no posts data in every run. PR #14 names the account and releases
-the estimate when X explicitly rejects the read.
+the estimate when X explicitly rejects the read. That account was `xai`, which moved to `SpaceXSI`
+(PR #19); since 2027-01-02 15:00 UTC every account reads without an error.
 
 Two changes make the trial fair:
 
@@ -151,7 +154,7 @@ Live:
 
 7. Real, sanitized fixtures for the free Sources, next to the handwritten ones that cover edge cases.
 
-Still open: record X after the budget resets on 2027-01-01, because it costs money.
+Still open: record the X fixture. It costs about $0.025, so it needs your yes.
 
 ### A8. Match the scope: the Security Topic and stable baselines (live 2026-12-27)
 
@@ -164,7 +167,7 @@ Live:
 - `Security` is a Topic in the types, summary schema, prompt and D1 (migration 0006).
 - Hot score baselines shrink towards `hot.defaults`, not the previous run's baseline.
 
-### A9. Label and calibrate
+### A9. Label and calibrate (closed 2027-01-01, replaced by A10)
 
 **When:** after A6 and A8 · **Where:** Claude Code + `specs/001-pipeline-core/launch.md` · **Who:** Claude prepares, you decide labels
 
@@ -219,9 +222,11 @@ settings only affect new Items: existing Stories stay as they are and stay unpub
 
 **When:** after A9 · **Where:** Track 1, `specs/001-pipeline-core/tasks.md` T101–T131 · **Who:** delegates build, Claude reviews, you say yes to each production step
 
-1. **PR 1:** Haiku sorts Stories into Finds, Big news and neither. A Safety check stops fake GitHub repos.
+1. **PR 1 (live in private since 2027-01-02, PR #18):** Haiku sorts Stories into Finds, Big news and neither. A Safety check stops fake GitHub repos.
    Lexer selects up to 20 Finds and 3 Big news a day. `publish.live` is 0, so nothing is Published.
-2. **PR 2:** summaries that say what a Find is, what you can do with it and how to start, with capped retries.
+   The first run checked 40 Stories and selected 6 Finds: 2 good, 2 unsure, 1 weak and 1 wrong. That is too
+   few to tune on; the private week judges quality. 821 Stories still waited for a check, up to 2.5 days of runs.
+2. **PR 2 (next, T119–T126):** summaries that say what a Find is, what you can do with it and how to start, with capped retries.
 3. **A private week:** Lexer selects and writes as if live. Claude and a model from another company review
    every selected Story (SC-007b, SC-008a), and the Safety check is tested on 100 new repos (SC-007c).
 4. **You look at one day's list** and say yes or no. Then `publish.live` becomes 1.
@@ -238,8 +243,8 @@ Code session for each feature, and run steps 1–7 in one unbroken context.
 ### Feature 2: Web feed
 
 **Merged 2026-12-29** (PR #13); steps 1 to 10 are done, and the private site is live since
-2027-01-01. Next: the open private-site checks in `specs/002-web-feed/launch.md` (mail, the next
-pipeline run, a tester). Step 11 waits for A10, because nothing is Published yet.
+2027-01-01. Next: the open private-site checks in `specs/002-web-feed/launch.md` (mail
+and a tester). Step 11 waits for A10, because nothing is Published yet.
 
 Story pages live at `https://lexer.news/stories/<Story id>` forever (ADR-0012). Features 3 and 4 build every
 link with `storyUrl(id)` from `packages/shared`.

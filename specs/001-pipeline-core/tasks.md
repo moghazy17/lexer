@@ -503,7 +503,7 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 - [X] T115 [US8] [feature] Count per run in `stats`: stopped by the Safety check, each kind, selected per kind and Source, held for a Headline (FR-039). Keep `tools/calibrate` `--check` working.
 - [X] T116 [mechanical] Update `apps/pipeline/README.md`, `launch.md` and `contracts/modules.md`. Run `docs-guard`.
 - [X] T117 Orchestrator: merge `main`; run `test/run/grouping.test.ts` for the limit of 200 D1 queries; run `test-guard`, `clean-code-guard`, `/code-review` and `/security-review`; open PR 1.
-- [ ] T118 Orchestrator, each step after the Admin's yes: merge, migration 0009, deploy, then `relevance.pass_mark` to 1. Check the next run: kinds, signs, selection, Haiku spend, run time, and that nothing was Published.
+- [X] T118 Orchestrator, each step after the Admin's yes: merge, migration 0009, deploy, then `relevance.pass_mark` to 1. Check the next run: kinds, signs, selection, Haiku spend, run time, and that nothing was Published.
 
 ### PR 2: summaries
 
