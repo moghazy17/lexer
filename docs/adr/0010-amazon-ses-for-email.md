@@ -22,8 +22,10 @@ Estimates carried over from ADR-0009:
 
 ## Consequences
 
-- **AWS approval.** SES needs production access before it can send to the public. It was requested
-  in October 2026; approval isn't recorded yet. The email feature can't ship without it.
+- **AWS approval.** SES needs production access before it can send to the public. AWS
+  refused the first request on 2026-10-31 without giving a reason. On 2027-01-02 we kept SES because it
+  is the cheapest, and will ask again once the site is public and email works in the sandbox. The email feature can't ship without
+  approval. If AWS refuses again, the fallback is Resend, which takes a new ADR.
 - **Bounces and complaints.** An SES configuration set publishes both to SNS, which calls a Worker
   that deletes the Subscription. The Worker must verify the SNS signature. Sending pauses if bounce
   or complaint rates rise, as promised to AWS.
