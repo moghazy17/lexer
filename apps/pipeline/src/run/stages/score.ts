@@ -252,7 +252,8 @@ async function selectAndFinish(ctx: RunContext, candidates: readonly RelevanceCa
     return;
   }
 
-  const headlineItems = await loadHeadlineItems(ctx.db, eligible.filter(candidate => candidate.safe).map(candidate => candidate.storyId));
+  const headlineItems = await loadHeadlineItems(ctx.db, eligible.filter(({ safe, storyId }) => safe && !byStory.get(storyId)?.headline?.trim())
+    .map(candidate => candidate.storyId));
   const headlines = new Map(eligible.map(({ storyId }) => [storyId,
     byStory.get(storyId)?.headline?.trim() || linksOnlyHeadline(headlineItems.get(storyId) ?? []),
   ]));

@@ -32,10 +32,3 @@ export function decide(ledger: Ledger, request: { service: BudgetService; estima
   const allow = !stopped && spent + request.estimate <= limit && (request.service !== 'workers_ai' || spent < limit);
   return { allow, capReachedNow: !allow && !row?.capAlerted };
 }
-
-export function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackAllowed: boolean, cfg: Config, now: Ms):
-  'haiku' | 'fallback' | 'links_only' {
-  if (decide(ledger, { service: 'haiku', estimate: estimateUsd }, cfg, now).allow) return 'haiku';
-  if (fallbackAllowed && decide(ledger, { service: 'workers_ai', estimate: 0, purpose: 'summary' }, cfg, now).allow) return 'fallback';
-  return 'links_only';
-}

@@ -17,7 +17,7 @@
       "type": "string",
       "minLength": 40,
       "maxLength": 480,
-      "description": "Exactly 2 sentences in English, in Lexer's own words. validateSummary counts sentences."
+      "description": "2 sentences in English, or 2 to 3 for a Find, in Lexer's own words. validateSummary counts sentences."
     },
     "topic": { "enum": ["Models", "Tools", "Repos", "Security", "Industry"] },
     "key_names": {

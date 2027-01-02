@@ -1,6 +1,5 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
-import { SummaryDeadlineError } from '../../src/run/errors.js';
 import { withHaikuBudget } from '../../src/run/haikuBudget.js';
 import { context } from '../fixtures/vectors/setup.js';
 
@@ -52,8 +51,8 @@ it('keeps the reservation after the deadline even if a reply later supplies a co
     return Promise.race([reply.promise, deadline.promise]);
   });
   await started.promise;
-  deadline.reject(new SummaryDeadlineError('Summary deadline exceeded'));
-  await expect(attempt).rejects.toBeInstanceOf(SummaryDeadlineError);
+  deadline.reject(new Error('Deadline exceeded'));
+  await expect(attempt).rejects.toThrow('Deadline exceeded');
   reply.resolve({ costUsd: 0 });
   await reply.promise;
   expect(await ctx.db.prepare("SELECT spent FROM spend WHERE service = 'haiku'").first('spent')).toBe(1);

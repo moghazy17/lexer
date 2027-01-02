@@ -170,15 +170,29 @@ interface PublicationInput {
 
 - `rewrite` when at least 2 of `sourcesNow` are not in `sourcesAtSummary`.
 - `upgrade` when the mode is `fallback` and the Story is still active. The budget module decides whether Haiku can actually be used.
-- `first` again when the mode is `links_only` and the Story is still active: it has no summary yet, so Haiku or the fallback may write one. After `SUMMARY_FAILURES_BEFORE_FALLBACK` invalid Haiku outputs, the next attempt goes straight down the fallback chain (US4 scenario 6).
+- `first` again when the mode is `links_only` and the Story is still active: it has no summary yet, so Haiku or the fallback may write one. `summaryAttempts` decides which model is asked.
+
+These are the needs of Published Stories. `finishRelevance` adds `held` for a selected Story without a usable Headline while Lexer is live, and `listSummaryNeeds` adds `private` for every selected, unpublished Story without a summary while it is not [FR-022b, FR-022c].
+
+## summaryAttempts
+
+```ts
+interface SummaryAttemptState { haikuFailures: number; fallbackFailures: number; failureVersion: string | null; failureSources: readonly SourceId[] }
+interface SummaryAttemptContext { sources: readonly SourceId[]; version: string; need: 'summary' | 'private' | 'upgrade' }
+function chooseSummaryAttempt(state: SummaryAttemptState, context: SummaryAttemptContext, haiku?: 'available' | 'unavailable'): 'haiku' | 'fallback' | 'stop';
+function nextSummaryAttemptState(state: SummaryAttemptState, context: SummaryAttemptContext,
+  outcome: 'haiku_unusable' | 'fallback_unusable' | 'haiku_written' | 'fallback_written'): SummaryAttemptState;
+```
+
+- Two unusable answers from Haiku lead to the fallback, and two from the fallback to `stop`. `private` and `upgrade` never use the fallback [FR-025a].
+- The counts start again when 2 or more Sources have joined since the first counted failure, or when `version` changes.
+- Errors, timeouts and caps are not outcomes, so they change no count [FR-025b].
 
 ## budget
 
 ```ts
 function decide(ledger: Ledger, request: { service: 'haiku' | 'x' | 'workers_ai'; estimate: number; purpose?: 'embed' | 'summary' }, cfg: Config, now: Ms):
   { allow: boolean; capReachedNow: boolean };
-function chooseSummarizer(ledger: Ledger, estimateUsd: number, fallbackAllowed: boolean, cfg: Config, now: Ms):
-  'haiku' | 'fallback' | 'links_only';
 ```
 
 Haiku and X are capped per calendar month (UTC); Workers AI per UTC day, in Neurons. Workers AI fallback summaries stop at 80% of the daily allowance and embeddings at 95% [FR-031a]. A call is allowed only if `spent + estimate ≤ cap` [FR-029, FR-031]. D1 checks and records paid estimates in the same write before sending the request. One X reservation covers an account's lookup and post read. Each correction replaces the known portion with actual cost, including zero for confirmed free requests, and keeps estimates for unknown outcomes. Paid requests use one HTTP attempt per reservation. `capReachedNow` drives the monthly cap alert [FR-033].
@@ -233,15 +247,22 @@ interface EmbedResult { readonly embeddings: readonly { itemId: string; vector: 
 Adapters: Workers AI bge-m3 (batched), and a deterministic test fake that hashes the text into a vector, or uses fixture vectors.
 
 ```ts
-interface Summarizer { readonly mode: 'haiku' | 'fallback'; summarize(input: SummaryInput): Promise<{ raw: unknown; costUsd: number }> }
-function validateSummary(raw: unknown, input: SummaryInput): { ok: true; summary: Summary } | { ok: false; reason: string };  // pure
-function buildPrompt(input: SummaryInput): { system: string; user: string };                                     // pure, src/domain/summaryPrompt.ts
-function linksOnly(input: SummaryInput): Summary;                                                       // pure
+type SummaryKind = 'find' | 'other';
+interface SummaryCorrection { previousText: string; instruction: string }
+interface Summarizer { readonly mode: 'haiku' | 'fallback'; summarize(input: SummaryInput, kind: SummaryKind, correction?: SummaryCorrection): Promise<SummarizeResult> }
+interface SummarizeResult { raw: unknown; text?: string; invalidJson?: boolean; unusable?: string; costUsd?: number; neurons?: number; neuronsEstimated?: boolean }
+function validateSummary(raw: unknown, input: SummaryInput, kind: SummaryKind): { ok: true; summary: Summary } | { ok: false; code: SummaryFailureCode; reason: string };  // pure
+function buildPrompt(input: SummaryInput, kind: SummaryKind): { system: string; user: string };  // pure, src/domain/summaryPrompt.ts
+function buildSummaryCorrection(failure: SummaryFailure): string;                                // pure, same file
+function linksOnly(input: SummaryInput, items: readonly HeadlineItem[]): Summary | undefined;    // pure; undefined when no title qualifies
 ```
 - Adapters: Haiku via AI Gateway, and Workers AI gemma. `links_only` is a pure function, not an adapter.
 - `SummaryInput` holds only titles, excerpts, README or model-card heads and top comments [FR-024].
 - The output must match `summary.schema.json`.
-- `validateSummary` also rejects any run of 8 or more consecutive words copied verbatim from the input (FR-024, SC-008), and drops key names that aren't in the input (FR-022).
+- `validateSummary` also rejects a run shared with one input text that holds 8 or more words, not counting names, version numbers and commands (FR-024, FR-025c, SC-008), and drops key names that aren't in the input (FR-022).
+- `unusable` names a refused, cut-off or empty answer. It costs money and counts toward the retry cap. A `ModelError` means no answer and doesn't.
+- `SUMMARY_REQUEST_VERSION` is a fingerprint of both prompts and every correction text.
+- A correction continues the same conversation: Haiku's previous answer, then the instruction. Only Haiku gets one.
 
 ```ts
 interface RelevanceJudge { judge(prompt: { system: string; user: string }): Promise<{ reply: Reply; costUsd?: number }> }

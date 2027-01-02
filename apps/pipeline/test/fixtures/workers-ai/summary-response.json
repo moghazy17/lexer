@@ -1,0 +1,41 @@
+{
+  "id": "chatcmpl-sanitized",
+  "object": "chat.completion",
+  "created": 1798916317,
+  "model": "@cf/google/gemma-4-26b-a4b-it",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"headline\": \"Reelforge enables programmatic video generation through code-based film descriptions\",\n  \"summary\": \"Reelforge allows developers to generate video frames by defining scenes, cameras, and sound in code. Users can render these films locally or distribute the workload across multiple machines. It can be installed using npm.\",\n  \"topic\": \"Tools\",\n  \"key_names\": [\"reelforge\", \"example-labs\"]\n}",
+        "refusal": null,
+        "audio": null,
+        "function_call": null,
+        "reasoning": "Shortened for the fixture."
+      },
+      "logprobs": null,
+      "finish_reason": "stop",
+      "stop_reason": 106,
+      "token_ids": null,
+      "routed_experts": null,
+      "weight_versions": null
+    }
+  ],
+  "service_tier": null,
+  "usage": {
+    "prompt_tokens": 964,
+    "completion_tokens": 1542,
+    "total_tokens": 2506,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "neurons": 50.81818389892578
+  },
+  "prompt_logprobs": null,
+  "prompt_token_ids": null,
+  "prompt_text": null,
+  "kv_transfer_params": null,
+  "ec_transfer_params": null,
+  "metrics": null
+}

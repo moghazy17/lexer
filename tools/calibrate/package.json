@@ -5,6 +5,7 @@
   "scripts": {
     "calibrate": "tsx src/calibrate.ts",
     "judge": "tsx src/judge.ts",
+    "summary-trial": "tsx src/summaryTrial.ts",
     "test": "vitest run --pool=threads"
   },
   "devDependencies": {

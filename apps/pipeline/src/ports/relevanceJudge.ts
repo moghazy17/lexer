@@ -1,7 +1,6 @@
 import { parseRelevanceAnswer, RELEVANCE_ANSWER_SCHEMA, RELEVANCE_REQUEST_OPTIONS, type RelevanceAnswer } from '../domain/relevancePrompt.js';
 import type { Reply } from '../domain/relevanceVerdict.js';
-import { HttpError, HttpRequestError, HttpTimeoutError } from '../sources/http.js';
-import { haikuInputUsdPerToken, haikuOutputUsdPerToken, haikuStopReasonError, ModelError, requestHaiku, type HaikuOptions, type HaikuRequest } from './haiku.js';
+import { haikuInputUsdPerToken, haikuOutputUsdPerToken, haikuStopReasonError, ModelError, noAnswerReason, requestHaiku, type HaikuOptions, type HaikuRequest } from './haiku.js';
 
 export interface RelevanceJudge {
   judge(prompt: { system: string; user: string }): Promise<{ reply: Reply; costUsd?: number }>;
@@ -32,16 +31,6 @@ function failedCheck(kind: 'no_answer' | 'unusable', reason: string, costUsd?: n
   return { reply: { kind }, ...(costUsd === undefined ? {} : { costUsd }) };
 }
 
-function noAnswerReason(error: ModelError): string {
-  const cause: unknown = error.cause;
-  if (cause instanceof HttpError) return `Haiku returned HTTP ${cause.status}`;
-  if (cause instanceof HttpTimeoutError || (cause instanceof HttpRequestError && cause.cause instanceof HttpTimeoutError)) {
-    return 'Haiku request timed out';
-  }
-  if (cause instanceof SyntaxError) return 'Haiku response was invalid JSON';
-  return 'Haiku did not return an answer';
-}
-
 export function readRelevanceAnswer({ text, stop_reason }: Awaited<ReturnType<typeof requestHaiku>>):
   RelevanceAnswer | { kind: 'unusable'; reason: string } {
   const stopError = haikuStopReasonError(stop_reason);
@@ -70,7 +59,7 @@ export class HaikuRelevanceJudge implements RelevanceJudge {
       response = await requestHaiku(this.#options, relevanceRequest(prompt));
     } catch (error) {
       if (!(error instanceof ModelError)) throw error;
-      const reason = this.#options.apiKey ? noAnswerReason(error) : 'Missing Haiku API key';
+      const reason = this.#options.apiKey ? noAnswerReason(error) ?? 'Haiku did not return an answer' : 'Missing Haiku API key';
       return failedCheck('no_answer', reason, error.costUsd);
     }
     const reply = readRelevanceAnswer(response);

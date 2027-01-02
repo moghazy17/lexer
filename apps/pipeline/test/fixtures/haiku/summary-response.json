@@ -1,14 +1,33 @@
 {
+  "model": "claude-haiku-5-5",
+  "id": "msg_sanitized",
+  "type": "message",
+  "role": "assistant",
   "content": [
     {
       "type": "text",
-      "text": "{\"headline\":\"Acme publishes a compact model for code review\",\"summary\":\"Acme released a compact model intended to assist with code review workflows. The project documentation describes local deployment options for development teams.\",\"topic\":\"Models\",\"key_names\":[\"Acme\"]}"
+      "text": "{\"headline\":\"Reelforge releases early 0.1.0 code-first film studio written in Pebble\",\"summary\":\"Reelforge is a tool for writing films as code, combining 3D modeling, path tracing, simulation, 2D motion graphics, compositing, editing and sound mixing in one codebase. Each film compiles to a native binary, and frames render independently with deterministic output so they can be previewed, verified or split across machines. The project is at version 0.1.0, targets Pebble 0.0.30, and is expected to change without backward compatibility before 1.0.\",\"topic\":\"Tools\",\"key_names\":[\"Reelforge\",\"Pebble\",\"example-labs/reelforge\"]}"
     }
   ],
+  "container": null,
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
   "usage": {
-    "input_tokens": 1000,
-    "cache_read_input_tokens": 200,
-    "cache_creation_input_tokens": 100,
-    "output_tokens": 300
-  }
+    "input_tokens": 787,
+    "cache_creation_input_tokens": 1530,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 1530,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 223,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "diagnostics": null
 }

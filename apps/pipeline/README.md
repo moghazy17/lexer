@@ -36,7 +36,7 @@ these stages in order. Each stage records `runs.stage` when it finishes, so a re
 | `matched` | `src/run/stages/match.ts` | Runs `storyEngine.advance` once: matches Items to Stories, applies Bumps and the 7-day lifetime, computes Hot scores and the free check, and lists candidates for scoring. The whole result is committed in one batch. |
 | `scored` | `src/run/stages/score.ts` | Checks all distinct repos from remaining Items, asks Haiku for Find, Big news, or neither, and selects eligible Stories. The Relevance check asks about at most 40 Stories by default. Both checks share a two-minute limit. The 72-hour window applies only to Finds. Big news must reach the Hot score bar. Publishing requires live mode and a Headline. Eligible Stories without a Headline leave room for the next Story. |
 | `maintained` | `src/run/stages/maintain.ts` | Rechecks all remaining repos for Published Stories after 3 and 7 days, with retries until day 14. At most 20 per run, four at once, within 60 seconds. A failed check hides the Story and queues an Admin alert. Also clears expired X text and embeddings for closed Stories. |
-| `summarized` | `src/run/stages/summarize.ts` | Writes Headlines and summaries for up to `summary.max_per_run` Stories, choosing Haiku, the Workers AI fallback or links-only from the budget. |
+| `summarized` | `src/run/stages/summarize.ts` | Writes Headlines and summaries for up to `summary.max_per_run` Stories: Published ones first, then Stories held for a Headline, then Private ones. Haiku gets one correction call when an answer fails validation. After two unusable Haiku answers the Workers AI fallback is asked, and after two of its own no model is. Private summaries use Haiku only. A model that gives no answer three times in a row is not asked again in that run. |
 | `alerted` | `src/run/stages/alert.ts` | Updates Source failure streaks and sends every pending Admin alert as one Discord message. |
 
 Pure decision logic lives in `src/domain/` and never touches D1, the network or the clock. A lint rule
@@ -110,7 +110,9 @@ npx tsx --env-file=<path to .dev.vars> scripts/record.ts <source ids>
 ```
 
 The Relevance check fixture `test/fixtures/haiku/relevance-response.json` was recorded through AI Gateway on 2027-01-01, with
-the message ID sanitized. `npm run record` does not cover it.
+the message ID sanitized. `npm run record` does not cover it. The same holds for the summary fixtures:
+`test/fixtures/haiku/summary-response.json` was recorded on 2027-01-01, with its names replaced too, and
+`test/fixtures/workers-ai/summary-response.json` on 2027-01-02 from invented input, with its reasoning text shortened.
 
 ## Change settings
 

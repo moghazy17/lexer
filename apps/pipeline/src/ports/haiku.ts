@@ -1,4 +1,4 @@
-import { HttpError, isFreeRejection } from '../sources/http.js';
+import { HttpError, HttpRequestError, HttpTimeoutError, isFreeRejection } from '../sources/http.js';
 
 export const haikuInputUsdPerToken = 0.10 / 1_000_000;
 export const haikuOutputUsdPerToken = 0.50 / 1_000_000;
@@ -19,11 +19,23 @@ type JsonRecord = Record<string, unknown>;
 /** An external model failure with a confirmed cost when billing is known. */
 export class ModelError extends Error {
   readonly costUsd: number | undefined;
-  constructor(message: string, options?: ErrorOptions & { costUsd?: number }) {
+  readonly safeReason: 'Missing Haiku API key' | `Haiku returned HTTP ${number}` | undefined;
+  constructor(message: string, options?: ErrorOptions & { costUsd?: number; safeReason?: ModelError['safeReason'] }) {
     super(message, options);
     this.name = 'ModelError';
     this.costUsd = options?.costUsd;
+    this.safeReason = options?.safeReason;
   }
+}
+
+export function noAnswerReason(error: unknown, model = 'Haiku'): string | undefined {
+  const cause: unknown = error instanceof ModelError ? error.cause : error;
+  if (cause instanceof HttpError) return `${model} returned HTTP ${cause.status}`;
+  if (cause instanceof HttpTimeoutError || (cause instanceof HttpRequestError && cause.cause instanceof HttpTimeoutError)) {
+    return `${model} request timed out`;
+  }
+  if (cause instanceof SyntaxError) return `${model} response was invalid JSON`;
+  return undefined;
 }
 
 export async function modelCall<T>(label: string, call: () => Promise<T>): Promise<T> {
@@ -59,6 +71,7 @@ export interface HaikuRequest {
   readonly model: string;
   readonly system: string;
   readonly user: string;
+  readonly correction?: { readonly previousText: string; readonly instruction: string };
   readonly schema: unknown;
   readonly maxTokens: number;
   readonly thinking: { readonly type: 'disabled' | 'adaptive' };
@@ -91,7 +104,10 @@ function requestBody(request: HaikuRequest): string {
       type: 'text', text: request.system,
       ...(request.cacheSystemPrompt ? { cache_control: { type: 'ephemeral' } } : {}),
     }],
-    messages: [{ role: 'user', content: request.user }],
+    messages: [{ role: 'user', content: request.user }, ...(request.correction ? [
+      { role: 'assistant', content: request.correction.previousText },
+      { role: 'user', content: request.correction.instruction },
+    ] : [])],
     output_config: { effort: request.effort, format: { type: 'json_schema', schema: request.schema } },
   });
 }
@@ -106,13 +122,13 @@ function readResponse(payload: unknown): HaikuResponse {
   const block = blocks.find(candidate => candidate && typeof candidate === 'object' && (candidate as { type?: unknown }).type === 'text') as { text?: unknown } | undefined;
   return {
     text: typeof block?.text === 'string' ? block.text : undefined,
-    stop_reason: typeof message.stop_reason === 'string' ? message.stop_reason : undefined,
+    stop_reason: typeof message?.stop_reason === 'string' ? message.stop_reason : undefined,
     costUsd,
   };
 }
 
 export async function requestHaiku(options: HaikuOptions, request: HaikuRequest): Promise<HaikuResponse> {
-  if (!options.apiKey) throw new ModelError('ANTHROPIC_API_KEY is required for Haiku', { costUsd: 0 });
+  if (!options.apiKey) throw new ModelError('ANTHROPIC_API_KEY is required for Haiku', { costUsd: 0, safeReason: 'Missing Haiku API key' });
   const headers = new Headers({ 'content-type': 'application/json', 'x-api-key': options.apiKey, 'anthropic-version': '2023-06-01' });
   if (options.gatewayToken) headers.set('cf-aig-authorization', `Bearer ${options.gatewayToken}`);
   const body = requestBody(request);
@@ -120,6 +136,6 @@ export async function requestHaiku(options: HaikuOptions, request: HaikuRequest)
     method: 'POST', headers, body,
   }));
   if (!response.ok) throw new ModelError(`Haiku request failed with HTTP ${response.status}`,
-    isFreeRejection(response.status) ? { costUsd: 0 } : undefined);
+    { costUsd: isFreeRejection(response.status) ? 0 : undefined, safeReason: `Haiku returned HTTP ${response.status}` });
   return readResponse(await modelCall('Haiku response', () => response.json()));
 }

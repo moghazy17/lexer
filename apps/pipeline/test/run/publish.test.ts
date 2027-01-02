@@ -76,7 +76,7 @@ it.each([false, true])('requires both live mode and a Headline even for a Pin (l
   await scoreStage(ctx);
   expect(await env.DB.prepare('SELECT published_at, selected_at, headline FROM stories').first())
     .toEqual({ published_at: null, selected_at: live ? null : now, headline: null });
-  expect(ctx.stats.summaryNeeds).toEqual([]);
+  expect(ctx.stats.summaryNeeds).toEqual(live ? [{ storyId: 'pin', need: 'held', reason: 'pin' }] : []);
   expect(ctx.stats.heldForHeadline).toBe(live ? 1 : 0);
 });
 
