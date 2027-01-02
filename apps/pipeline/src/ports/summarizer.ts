@@ -78,7 +78,7 @@ export class HaikuSummarizer implements Summarizer {
   }
 
   async summarize(input: SummaryInput): Promise<SummarizeResult> {
-    const prompt = buildPrompt(input);
+    const prompt = buildPrompt(input, 'other');
     const { text, costUsd } = await requestHaiku(this.#options, {
       ...prompt, model: 'claude-haiku-5-5', schema: schemaForModel(schema), maxTokens: SUMMARY_MAX_TOKENS,
       thinking: { type: 'disabled' }, effort: 'low', cacheSystemPrompt: true,
@@ -97,7 +97,7 @@ export class GemmaSummarizer implements Summarizer {
   }
 
   async summarize(input: SummaryInput): Promise<SummarizeResult> {
-    const prompt = buildPrompt(input);
+    const prompt = buildPrompt(input, 'other');
     const response = await modelCall('Workers AI fallback', () => this.#ai.run('@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }], response_format: { type: 'json_schema', json_schema: schemaForModel(schema) } }));
     const usage = neurons(response);
     return { raw: gemmaRaw(response), costUsd: 0, neurons: usage.neurons, neuronsEstimated: usage.estimated };

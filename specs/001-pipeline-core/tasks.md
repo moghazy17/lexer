@@ -503,12 +503,12 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 - [X] T115 [US8] [feature] Count per run in `stats`: stopped by the Safety check, each kind, selected per kind and Source, held for a Headline (FR-039). Keep `tools/calibrate` `--check` working.
 - [X] T116 [mechanical] Update `apps/pipeline/README.md`, `launch.md` and `contracts/modules.md`. Run `docs-guard`.
 - [X] T117 Orchestrator: merge `main`; run `test/run/grouping.test.ts` for the limit of 200 D1 queries; run `test-guard`, `clean-code-guard`, `/code-review` and `/security-review`; open PR 1.
-- [ ] T118 Orchestrator, each step after the Admin's yes: merge, migration 0009, deploy, then `relevance.pass_mark` to 1. Check the next run: kinds, signs, selection, Haiku spend, run time, and that nothing was Published.
+- [X] T118 Orchestrator, each step after the Admin's yes: merge, migration 0009, deploy, then `relevance.pass_mark` to 1. Check the next run: kinds, signs, selection, Haiku spend, run time, and that nothing was Published.
 
 ### PR 2: summaries
 
-- [ ] T119 [P] [US4] [risky] Failing test `P/test/domain/summaryAttempts.test.ts` for the table in the plan (FR-025a), then `P/src/domain/summaryAttempts.ts`.
-- [ ] T120 [P] [US4] [risky] Tests first, then `P/src/domain/summaryPrompt.ts` and `summary.ts`: Find style, 2 or 3 sentences, request version, and a copied-text check that skips names, versions and commands (FR-022e, FR-025c). A copied plain sentence must still fail. Read the `claude-api` skill before changing the request.
+- [X] T119 [P] [US4] [risky] Failing test `P/test/domain/summaryAttempts.test.ts` for the table in the plan (FR-025a), then `P/src/domain/summaryAttempts.ts`.
+- [X] T120 [P] [US4] [risky] Tests first, then `P/src/domain/summaryPrompt.ts` and `summary.ts`: Find style, 2 or 3 sentences, request version, and a copied-text check that skips names, versions and commands (FR-022e, FR-025c). A copied plain sentence must still fail. Read the `claude-api` skill before changing the request.
 - [ ] T121 [US4] [risky] `P/src/ports/summarizer.ts`: refused and cut-off answers are unusable; replace `test/fixtures/haiku/summary-response.json` with the real response recorded on 2027-01-01 and add a recorded fallback response.
 - [ ] T122 [US4] [risky] `P/src/store/summary.ts`: needs with Sources and counts in one query; saving a held Story's summary Publishes it only if Lexer is live and the Story is still eligible.
 - [ ] T123 [US4] [risky] `P/src/run/stages/summarize.ts`: order Published, held, Private; one correction call; retry cap; stop a model after 3 calls without an answer; counts per mode, Private and reason. Test caps, outage, resume and the ledger in `P/test/run/summarize.test.ts`.

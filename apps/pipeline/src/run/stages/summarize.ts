@@ -34,7 +34,7 @@ export function isSummarizerUnavailable(error: unknown): boolean {
 }
 
 function promptTokens(input: SummaryInput): number {
-  const prompt = buildPrompt(input);
+  const prompt = buildPrompt(input, 'other');
   // UTF-8 bytes bound token count even for non-English input; include framing overhead.
   return new TextEncoder().encode(prompt.system + prompt.user).length + 256;
 }
@@ -125,7 +125,7 @@ async function attemptSummary(ctx: RunContext, story: PreparedStory, mode: 'haik
   if (mode === 'fallback' && response !== 'invalid_json') {
     await recordFallbackUsage(ctx, run, response.neurons ?? estimateFallbackNeurons(story.input));
   }
-  const validated = validateSummary(response === 'invalid_json' ? null : response.raw, story.input);
+  const validated = validateSummary(response === 'invalid_json' ? null : response.raw, story.input, 'other');
   if (!validated.ok) {
     if (mode === 'haiku') await recordSummaryFailure(ctx.db, ctx.now, story.storyId);
     run.counts.rejected[mode]++; return 'rejected';
