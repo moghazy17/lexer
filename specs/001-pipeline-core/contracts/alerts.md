@@ -10,7 +10,7 @@ All alerts and notices raised in one run, or one watchdog check, are sent as **o
 | `source_recovered` | first success after an open `source_failing` | `✅ Source recovered: {source name} succeeded after {n} failed runs.` |
 | `pipeline_stalled` | watchdog: no completed run for ≥ 9h, then every further 9h while stalled [FR-035a] | `⚠️ Pipeline stalled: no run has completed since {ISO time or "never"} ({hours}h).` |
 | `pipeline_recovered` | first completed run after an open `pipeline_stalled` | `✅ Pipeline recovered: run {run id} completed.` |
-| `cap_reached` | first refusal of a paid call in a month [FR-033] | `💸 Budget cap reached: {Haiku \| X reads} hit ${cap} for {YYYY-MM}. {Summaries use the fallback model and the free Relevance check decides \| X skipped until next month}.` |
+| `cap_reached` | first refusal of a paid call in a month [FR-033] | `💸 Budget cap reached: {Haiku \| X reads} hit ${cap} for {YYYY-MM}. {Summaries use the fallback model. Until next month, only Pinned Stories can be Published \| X skipped until next month}.` |
 | `relevance_unavailable` | 3 runs in a row asked Haiku for a Relevance check and got no answer [FR-018j] | `⚠️ Relevance check down: Haiku gave no answer in 3 runs in a row. New Stories are held.` |
 | `relevance_recovered` | first answer after an open `relevance_unavailable` | `✅ Relevance check recovered: Haiku is answering again.` |
 | `run_failed` | a run is marked failed, including lease expiry [FR-035c] | `⚠️ Run failed: run {run id} failed at {stage}. Error: {error, max 300 chars, secrets redacted}.` |

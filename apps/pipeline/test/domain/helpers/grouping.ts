@@ -1,11 +1,13 @@
 import type { Config, ItemFacts, Vector } from '../../../src/domain/types.js';
+import { seededConfig } from './config.js';
 
 export const now = 100 * 24 * 60 * 60 * 1000;
 export const version = 'bge-m3@1:recipe@1';
 export const cfg: Config = {
-  version: 'test', publish: { bar: 1 },
+  version: 'test', publish: seededConfig.publish,
   hot: { defaults: {}, tauHours: 24, rssContribution: 0.9, cap: 1.5, mapKnots: [[0, 0], [6, 1.5]] },
-  match: { tMatch: 0.8, tAnchor: 0.6 }, relevance: { threshold: 0, version: '1', checkBar: 1, passMark: 40, maxChecksPerRun: 40 },
+  match: { tMatch: 0.8, tAnchor: 0.6 }, relevance: { ...seededConfig.relevance },
+  safety: seededConfig.safety,
   hn: { minPoints: 20 }, summary: { maxPerRun: 40 },
   budget: { haikuUsd: 3, xUsd: 5, workersAiNeuronsDay: 10000 },
 };

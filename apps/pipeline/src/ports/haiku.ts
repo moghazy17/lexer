@@ -72,6 +72,16 @@ interface HaikuResponse {
   readonly costUsd: number | undefined;
 }
 
+export function haikuStopReasonError(stopReason: string | undefined): string | undefined {
+  switch (stopReason) {
+    case 'end_turn': return undefined;
+    case 'refusal':
+    case 'max_tokens':
+    case 'schema_enforcement_failed': return stopReason;
+    default: return 'Unexpected Haiku stop reason';
+  }
+}
+
 function requestBody(request: HaikuRequest): string {
   return JSON.stringify({
     model: request.model,

@@ -30,14 +30,16 @@ Do these in order. Tick each box when it is done.
       (status, stage, stats) and `run_sources`. Confirm the hourly watchdog cron runs.
 - [x] **Wait 3–5 days** so real Items, observations and Star snapshots build up.
 
-## Haiku Relevance check (T099–T100)
+## Finds first rollout
 
-- [ ] **Migrate** before the deploy: `npx wrangler d1 migrations apply lexer --remote` (0008).
-- [ ] **Deploy** with `npm run deploy`, which also inserts the three missing `relevance.*` settings.
-- [ ] **Check the next run**: `stats.relevance` in `runs`, the `verdict_*` columns of `stories`, Haiku
-      spend, and that nothing was Published while `publish.bar` is 99.
-- [ ] **Label** 100 fresh Stories, at least 30 off-topic, without looking at Haiku's score. SC-007a
-      needs ≥ 85% of off-topic rejected and ≤ 10% of on-topic lost before the bar comes down.
+Get the Admin's yes before each merge, migration, deploy, and production setting write. Work between scheduled runs.
+
+1. Merge the Finds first change.
+2. Apply D1 migration 0009. It must be applied before the next deploy of either `apps/pipeline` or `apps/web`.
+3. Confirm `publish.live` is `0` or absent. Run `npm run deploy` from `apps/pipeline` to insert missing settings and deploy the Worker.
+4. Set `relevance.pass_mark` to `1` after the deploy.
+5. Check the next run for Story kinds, Safety check signs, selection counts, Haiku spend, and run time. Confirm nothing was Published.
+6. For the private week, set `publish.bar` to `1` with `publish.live` at `0`. Check the next run and confirm nothing was Published.
 
 ## Calibrate (T078–T079)
 
@@ -52,7 +54,7 @@ Don't start yet: the calibration tool needs repair first. Follow steps A6 to A10
       SC-003 (≥ 90% placed correctly, < 5% duplicate Published Stories) and SC-009
       (10–25 Published per day).
 - [ ] **Apply** the chosen `match.t_match`, `match.t_anchor`, `relevance.threshold` (free check),
-      `hot.map_knots` and `publish.bar` with `wrangler d1 execute lexer --remote --command "update settings ..."`.
+      and `hot.map_knots` with `wrangler d1 execute lexer --remote --command "update settings ..."`.
 
 ## Terms and content
 

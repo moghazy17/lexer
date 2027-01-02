@@ -8,6 +8,7 @@ import { watchdog } from '../../src/run/watchdog.js';
 import { DiscordAlerter } from '../../src/ports/alerter.js';
 import { listPending } from '../../src/store/alerts.js';
 import { loadConfig } from '../../src/store/settings.js';
+import seedSettings from '../../seed/settings.json';
 
 const scheduledTime = Date.parse('2026-10-25T11:59:59.999Z');
 const now = Date.parse('2026-10-26T01:00:00Z');
@@ -15,13 +16,9 @@ const event = { scheduledTime };
 const names = ['fetched', 'embedded', 'matched', 'scored', 'maintained', 'summarized', 'alerted'] as const;
 const options = { clock: () => now };
 const settings = {
-  'publish.bar': 1, 'hot.tau_hours': 24, 'hot.rss_contribution': 0.9, 'hot.cap': 1.5,
-  'hot.map_knots': [[0, 0], [2, 0.35], [5, 1.4], [6, 1.5]],
+  ...seedSettings,
   'hot.defaults': { hn: { median: 1.15, mad: 0.5 } },
-  'match.t_match': 0.8, 'match.t_anchor': 0.7, 'relevance.threshold': 0, 'relevance.version': '1',
-  'relevance.check_bar': 1, 'relevance.pass_mark': 40, 'relevance.max_checks_per_run': 40,
-  'hn.min_points': 20, 'summary.max_per_run': 40, 'budget.haiku_usd': 3,
-  'budget.x_usd': 5, 'budget.workers_ai_neurons_day': 10000,
+  'relevance.pass_mark': 40,
 };
 
 async function row(id = '2026-10-25T09') {

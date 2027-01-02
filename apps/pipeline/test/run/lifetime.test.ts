@@ -43,7 +43,7 @@ it('clears only expired X text and deletes expired closed Story embeddings while
 async function pipelineFixture(): Promise<void> {
   await story('existing', { at: now - day }); await item('arrival');
   await env.DB.batch(Object.entries(settings).map(([key, value]) => env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
-    .bind(key, JSON.stringify(value), now)));
+    .bind(key, JSON.stringify(key === 'publish.live' ? 1 : value), now)));
 }
 async function state(): Promise<unknown[]> {
   const tables = ['items', 'item_embeddings', 'stories', 'story_keys', 'bumps', 'baselines', 'spend'];
@@ -53,7 +53,7 @@ async function state(): Promise<unknown[]> {
 }
 it('resumes a throwing stage after matched with exactly the uninterrupted grouping, Bumps, scores and publication', async () => {
   const options = { clock: () => now, embedder, summarizers: offlineSummarizers,
-    relevance: { judge: { async judge() { return { reply: { kind: 'score' as const, score: 100 }, costUsd: 0 }; } } },
+    relevance: { judge: { async judge() { return { reply: { kind: 'find' as const, score: 100, unsafe: false }, costUsd: 0 }; } } },
     stages: { fetched: async () => {}, alerted: async () => {} } };
   await pipelineFixture(); await runPipeline({ scheduledTime: now }, env, options);
   const uninterrupted = await state();

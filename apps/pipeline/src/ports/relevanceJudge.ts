@@ -1,7 +1,7 @@
-import { parseRelevanceAnswer, RELEVANCE_ANSWER_SCHEMA, RELEVANCE_REQUEST_OPTIONS } from '../domain/relevancePrompt.js';
+import { parseRelevanceAnswer, RELEVANCE_ANSWER_SCHEMA, RELEVANCE_REQUEST_OPTIONS, type RelevanceAnswer } from '../domain/relevancePrompt.js';
 import type { Reply } from '../domain/relevanceVerdict.js';
 import { HttpError, HttpRequestError, HttpTimeoutError } from '../sources/http.js';
-import { haikuInputUsdPerToken, haikuOutputUsdPerToken, ModelError, requestHaiku, type HaikuOptions, type HaikuRequest } from './haiku.js';
+import { haikuInputUsdPerToken, haikuOutputUsdPerToken, haikuStopReasonError, ModelError, requestHaiku, type HaikuOptions, type HaikuRequest } from './haiku.js';
 
 export interface RelevanceJudge {
   judge(prompt: { system: string; user: string }): Promise<{ reply: Reply; costUsd?: number }>;
@@ -43,14 +43,9 @@ function noAnswerReason(error: ModelError): string {
 }
 
 export function readRelevanceAnswer({ text, stop_reason }: Awaited<ReturnType<typeof requestHaiku>>):
-  { kind: 'score'; score: number } | { kind: 'unusable'; reason: string } {
-  switch (stop_reason) {
-    case 'end_turn': break;
-    case 'refusal':
-    case 'max_tokens':
-    case 'schema_enforcement_failed': return { kind: 'unusable', reason: stop_reason };
-    default: return { kind: 'unusable', reason: 'Unexpected Haiku stop reason' };
-  }
+  RelevanceAnswer | { kind: 'unusable'; reason: string } {
+  const stopError = haikuStopReasonError(stop_reason);
+  if (stopError) return { kind: 'unusable', reason: stopError };
   if (text === undefined) return { kind: 'unusable', reason: 'Haiku response did not contain text' };
   let raw: unknown;
   try {
@@ -59,9 +54,7 @@ export function readRelevanceAnswer({ text, stop_reason }: Awaited<ReturnType<ty
     if (!(error instanceof SyntaxError)) throw error;
     return { kind: 'unusable', reason: 'Haiku answer was invalid JSON' };
   }
-  const score = parseRelevanceAnswer(raw);
-  if (score === undefined) return { kind: 'unusable', reason: 'Haiku answer did not contain a valid score' };
-  return { kind: 'score', score };
+  return parseRelevanceAnswer(raw) ?? { kind: 'unusable', reason: 'Haiku answer did not contain a valid verdict' };
 }
 
 export class HaikuRelevanceJudge implements RelevanceJudge {

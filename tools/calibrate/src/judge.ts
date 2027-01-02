@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,7 +13,6 @@ const RETRY_PAUSE_MS = 1_000;
 const DEFAULT_DUMP = 'tools/calibrate/data/dump.sql';
 const RESULT_DIR = 'tools/calibrate/data';
 const WRANGLER_CONFIG = new URL('../../../apps/pipeline/wrangler.jsonc', import.meta.url);
-const seedSettings = createRequire(import.meta.url)('../../../apps/pipeline/seed/settings.json') as typeof import('../../../apps/pipeline/seed/settings.json');
 
 const KNOWN_FLAGS = ['db', 'dump', 'labels', 'max-usd', 'thinking', 'max-tokens', 'out'] as const;
 type Flags = Partial<Record<typeof KNOWN_FLAGS[number], string>>;
@@ -38,12 +36,6 @@ function parseExperiment(flags: Flags): JudgeExperiment {
   const maxTokens = flags['max-tokens'] === undefined ? undefined : Number(flags['max-tokens']);
   if (maxTokens !== undefined && !(Number.isInteger(maxTokens) && maxTokens > 0)) throw new Error('--max-tokens must be a positive integer');
   return { thinking, maxTokens };
-}
-
-/** The pass mark production uses now; a dump from before the Haiku check has no such setting. */
-function passMark(db: DatabaseSync): number {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'relevance.pass_mark'").get() as { value: string } | undefined;
-  return row ? JSON.parse(row.value) : seedSettings['relevance.pass_mark'];
 }
 
 /** The link falls back to the url, as in the Relevance check's own query. */
@@ -154,11 +146,10 @@ async function main(argv: readonly string[]): Promise<void> {
   const call = haikuCall({ ...await gatewayRoute(), apiKey, ...(gatewayToken ? { gatewayToken } : {}), fetch: (input, init) => fetch(input, init) });
   const labels = parseLabels(await readFile(resolve(flags.labels), 'utf8'));
   const db = flags.db ? new DatabaseSync(resolve(flags.db), { readOnly: true }) : openDump(await readFile(resolve(flags.dump ?? DEFAULT_DUMP), 'utf8'));
-  const mark = passMark(db);
   const rows = labels.map(label => toJudgeRow(readItem(db, label.itemId), label, experiment));
   db.close();
 
-  const report = judgeReport(await judgeRows(rows, call, { maxUsd, concurrency: CONCURRENCY }), { experiment, passMark: mark, maxUsd });
+  const report = judgeReport(await judgeRows(rows, call, { maxUsd, concurrency: CONCURRENCY }), { experiment, passMark: 1, maxUsd });
   print(report);
   const out = flags.out ?? join(RESULT_DIR, `judge-${new Date().toISOString().slice(0, 19).replaceAll(':', '-')}.json`);
   await mkdir(dirname(out), { recursive: true });

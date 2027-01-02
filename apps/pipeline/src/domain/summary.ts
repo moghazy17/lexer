@@ -1,4 +1,6 @@
-import type { Topic } from './types.js';
+import type { SourceKind, Topic } from './types.js';
+
+interface HeadlineItem { readonly title: string; readonly sourceKind: SourceKind }
 
 export interface SummaryInput {
   readonly items: readonly { readonly title: string; readonly excerpt?: string }[];
@@ -81,11 +83,26 @@ function cleanTitle(title: string): string {
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
-export function linksOnly(input: SummaryInput): Summary {
-  const titles = input.items.map(item => cleanTitle(item.title));
-  const headline = titles.reduce((clearest, title) => words(title).length > words(clearest).length ? title : clearest, '');
+export function linksOnlyHeadline(items: readonly HeadlineItem[]): string | undefined {
+  let clearest = '';
+  let mostWords = 0;
+  for (const item of items) {
+    if (item.sourceKind === 'x') continue;
+    const title = cleanTitle(item.title);
+    const wordCount = words(title).length;
+    if (wordCount > mostWords) {
+      clearest = title;
+      mostWords = wordCount;
+    }
+  }
+  return clearest ? [...clearest].slice(0, 110).join('') : undefined;
+}
+
+export function linksOnly(input: SummaryInput, items: readonly HeadlineItem[]): Summary | undefined {
+  const headline = linksOnlyHeadline(items);
+  if (headline === undefined) return undefined;
   return {
-    headline: [...(headline || 'Story links')].slice(0, 110).join(''),
+    headline,
     summary: '',
     topic: input.modelCardHead ? 'Models' : input.readmeHead ? 'Repos' : 'Tools',
     key_names: [],

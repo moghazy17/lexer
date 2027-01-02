@@ -64,7 +64,8 @@ export function scoreAnswer(response: Parameters<typeof readRelevanceAnswer>[0],
   const billed = { ...usageTokens(usage), ...(costUsd === undefined ? {} : { costUsd }), retries };
   const answer = readRelevanceAnswer(response);
   if (answer.kind === 'unusable' && answer.reason === 'refusal') return { kind: 'refusal', reason: answer.reason, ...billed };
-  return { ...answer, ...billed };
+  if (answer.kind === 'unusable') return { ...answer, ...billed };
+  return { kind: 'score', score: answer.kind === 'neither' ? 0 : Math.max(1, answer.score), ...billed };
 }
 
 /** What a finished call adds to the spend: its confirmed price, else its estimate, plus every retried attempt at the estimate. */

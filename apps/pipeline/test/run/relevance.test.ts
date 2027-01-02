@@ -12,7 +12,7 @@ import { day, embedder, item, now, offlineSummarizers, reset, story } from '../f
 
 const slot = 3 * 3600_000;
 const runId = new Date(now).toISOString().slice(0, 13);
-const pass: Reply = { kind: 'score', score: 100 };
+const pass: Reply = { kind: 'find', score: 100, unsafe: false };
 const costUsd = 0.00001;
 const makeJudge = (reply: Reply = pass) => vi.fn<RelevanceJudge['judge']>(async () => ({ reply, costUsd }));
 
@@ -20,7 +20,7 @@ beforeEach(async () => {
   await reset();
   await env.DB.prepare('DELETE FROM alerts').run();
   await env.DB.batch(Object.entries(settings).map(([key, value]) => env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
-    .bind(key, JSON.stringify(value), now)));
+    .bind(key, JSON.stringify(key === 'publish.live' ? 1 : value), now)));
 });
 
 async function setting(key: string, value: number): Promise<void> {
@@ -45,7 +45,7 @@ async function stats(offset = 0) {
 }
 
 function status(id: string) {
-  return env.DB.prepare(`SELECT published_at, published_by, verdict_score, verdict_at, verdict_failures, verdict_stale, summary_mode
+  return env.DB.prepare(`SELECT published_at, published_by, verdict_score, verdict_at, verdict_failures, verdict_stale, summary_mode, selected_at, headline
     FROM stories WHERE id = ?`).bind(id).first();
 }
 
@@ -56,14 +56,14 @@ function spend() {
 it('rejects an off-topic Story, reuses the verdict, and checks again when an Item joins', async () => {
   const url = 'https://example.test/politics';
   await story('politics', { url });
-  const judge = makeJudge({ kind: 'score', score: 0 });
+  const judge = makeJudge({ kind: 'neither', score: 80, unsafe: false });
   await run(judge);
   expect(await status('politics')).toMatchObject({ published_at: null, verdict_score: 0, verdict_at: now });
-  expect((await stats()).relevance).toEqual({ asked: 1, answered: 1, passed: 0, failed: 1, held: 0, free: 0 });
+  expect((await stats()).relevance).toEqual({ asked: 1, answered: 1, find: 0, news: 0, neither: 1, held: 0, unsafe: 0 });
   await run(judge, slot);
   expect(judge).toHaveBeenCalledTimes(1);
   expect(await spend()).toBeCloseTo(costUsd, 12);
-  expect((await stats(slot)).relevance).toMatchObject({ asked: 0, answered: 0, failed: 1 });
+  expect((await stats(slot)).relevance).toMatchObject({ asked: 0, answered: 0, neither: 1 });
   await item('second', { url, title: 'Second Item', at: now + 2 * slot });
   judge.mockResolvedValue({ reply: pass, costUsd });
   await run(judge, 2 * slot);
@@ -95,7 +95,7 @@ it('checks, Publishes and summarizes a Story in the same run', async () => {
   expect(judge).toHaveBeenCalledTimes(1);
   expect(await status('s_on-topic')).toMatchObject({ published_at: now, published_by: 'haiku', verdict_score: 100, summary_mode: 'links_only' });
   expect(await stats()).toMatchObject({ storiesPublished: 1, summaryNeeds: [{ storyId: 's_on-topic', need: 'first' }],
-    relevance: { asked: 1, answered: 1, passed: 1, failed: 0, held: 0, free: 0 } });
+    relevance: { asked: 1, answered: 1, find: 1, news: 0, neither: 0, held: 0, unsafe: 0 } });
 });
 
 it('holds a Story during a model outage, retains its reservation and retries next run', async () => {
@@ -125,19 +125,19 @@ it('counts a missing judge without reserving Haiku spend', async () => {
   expect(await status('missing')).toMatchObject({ verdict_at: null, published_at: null });
 });
 
-it('stores and reuses a verdict between the check bar and the minimum bar', async () => {
+it('stores and reuses a Big news verdict below the minimum bar', async () => {
   await setting('publish.bar', 99);
   await story('below');
-  const judge = makeJudge();
+  const judge = makeJudge({ kind: 'news', score: 100, unsafe: false });
   await run(judge);
   expect(await status('below')).toMatchObject({ published_at: null, verdict_at: now, verdict_score: 100 });
   await run(judge, slot);
   expect(judge).toHaveBeenCalledTimes(1);
   expect(await spend()).toBeCloseTo(costUsd, 12);
-  expect((await stats(slot)).relevance).toMatchObject({ asked: 0, answered: 0, passed: 1 });
+  expect((await stats(slot)).relevance).toMatchObject({ asked: 0, answered: 0, news: 1 });
 });
 
-it('lets the free check decide when concurrent reservations reach the Haiku cap', async () => {
+it('holds new selections when concurrent reservations reach the Haiku cap', async () => {
   for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await story(id);
   const prompt = buildRelevancePrompt([{ id: 'a', firstSeenAt: now, title: 'release', excerpt: null,
     canonicalUrl: null, sourceName: 'hn', isFounding: true }])!;
@@ -153,13 +153,30 @@ it('lets the free check decide when concurrent reservations reach the Haiku cap'
   expect(judge).toHaveBeenCalledTimes(2);
   expect(await spend()).toBeCloseTo(2 * estimate, 12);
   expect((await env.DB.prepare('SELECT published_by, count(*) AS n FROM stories GROUP BY published_by ORDER BY published_by').all()).results)
-    .toEqual([{ published_by: 'free', n: 4 }, { published_by: 'haiku', n: 2 }]);
+    .toEqual([{ published_by: null, n: 6 }]);
   expect(await env.DB.prepare("SELECT count(*) AS n FROM alerts WHERE kind = 'cap_reached' AND subject = 'haiku'").first('n')).toBe(1);
-  expect((await stats()).relevance).toEqual({ asked: 2, answered: 2, passed: 2, failed: 0, held: 0, free: 4 });
+  expect((await stats()).relevance).toEqual({ asked: 2, answered: 2, find: 2, news: 0, neither: 0, held: 4, unsafe: 0 });
+});
+
+it('selects only Pinned Stories at the Haiku cap, even when every other Story already has a verdict', async () => {
+  await story('checked');
+  await story('pin', { pinned: true });
+  await env.DB.prepare(`UPDATE stories SET verdict_kind = 'find', verdict_score = 90, verdict_version = ?1, verdict_score_version = ?1,
+    verdict_at = ?2 WHERE id = 'checked'`).bind(RELEVANCE_PROMPT_VERSION, now - slot).run();
+  await env.DB.prepare("INSERT INTO spend (period, service, spent, cap) VALUES ('2026-10', 'haiku', 3, 3)").run();
+  const judge = makeJudge();
+  await run(judge);
+  expect(judge).not.toHaveBeenCalled();
+  expect(await status('checked')).toMatchObject({ selected_at: null, published_at: null });
+  expect(await status('pin')).toMatchObject({ published_at: now });
+  await env.DB.prepare("UPDATE spend SET spent = 0 WHERE service = 'haiku'").run();
+  await run(judge, slot);
+  expect(await status('checked')).toMatchObject({ published_at: now + slot });
 });
 
 it('applies a cap refusal beyond the check limit and preserves that decision on resume', async () => {
   for (const id of ['a', 'b', 'c', 'd', 'e', 'rejected']) await story(id);
+  await story('pin', { pinned: true });
   await setting('relevance.max_checks_per_run', 4);
   await setting('summary.max_per_run', 0);
   await env.DB.prepare("UPDATE stories SET verdict_score = 0 WHERE id = 'rejected'").run();
@@ -185,8 +202,9 @@ it('applies a cap refusal beyond the check limit and preserves that decision on 
   await run(judge, 0, {}, db);
   expect(reservations).toBe(firstReservations);
   expect(judge).not.toHaveBeenCalled();
-  expect((await stats()).relevance).toEqual({ asked: 0, answered: 0, passed: 0, failed: 0, held: 1, free: 5 });
-  expect(await status('rejected')).toMatchObject({ published_at: null });
+  expect((await stats()).relevance).toEqual({ asked: 0, answered: 0, find: 0, news: 0, neither: 0, held: 6, unsafe: 0 });
+  expect(await status('rejected')).toMatchObject({ published_at: null, selected_at: null });
+  expect(await status('pin')).toMatchObject({ published_at: now, selected_at: now });
   expect(await env.DB.prepare("SELECT count(*) AS n FROM alerts WHERE kind = 'cap_reached' AND subject = 'haiku'").first('n')).toBe(1);
 });
 
@@ -212,7 +230,7 @@ it('holds candidates when the check limit is zero', async () => {
   const judge = makeJudge();
   await run(judge);
   expect(judge).not.toHaveBeenCalled();
-  expect((await stats()).relevance).toEqual({ asked: 0, answered: 0, passed: 0, failed: 0, held: 1, free: 0 });
+  expect((await stats()).relevance).toEqual({ asked: 0, answered: 0, find: 0, news: 0, neither: 0, held: 1, unsafe: 0 });
   expect(await spend()).toBeNull();
 });
 
@@ -263,21 +281,21 @@ it('runs four checks in parallel and holds the next Story when the stage deadlin
   });
   await run(judge, 0, { relevance: { judge: { judge }, clock: () => current } });
   expect(judge).toHaveBeenCalledTimes(4);
-  expect((await stats()).relevance).toEqual({ asked: 4, answered: 0, passed: 0, failed: 0, held: 5, free: 0 });
+  expect((await stats()).relevance).toEqual({ asked: 4, answered: 0, find: 0, news: 0, neither: 0, held: 5, unsafe: 0 });
 });
 
-it('uses the free check only after the second unusable answer', async () => {
+it('stores neither after the second unusable answer', async () => {
   await story('refusals');
   const judge = makeJudge({ kind: 'unusable' });
   await run(judge);
   expect(await status('refusals')).toMatchObject({ verdict_failures: 1, verdict_at: now, published_at: null });
   await run(judge, slot);
   expect(judge).toHaveBeenCalledTimes(2);
-  expect(await status('refusals')).toMatchObject({ verdict_failures: 2, verdict_at: now + slot, published_at: now + slot, published_by: 'free' });
-  expect((await stats(slot)).relevance).toEqual({ asked: 1, answered: 1, passed: 0, failed: 0, held: 0, free: 1 });
+  expect(await status('refusals')).toMatchObject({ verdict_failures: 2, verdict_at: now + slot, published_at: null, verdict_score: 0 });
+  expect((await stats(slot)).relevance).toEqual({ asked: 1, answered: 1, find: 0, news: 0, neither: 1, held: 0, unsafe: 0 });
 });
 
-it('settles in-flight checks after a verdict write fails and resumes without paying for saved replies again', async () => {
+it('settles in-flight checks after a verdict write fails and resumes an interrupted wave without paying for its replies again', async () => {
   await story('a-score'); await story('b-unusable'); await story('c-write-fails'); await story('d-no-answer');
   for (const id of ['a-score', 'b-unusable', 'c-write-fails', 'd-no-answer']) {
     await env.DB.prepare('UPDATE items SET title = ? WHERE id = ?').bind(id, id).run();
@@ -293,19 +311,18 @@ it('settles in-flight checks after a verdict write fails and resumes without pay
   await expect(run(judge)).rejects.toThrow('verdict write interrupted');
   expect(judge).toHaveBeenCalledTimes(4);
   expect(await spend()).toBeCloseTo(4 * costUsd, 12);
-  expect(await status('a-score')).toMatchObject({ verdict_at: now, published_at: null, verdict_score: 100 });
-  expect(await status('b-unusable')).toMatchObject({ verdict_at: now, verdict_failures: 1 });
+  expect(await status('a-score')).toMatchObject({ verdict_at: null, published_at: null });
+  expect(await status('b-unusable')).toMatchObject({ verdict_at: null, verdict_failures: 0 });
   expect(await env.DB.prepare('SELECT stage FROM runs WHERE id = ?').bind(runId).first('stage')).toBe('matched');
   await env.DB.prepare('DROP TRIGGER fail_verdict').run();
   await run(judge, 0, { clock: () => now + day });
-  expect(judge).toHaveBeenCalledTimes(5);
-  expect(judge.mock.calls[4]![0].user).toContain('c-write-fails');
-  expect(await spend()).toBeCloseTo(5 * costUsd, 12);
+  expect(judge).toHaveBeenCalledTimes(4);
+  expect(await spend()).toBeCloseTo(4 * costUsd, 12);
   expect(await status('a-score')).toMatchObject({ published_at: now });
   expect(await status('c-write-fails')).toMatchObject({ published_at: now });
   expect(await status('b-unusable')).toMatchObject({ published_at: null, verdict_failures: 1 });
   expect(await stats()).toMatchObject({ storiesPublished: 2, summaryNeeds: [{ storyId: 'a-score', need: 'first' }, { storyId: 'c-write-fails', need: 'first' }],
-    relevance: { asked: 5, answered: 4, passed: 2, failed: 0, held: 2, free: 0 } });
+    relevance: { asked: 4, answered: 3, find: 2, news: 0, neither: 0, held: 2, unsafe: 0 } });
 });
 
 it('drops a Story hidden after matching and before scoring', async () => {
@@ -317,4 +334,162 @@ it('drops a Story hidden after matching and before scoring', async () => {
   } } });
   expect(judge).not.toHaveBeenCalled();
   expect(await status('late-hidden')).toMatchObject({ published_at: null, verdict_at: null });
+});
+
+async function repoStory(id: string, repo: string, pinned = false): Promise<void> {
+  await story(id, { pinned });
+  await env.DB.batch([
+    env.DB.prepare('UPDATE items SET repo = ? WHERE id = ?').bind(repo, id),
+    env.DB.prepare("INSERT INTO story_keys (kind, key, story_id) VALUES ('repo', ?, ?)").bind(repo, id),
+  ]);
+}
+
+it('holds unchecked repos when GitHub is down and never asks Haiku about the fake repo', async () => {
+  await repoStory('github-down', 'owner/offline', true);
+  await repoStory('fake', 'copycat-owner/unsloth');
+  const judge = makeJudge();
+  await run(judge, 0, { relevance: { judge: { judge }, readRepoFacts: async repo => repo === 'owner/offline'
+    ? { kind: 'no_answer' }
+    : { kind: 'facts', stars: 660, forks: 0, ownerCreatedAt: now - 11 * day, ownerFollowers: 3, readme: undefined } } });
+  expect(judge).not.toHaveBeenCalled();
+  expect(await status('fake')).toMatchObject({ selected_at: null, published_at: null });
+  expect(await status('github-down')).toMatchObject({ selected_at: null, published_at: null });
+  expect(await stats()).toMatchObject({ safety: { checked: 1, failed: 1, noAnswer: 1 }, safetyStopped: 2 });
+});
+
+it('resumes after Safety and Relevance checkpoints and reuses the README', async () => {
+  await repoStory('repo', 'owner/project');
+  const readRepoFacts = vi.fn(async () => ({
+    kind: 'facts' as const, stars: 400, forks: 70, ownerCreatedAt: now - 400 * day, ownerFollowers: 40, readme: 'A reusable workflow',
+  }));
+  const judge = makeJudge();
+  const relevance = { judge: { judge }, readRepoFacts };
+  await env.DB.prepare(`CREATE TRIGGER fail_scored BEFORE UPDATE OF stage ON runs
+    WHEN NEW.stage = 'scored' BEGIN SELECT RAISE(ABORT, 'selection interrupted'); END`).run();
+  await expect(run(judge, 0, { relevance })).rejects.toThrow('selection interrupted');
+  expect(judge.mock.calls[0]![0].user).toContain('A reusable workflow');
+  expect(await status('repo')).toMatchObject({ selected_at: null, verdict_at: now });
+  await env.DB.prepare('DROP TRIGGER fail_scored').run();
+  await run(judge, 0, { relevance });
+  expect(readRepoFacts).toHaveBeenCalledTimes(1);
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(await spend()).toBeCloseTo(costUsd, 12);
+  expect(await status('repo')).toMatchObject({ selected_at: now, published_at: now });
+});
+
+it('lets an Admin Hide win during the Relevance check', async () => {
+  await story('admin-hidden');
+  const judge = makeJudge().mockImplementationOnce(async () => {
+    await env.DB.prepare("UPDATE stories SET hidden = 1 WHERE id = 'admin-hidden'").run();
+    return { reply: pass, costUsd };
+  });
+  await run(judge);
+  expect(await status('admin-hidden')).toMatchObject({ selected_at: null, published_at: null });
+  expect(await stats()).toMatchObject({ selected: { find: 0, news: 0, pin: 0, bySource: {} }, summaryNeeds: [] });
+});
+
+it('drains 250 new Stories over several runs without asking about a Story twice', async () => {
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO items (id, source_id, source_key, title, first_seen_at)
+      SELECT 'batch-' || value, 'hn', 'batch-' || value, 'Release ' || value, ? FROM json_each(?)`)
+      .bind(now, JSON.stringify(Array.from({ length: 250 }, (_, index) => index))),
+    env.DB.prepare(`INSERT INTO stories (id, anchor_item_id, created_at, last_activity_at)
+      SELECT id, id, ?, ? FROM items`).bind(now, now),
+    env.DB.prepare('UPDATE items SET story_id = id'),
+  ]);
+  await setting('publish.live', 0);
+  const judge = makeJudge({ kind: 'neither', score: 0, unsafe: false });
+  for (let index = 0; index < 7; index++) {
+    await run(judge, index * slot);
+    expect((await stats(index * slot)).relevance.asked).toBe(index < 6 ? 40 : 10);
+  }
+  expect(judge).toHaveBeenCalledTimes(250);
+  expect(await env.DB.prepare("SELECT count(*) FROM stories WHERE verdict_kind = 'neither'").first('count(*)')).toBe(250);
+}, 15_000);
+
+
+it('resumes after the Safety check without fetching repo facts again', async () => {
+  await repoStory('repo', 'owner/project');
+  const readRepoFacts = vi.fn(async () => ({
+    kind: 'facts' as const, stars: 400, forks: 70, ownerCreatedAt: now - 400 * day, ownerFollowers: 40, readme: 'A workflow',
+  }));
+  const judge = makeJudge();
+  const db = new Proxy(env.DB, { get(target, key) {
+    if (key === 'prepare') return (sql: string) => {
+      if (sql.includes('WITH pending AS')) throw new Error('Interrupted after Safety');
+      return target.prepare(sql);
+    };
+    const member: unknown = Reflect.get(target, key);
+    return typeof member === 'function' ? member.bind(target) : member;
+  } });
+  const relevance = { judge: { judge }, readRepoFacts };
+  await expect(run(judge, 0, { relevance }, db)).rejects.toThrow('Interrupted after Safety');
+  expect(judge).not.toHaveBeenCalled();
+  expect(await spend()).toBeNull();
+  await run(judge, 0, { relevance, fetchImpl: async url => {
+    expect(String(url)).toBe('https://api.github.com/repos/owner/project/readme');
+    return new Response('A restored workflow');
+  } });
+  expect(readRepoFacts).toHaveBeenCalledTimes(1);
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(judge.mock.calls[0]![0].user).toContain('A restored workflow');
+  expect(await spend()).toBeCloseTo(costUsd, 12);
+});
+
+it('rechecks still-active repos that failed yesterday and selects the Story in the run in which it passes', async () => {
+  await repoStory('old-repo', 'owner/project');
+  await env.DB.prepare("UPDATE stories SET created_at = ?, last_activity_at = ?, safety_at = ?, safety_signs = 3 WHERE id = 'old-repo'")
+    .bind(now - 4 * day, now - 4 * day, now - day).run();
+  await env.DB.prepare("UPDATE items SET first_seen_at = ? WHERE id = 'old-repo'").bind(now - 4 * day).run();
+  const judge = makeJudge();
+  await run(judge, 0, { relevance: { judge: { judge }, readRepoFacts: async () => ({
+    kind: 'facts', stars: 300, forks: 30, ownerCreatedAt: now - 200 * day, ownerFollowers: 12, readme: undefined,
+  }) } });
+  expect((await stats()).safety).toEqual({ checked: 1, failed: 0, noAnswer: 0 });
+  expect(judge).toHaveBeenCalledTimes(1);
+  expect(await status('old-repo')).toMatchObject({ selected_at: now, published_at: now });
+});
+
+it('checks a repo newly joined to a Story with an earlier passing Safety check', async () => {
+  const url = 'https://example.test/existing';
+  await story('repo', { url, pinned: true });
+  await env.DB.prepare("UPDATE stories SET safety_signs = 0, safety_at = ? WHERE id = 'repo'").bind(now - day).run();
+  await item('new-repo', { url, repo: 'owner/new-project' });
+  const readRepoFacts = vi.fn(async () => ({ kind: 'gone' as const }));
+  await run(undefined, 0, { relevance: { readRepoFacts } });
+  expect(readRepoFacts).toHaveBeenCalledTimes(1);
+  expect(await status('repo')).toMatchObject({ selected_at: null, published_at: null });
+});
+
+it('uses the current live switch when the Admin turns Publishing off during a check', async () => {
+  await story('live-switch');
+  const judge = makeJudge().mockImplementationOnce(async () => {
+    await setting('publish.live', 0);
+    return { reply: pass, costUsd };
+  });
+  await run(judge);
+  expect(await status('live-switch')).toMatchObject({ selected_at: now, published_at: null, headline: null });
+  expect(await stats()).toMatchObject({ storiesPublished: 0, summaryNeeds: [] });
+});
+
+it('holds a Story if its fourth repo gives no answer, ignoring removed Items and duplicate casing', async () => {
+  await repoStory('multi', 'owner/c');
+  await env.DB.prepare(`INSERT INTO items (id, source_id, source_key, title, first_seen_at, story_id, repo, removed_at)
+    SELECT value, 'hn', value, 'Item', ?, 'multi', 'owner/' || value, CASE WHEN value = 'removed' THEN ? END
+    FROM json_each('["A","a","b","z","removed"]')`).bind(now, now).run();
+  const judge = makeJudge();
+  const readRepoFacts = vi.fn(async (repo: string) => repo === 'owner/z' ? { kind: 'no_answer' as const }
+    : { kind: 'facts' as const, stars: 300, forks: 30, ownerCreatedAt: now - 200 * day, ownerFollowers: 12, readme: undefined });
+  await run(judge, 0, { relevance: { judge: { judge }, readRepoFacts } });
+  expect(readRepoFacts.mock.calls.map(([repo]) => repo)).toEqual(['owner/a', 'owner/b', 'owner/c', 'owner/z']);
+  expect(judge).not.toHaveBeenCalled();
+  expect(await status('multi')).toMatchObject({ selected_at: null, published_at: null });
+});
+
+it('ignores a repo key left by a removed Item', async () => {
+  await repoStory('removed-repo', 'owner/removed', true);
+  await env.DB.prepare("UPDATE items SET removed_at = ? WHERE id = 'removed-repo'").bind(now).run();
+  await env.DB.prepare("UPDATE stories SET headline = 'Stored Headline' WHERE id = 'removed-repo'").run();
+  await run();
+  expect(await status('removed-repo')).toMatchObject({ selected_at: now, published_at: now });
 });

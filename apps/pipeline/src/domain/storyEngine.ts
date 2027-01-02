@@ -1,7 +1,9 @@
+import { SAFETY_FAIL_SIGNS, SAFETY_LAST_RECHECK_MS } from './safety.js';
 import { CandidatePool, decideMatch, identityKeys, validateVector, type MatchItem, type MatchStory } from './matching.js';
 import { fitBaselines, hotScore } from './hotScore.js';
 import { checkRelevance } from './relevance.js';
-import { decidePublication } from './publication.js';
+import { SELECTION_WINDOW_MS } from './selection.js';
+import { publishedSummaryNeed } from './publication.js';
 import { advanceLifetime, type ActivityEvent } from './lifetime.js';
 import type { Baseline, Config, ItemFacts, Ms, NormKey, ReferenceSet, SourceId, StoryState, VelocitySample } from './types.js';
 
@@ -12,6 +14,10 @@ export const EMBED_ATTEMPTS_BEFORE_STORY = 3;
 export interface EngineStory extends StoryState, MatchStory {
   readonly itemFacts: readonly EngineItem[];
   readonly published: boolean;
+  readonly createdAt: Ms;
+  readonly lastItemJoinedAt?: Ms;
+  readonly selectedAt?: Ms;
+  readonly safetySigns?: number;
 }
 export interface EngineInput {
   readonly arrivals: readonly Arrival[];
@@ -31,8 +37,7 @@ export interface EngineResult {
   readonly closures: readonly string[];
   readonly baselines: readonly Baseline[];
   readonly scores: readonly { storyId: string; hot: number; breakdown: Record<SourceId, number>; relevant: boolean }[];
-  readonly publish: readonly string[];
-  readonly candidates: readonly { storyId: string; hot: number; relevant: boolean }[];
+  readonly candidates: readonly { storyId: string; hot: number }[];
   readonly summaryNeeds: readonly { storyId: string; need: 'first' | 'rewrite' | 'upgrade' }[];
 }
 interface Grouping {
@@ -109,7 +114,7 @@ function assignedStories(input: EngineInput, grouping: Grouping, now: Ms): Engin
 }
 
 function newStory(id: string, item: Arrival, now: Ms): EngineStory {
-  return { id, state: 'active', anchorItemId: item.id, lastActivityAt: now,
+  return { id, state: 'active', anchorItemId: item.id, createdAt: now, lastActivityAt: now,
     hotScore: 0, relevant: false, relevanceScore: 0, pinned: false, hidden: false, published: false,
     summaryMode: 'none', summarySources: [], keys: identityKeys(item), items: [], itemFacts: [] };
 }
@@ -142,10 +147,11 @@ function maintainStories(stories: readonly EngineStory[], input: EngineInput, cf
   const closures: string[] = [];
   const maintained = stories.map(story => {
     const contributingSourceFailed = story.itemFacts.some(item => !item.removed && input.failedSourceIds.has(item.sourceId));
-    const lifetime = advanceLifetime({ ...story, contributingSourceFailed }, activityEvents(story, previous.get(story.id), now), now, cfg);
+    const events = activityEvents(story, previous.get(story.id), now);
+    const lifetime = advanceLifetime({ ...story, contributingSourceFailed }, events, now, cfg);
     if (lifetime.bump) bumps.push({ storyId: story.id, reason: lifetime.bump });
     if (lifetime.closed && story.state === 'active') closures.push(story.id);
-    return { ...story, lastActivityAt: lifetime.lastActivityAt, state: lifetime.closed ? 'closed' as const : 'active' as const };
+    return { ...story, ...(events.some(event => event.kind === 'new_item') ? { lastItemJoinedAt: now } : {}), lastActivityAt: lifetime.lastActivityAt, state: lifetime.closed ? 'closed' as const : 'active' as const };
   });
   return { stories: maintained, bumps, closures };
 }
@@ -161,26 +167,29 @@ function scoreStories(stories: readonly EngineStory[], baselines: readonly Basel
   });
 }
 
-function publication(stories: readonly EngineStory[], scores: EngineResult['scores'], cfg: Config): Pick<EngineResult, 'publish' | 'candidates' | 'summaryNeeds'> {
+function publication(stories: readonly EngineStory[], scores: EngineResult['scores'], cfg: Config, now: Ms): Pick<EngineResult, 'candidates' | 'summaryNeeds'> {
   const byId = new Map(stories.map(story => [story.id, story]));
-  const publish: string[] = [];
   const candidates: EngineResult['candidates'][number][] = [];
-  const checkBar = Math.min(cfg.relevance.checkBar, cfg.publish.bar);
   const summaryNeeds: EngineResult['summaryNeeds'][number][] = [];
-  for (const score of [...scores].sort((a, b) => b.hot - a.hot || compareIds(a.storyId, b.storyId))) {
-    const story = byId.get(score.storyId)!;
-    if (!story.published && !story.pinned) {
-      if (!story.hidden && score.hot >= checkBar) {
-        candidates.push({ storyId: story.id, hot: score.hot, relevant: score.relevant });
-      }
-      continue;
+  for (const { storyId, hot } of [...scores].sort((a, b) => b.hot - a.hot || compareIds(a.storyId, b.storyId))) {
+    const story = byId.get(storyId)!;
+    if (story.hidden) continue;
+    if (story.published) {
+      const sourcesNow = story.itemFacts.filter(item => !item.removed && !item.trackedOnly).map(item => item.publisher ?? item.sourceId);
+      const need = publishedSummaryNeed({ ...story, active: true, sourcesAtSummary: story.summarySources, sourcesNow });
+      if (need) summaryNeeds.push({ storyId, need });
+    } else if (story.pinned ? story.selectedAt === undefined || cfg.publish.live
+      : story.selectedAt === undefined && (hot >= cfg.publish.bar || needsSafetyRecheck(story, now) ||
+        Math.max(story.createdAt, story.lastItemJoinedAt ?? 0) >= now - SELECTION_WINDOW_MS)) {
+      candidates.push({ storyId, hot });
     }
-    const sourcesNow = story.itemFacts.filter(item => !item.removed && !item.trackedOnly).map(item => item.publisher ?? item.sourceId);
-    const decision = decidePublication({ ...story, ...score, active: true, sourcesAtSummary: story.summarySources, sourcesNow }, cfg);
-    if (decision.publishNow) publish.push(story.id);
-    if (decision.summaryNeed) summaryNeeds.push({ storyId: story.id, need: decision.summaryNeed });
   }
-  return { publish, candidates, summaryNeeds };
+  return { candidates, summaryNeeds };
+}
+
+function needsSafetyRecheck(story: EngineStory, now: Ms): boolean {
+  return story.safetySigns !== undefined && story.safetySigns >= SAFETY_FAIL_SIGNS &&
+    now - story.createdAt < SAFETY_LAST_RECHECK_MS && story.itemFacts.some(item => item.repo && !item.removed);
 }
 
 function compareIds(a: string, b: string): number {
@@ -193,5 +202,5 @@ export function advance(input: EngineInput, cfg: Config, now: Ms): EngineResult 
   const baselines = fitBaselines(input.baselineSamples, input.baselineKeys, now, cfg);
   const scores = scoreStories(lifetime.stories, baselines, cfg, now);
   return { ...grouping, bumps: lifetime.bumps, closures: lifetime.closures, baselines, scores,
-    ...publication(lifetime.stories, scores, cfg) };
+    ...publication(lifetime.stories, scores, cfg, now) };
 }

@@ -15,7 +15,7 @@ import { embedStage } from './stages/embed.js';
 import type { Embedder } from '../ports/embedder.js';
 import { matchStage } from './stages/match.js';
 import { scoreStage, type ScoreOptions } from './stages/score.js';
-import { maintainStage } from './stages/maintain.js';
+import { maintainStage, type MaintainOptions } from './stages/maintain.js';
 import { summarizeStage, type SummarizeOptions } from './stages/summarize.js';
 
 export type { RunStage } from '../store/runs.js';
@@ -34,6 +34,7 @@ type Stage = (ctx: RunContext) => Promise<void>;
 export interface RunOptions {
   summarizers?: SummarizeOptions;
   relevance?: ScoreOptions;
+  maintenance?: MaintainOptions;
   embedder?: Embedder;
   fetchImpl?: FetchImplementation;
   clock?: () => number;
@@ -88,7 +89,8 @@ export async function runPipeline(event: RunTrigger, env: Env, options: RunOptio
     for (const stage of remaining) {
       const execute = options.stages?.[stage] ?? (stage === 'summarized' && options.summarizers
         ? (ctx: RunContext) => summarizeStage(ctx, options.summarizers) : stage === 'embedded' && options.embedder
-        ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : stage === 'scored' && options.relevance
+        ? (ctx: RunContext) => embedStage(ctx, { embedder: options.embedder }) : stage === 'maintained' && options.maintenance
+        ? (ctx: RunContext) => maintainStage(ctx, options.maintenance) : stage === 'scored' && options.relevance
         ? (ctx: RunContext) => scoreStage(ctx, options.relevance) : defaultStages[stage]) ?? emptyStage;
       current = stage;
       const startedAt = clock();

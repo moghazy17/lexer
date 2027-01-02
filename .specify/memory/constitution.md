@@ -1,4 +1,13 @@
 <!--
+Sync Impact Report (2.2.0, 2027-01-01)
+- Version change: 2.1.0 → 2.2.0 (MINOR: what happens to the Relevance check at the Haiku cap)
+- Modified principles:
+  - V: at the cap, new Stories are not Published until budget is back, except Pinned ones;
+    the free check no longer stands in (ADR-0013)
+- Added sections: none; removed sections: none
+- Templates: ✅ plan-template.md, spec-template.md, tasks-template.md (no change needed)
+- Follow-up: none
+
 Sync Impact Report (2.1.0, 2026-12-28)
 - Version change: 2.0.0 → 2.1.0 (MINOR: Principles V and VI expanded for the Haiku Relevance check)
 - Modified principles:
@@ -124,7 +133,8 @@ while every task was ticked and every test passed.
   - Amazon SES: monthly send count tracked, sends stopped at a configured limit
 - Hitting a cap MUST degrade gracefully, never fail:
   - Summaries: Haiku → Workers AI gemma → Headline and links only
-  - Relevance check: Haiku → the free check (ADR-0011)
+  - Relevance check: Haiku → no new Story is Published until budget is back, except Pinned ones;
+    the pipeline keeps collecting (ADR-0013)
   - X: skipped until the next month
 - New paid services or plan upgrades require an ADR with a cost estimate.
 
@@ -213,4 +223,4 @@ Rationale: one person runs this. Every extra moving part costs time and money.
 - Every plan's Constitution Check MUST list each principle as pass or justified violation.
 - Violations go in Complexity Tracking with the simpler alternative that was rejected.
 
-**Version**: 2.1.0 | **Ratified**: 2026-10-24 | **Last Amended**: 2026-12-28
+**Version**: 2.2.0 | **Ratified**: 2026-10-24 | **Last Amended**: 2027-01-01

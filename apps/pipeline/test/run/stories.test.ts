@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { loadEngineInput } from '../../src/store/stories.js';
-import { finishRelevance, loadRelevanceCandidates, saveRelevanceVerdict } from '../../src/store/relevance.js';
+import { finishRelevance, loadCheckItems, loadScoreCheckpoint, loadSelectionSources, saveVerdictWave } from '../../src/store/relevance.js';
 import { matchStage } from '../../src/run/stages/match.js';
 import { persistFetchResult } from '../../src/store/items.js';
 import { embedStage } from '../../src/run/stages/embed.js';
@@ -9,7 +9,7 @@ import { context, day, embedder, item, now, reset, story } from '../fixtures/vec
 
 beforeEach(reset);
 
-it('checkpoints candidates, marks a joined Story stale and records a Pin publication in the match transaction', async () => {
+it('checkpoints candidates, marks a joined Story stale and records a Pin candidate in the match transaction', async () => {
   await story('existing', { url: 'https://example.test/release' });
   await story('pinned', { pinned: true });
   await item('arrival', { url: 'https://example.test/release' });
@@ -19,11 +19,11 @@ it('checkpoints candidates, marks a joined Story stale and records a Pin publica
   const row = await env.DB.prepare("SELECT stage, stats FROM runs WHERE id = 'run'").first<{ stage: string; stats: string }>();
   expect(row?.stage).toBe('matched');
   expect(JSON.parse(row!.stats)).toMatchObject({
-    candidates: [{ storyId: 'existing', hot: 1.5, relevant: true }], storiesPublished: 1,
+    candidates: [{ storyId: 'existing', hot: 1.5 }, { storyId: 'pinned', hot: 1.5 }], storiesPublished: 0,
   });
   expect((await env.DB.prepare('SELECT id, verdict_stale, published_at, published_by FROM stories ORDER BY id').all()).results).toEqual([
     { id: 'existing', verdict_stale: 1, published_at: null, published_by: null },
-    { id: 'pinned', verdict_stale: 0, published_at: now, published_by: 'pin' },
+    { id: 'pinned', verdict_stale: 0, published_at: null, published_by: null },
   ]);
 });
 
@@ -38,18 +38,24 @@ it('rechecks candidate eligibility and only appends summary needs for Stories it
     env.DB.prepare("UPDATE stories SET published_at = 1 WHERE id = 'published'"),
   ]);
   const ctx = context();
-  const candidateScores = ids.map(storyId => ({ storyId, hot: 2, relevant: true }));
+  const candidateScores = ids.map(storyId => ({ storyId, hot: 2 }));
   ctx.stats.candidates = candidateScores;
   ctx.stats.storiesPublished = 1;
   ctx.stats.summaryNeeds = [{ storyId: 'pinned', need: 'first' }];
-  const { candidates } = await loadRelevanceCandidates(env.DB, candidateScores, now);
-  expect(candidates.map(({ storyId, items }) => [storyId, items.map(item => item.id)])).toEqual([['visible', ['visible']]]);
-  await saveRelevanceVerdict(env.DB, 'visible', now, { score: 90, scoreVersion: 'v', version: 'v', stale: false, failures: 0 });
-  await finishRelevance(ctx, ids.map(storyId => ({ storyId, by: 'haiku' })));
+  await env.DB.prepare("UPDATE runs SET stage = 'matched', stats = ? WHERE id = ?").bind(JSON.stringify(ctx.stats), ctx.runId).run();
+  const { candidates } = await loadScoreCheckpoint(env.DB, ctx.runId, true);
+  expect(candidates.map(({ storyId }) => storyId)).toEqual(['pinned', 'visible']);
+  const items = await loadCheckItems(env.DB, ['visible'], 1);
+  expect(items.get('visible')?.map(item => item.id)).toEqual(['visible']);
+  await saveVerdictWave(env.DB, ctx.runId, now, { noAnswerStoryIds: [], pendingVerdicts: [{ storyId: 'visible',
+    verdict: { answer: { kind: 'find', score: 90, unsafe: false }, scoreVersion: 'v', version: 'v', unsafe: false, stale: false, failures: 0 },
+  }] });
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('publish.live', '1', ?)").bind(now).run();
+  await finishRelevance(ctx, ids.map(storyId => ({ storyId, reason: 'find', headline: 'Release' })), true);
   const row = await env.DB.prepare("SELECT stage, stats FROM runs WHERE id = 'run'").first<{ stage: string; stats: string }>();
   expect(row?.stage).toBe('scored');
   expect(JSON.parse(row!.stats)).toMatchObject({
-    storiesPublished: 2, summaryNeeds: [{ storyId: 'pinned', need: 'first' }, { storyId: 'visible', need: 'first' }],
+    storiesPublished: 1, summaryNeeds: [{ storyId: 'pinned', need: 'first' }, { storyId: 'visible', need: 'first' }],
   });
   expect(await env.DB.prepare("SELECT published_at, published_by, verdict_score, verdict_at FROM stories WHERE id = 'visible'").first())
     .toEqual({ published_at: now, published_by: 'haiku', verdict_score: 90, verdict_at: now });
@@ -115,4 +121,27 @@ it('loads every arrival when the Items come back in several pages', async () => 
   for (const id of ['a', 'b', 'c', 'd', 'e']) await item(id, { at: now - 60_000 });
   const loaded = await loadEngineInput(env.DB, { now, cfg: context().cfg, runId: 'run', itemPageSize: 2 });
   expect(loaded.arrivals.map(arrival => arrival.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+});
+
+it('counts daily selections by the recorded reason after the Admin changes a Pin', async () => {
+  await story('find', { pinned: true });
+  await story('pin');
+  await env.DB.batch([
+    env.DB.prepare("UPDATE stories SET selected_at = ?, selected_as = 'find' WHERE id = 'find'").bind(now),
+    env.DB.prepare("UPDATE stories SET selected_at = ?, selected_as = 'pin', verdict_kind = 'find' WHERE id = 'pin'").bind(now),
+  ]);
+  const { selectedToday } = await loadSelectionSources(env.DB, [], now);
+  expect(selectedToday.map(({ storyId, kind }) => [storyId, kind]).sort()).toEqual([['find', 'find'], ['pin', 'pin']]);
+});
+
+it('dates a join by its Bump when the Item waited for an embedding first', async () => {
+  const joinedAt = now - 67 * 3_600_000;
+  await story('waited', { at: now - 73 * 3_600_000 });
+  await env.DB.batch([
+    env.DB.prepare("UPDATE stories SET last_activity_at = ? WHERE id = 'waited'").bind(joinedAt),
+    env.DB.prepare("INSERT INTO bumps (story_id, run_id, at, reason, sources) VALUES ('waited', ?, ?, 'new_item', '[]')").bind(context().runId, joinedAt),
+  ]);
+  const ctx = context();
+  await matchStage(ctx);
+  expect((ctx.stats.candidates as { storyId: string }[]).map(({ storyId }) => storyId)).toEqual(['waited']);
 });

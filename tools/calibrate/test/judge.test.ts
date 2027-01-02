@@ -103,7 +103,7 @@ describe('metrics', () => {
 
   it('reports each half, the total and every Item without its prompt', () => {
     const report = judgeReport([row('a', true, scored(90)), row('b', false, scored(10)), row('c')], { experiment: { thinking: 'adaptive' }, passMark: 40, maxUsd: 1 });
-    expect(report).toMatchObject({ model: RELEVANCE_REQUEST_OPTIONS.model, experiment: { thinking: 'adaptive', maxTokens: 64 }, passMark: 40, maxUsd: 1 });
+    expect(report).toMatchObject({ model: RELEVANCE_REQUEST_OPTIONS.model, experiment: { thinking: 'adaptive', maxTokens: 80 }, passMark: 40, maxUsd: 1 });
     expect(report.total).toMatchObject({ items: 3, scored: 2, notCalled: 1 });
     expect(report.halves.tune.items + report.halves.check.items).toBe(3);
     expect(report.items.map(({ label: { itemId } }) => itemId)).toEqual(['a', 'b', 'c']);
@@ -115,11 +115,11 @@ describe('answers', () => {
   const usage = { input_tokens: 600, cache_read_input_tokens: 12, cache_creation_input_tokens: null, output_tokens: 8 };
 
   it('keeps a refusal apart from other unusable answers and takes only end_turn with a valid score', () => {
-    expect(scoreAnswer({ text: '{"score": 92}', stop_reason: 'end_turn', costUsd: 0.0001 }, usage, 1))
+    expect(scoreAnswer({ text: '{"kind":"find","score":92,"unsafe":false}', stop_reason: 'end_turn', costUsd: 0.0001 }, usage, 1))
       .toEqual({ kind: 'score', score: 92, costUsd: 0.0001, inputTokens: 612, outputTokens: 8, retries: 1 });
-    expect(scoreAnswer({ text: '{"score": 92}', stop_reason: 'refusal', costUsd: 0.0001 }, usage)).toMatchObject({ kind: 'refusal', costUsd: 0.0001 });
-    expect(scoreAnswer({ text: '{"score": 92}', stop_reason: 'max_tokens', costUsd: 0.0001 }, usage)).toMatchObject({ kind: 'unusable', reason: 'max_tokens', costUsd: 0.0001 });
-    expect(scoreAnswer({ text: '{"score": 101}', stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Haiku answer did not contain a valid score', inputTokens: 612 });
+    expect(scoreAnswer({ text: '{"kind":"find","score":92,"unsafe":false}', stop_reason: 'refusal', costUsd: 0.0001 }, usage)).toMatchObject({ kind: 'refusal', costUsd: 0.0001 });
+    expect(scoreAnswer({ text: '{"kind":"find","score":92,"unsafe":false}', stop_reason: 'max_tokens', costUsd: 0.0001 }, usage)).toMatchObject({ kind: 'unusable', reason: 'max_tokens', costUsd: 0.0001 });
+    expect(scoreAnswer({ text: '{"score": 101}', stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Haiku answer did not contain a valid verdict', inputTokens: 612 });
     expect(scoreAnswer({ text: '{', stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Haiku answer was invalid JSON' });
     expect(scoreAnswer({ text: undefined, stop_reason: 'end_turn', costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Haiku response did not contain text' });
     expect(scoreAnswer({ text: '{"score": 5}', stop_reason: undefined, costUsd: undefined }, usage)).toMatchObject({ kind: 'unusable', reason: 'Unexpected Haiku stop reason' });
@@ -136,7 +136,7 @@ describe('request', () => {
   const prompt = { system: 'Score the Story.', user: 'Item about a release' };
 
   it('sends the production options, and only the two experiment options change them', () => {
-    expect(relevanceRequest(prompt, {})).toEqual({ ...prompt, model: RELEVANCE_REQUEST_OPTIONS.model, schema: RELEVANCE_ANSWER_SCHEMA, maxTokens: 64,
+    expect(relevanceRequest(prompt, {})).toEqual({ ...prompt, model: RELEVANCE_REQUEST_OPTIONS.model, schema: RELEVANCE_ANSWER_SCHEMA, maxTokens: 80,
       thinking: { type: 'disabled' }, effort: 'low', cacheSystemPrompt: false });
     expect(relevanceRequest(prompt, { thinking: 'adaptive', maxTokens: 1024 })).toEqual({ ...prompt, model: RELEVANCE_REQUEST_OPTIONS.model, schema: RELEVANCE_ANSWER_SCHEMA,
       maxTokens: 1024, thinking: { type: 'adaptive' }, effort: 'low', cacheSystemPrompt: false });
@@ -204,7 +204,7 @@ describe('spend stop', () => {
 describe('call', () => {
   const credentials = { account: 'account', gatewayId: 'gateway', apiKey: 'test-anthropic-key', gatewayToken: 'test-gateway-token' };
   const request = relevanceRequest({ system: 'Score the Story.', user: 'Item about a release' }, {});
-  const reply = { content: [{ type: 'text', text: '{"score": 92}' }], stop_reason: 'end_turn',
+  const reply = { content: [{ type: 'text', text: '{"kind":"find","score":92,"unsafe":false}' }], stop_reason: 'end_turn',
     usage: { input_tokens: 619, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 8 } };
 
   /** A gateway that answers with these statuses in turn; the last one stands. */
@@ -232,7 +232,7 @@ describe('call', () => {
     const { fetch, bodies } = gateway([503, 429, 200]);
     expect(await settle(haikuCall({ ...credentials, fetch }))).toMatchObject({ kind: 'score', score: 92, retries: 2, inputTokens: 619, outputTokens: 8 });
     expect(bodies).toHaveLength(3);
-    expect(bodies[0]).toMatchObject({ url: 'https://gateway.ai.cloudflare.com/v1/account/gateway/anthropic/v1/messages', body: { model: RELEVANCE_REQUEST_OPTIONS.model, max_tokens: 64 } });
+    expect(bodies[0]).toMatchObject({ url: 'https://gateway.ai.cloudflare.com/v1/account/gateway/anthropic/v1/messages', body: { model: RELEVANCE_REQUEST_OPTIONS.model, max_tokens: 80 } });
   });
 
   it('prices a score from the usage of the final response', async () => {

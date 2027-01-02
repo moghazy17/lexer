@@ -131,8 +131,12 @@ function loadRuns(db: DatabaseSync): DumpRun[] {
 function loadDumpConfig(db: DatabaseSync): Config {
   const settings = (db.prepare('SELECT key, value FROM settings').all() as Row[])
     .map(row => ({ key: text(row, 'key'), value: text(row, 'value') }));
-  // Dumps written before the Haiku Relevance check lack these three settings.
-  for (const key of ['relevance.check_bar', 'relevance.pass_mark', 'relevance.max_checks_per_run'] as const) {
+  // Older dumps predate the Haiku Relevance check or the Find and Safety check settings.
+  for (const key of [
+    'relevance.max_checks_per_run', 'relevance.news_mark',
+    'publish.live', 'publish.finds_per_day', 'publish.finds_per_source', 'publish.papers_per_day', 'publish.find_mark', 'publish.news_per_day',
+    'safety.min_account_days', 'safety.min_stars', 'safety.max_forks', 'safety.max_followers',
+  ] as const) {
     if (!settings.some(row => row.key === key)) settings.push({ key, value: JSON.stringify(seedSettings[key]) });
   }
   return configFromSettings(settings);

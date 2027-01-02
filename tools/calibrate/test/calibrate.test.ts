@@ -9,13 +9,20 @@ import { axis, DAY, DumpFixture, HOUR, START } from './fixture.js';
 const point: GridPoint = { tMatch: 0.8, tAnchor: 0.7, relevanceThreshold: 0, mapKnots: [[0, 0], [2, 0.35], [5, 1.4], [6, 1.5]], mapPreset: 'baseline', publishBar: 1, rssContribution: 0.9 };
 const since = START - 1;
 
-it('fills missing Haiku Relevance check settings in older dumps and preserves recorded settings', () => {
+it('fills missing Relevance check, Find and Safety check settings in older dumps and preserves recorded settings', () => {
   const { db } = new DumpFixture();
-  db.exec("DELETE FROM settings WHERE key IN ('relevance.check_bar', 'relevance.pass_mark', 'relevance.max_checks_per_run')");
-  expect(loadDump(db).config.relevance).toMatchObject({ checkBar: 1, passMark: 50, maxChecksPerRun: 40 });
+  db.exec(`DELETE FROM settings WHERE key IN ('relevance.check_bar', 'relevance.pass_mark', 'relevance.max_checks_per_run', 'relevance.news_mark')
+    OR (key LIKE 'publish.%' AND key <> 'publish.bar') OR key LIKE 'safety.%'`);
+  const { config } = loadDump(db);
+  expect(config.relevance).toMatchObject({ maxChecksPerRun: 40, newsMark: 60 });
+  expect(config.publish).toMatchObject({ live: false, findsPerDay: 20, findsPerSource: 12, papersPerDay: 2, findMark: 55, newsPerDay: 3 });
+  expect(config.safety).toEqual({ minAccountDays: 90, minStars: 100, maxForks: 2, maxFollowers: 3 });
 
-  db.exec("INSERT INTO settings (key, value, updated_at) VALUES ('relevance.max_checks_per_run', '0', 0)");
-  expect(loadDump(db).config.relevance.maxChecksPerRun).toBe(0);
+  db.exec(`INSERT INTO settings (key, value, updated_at) VALUES ('relevance.max_checks_per_run', '0', 0),
+    ('publish.finds_per_day', '8', 0)`);
+  const recorded = loadDump(db).config;
+  expect(recorded.relevance.maxChecksPerRun).toBe(0);
+  expect(recorded.publish.findsPerDay).toBe(8);
 });
 
 function replayOne(fixture: DumpFixture, overrides: Partial<GridPoint> = {}): PointOutcome {
