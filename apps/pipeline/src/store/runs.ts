@@ -55,10 +55,12 @@ export async function acquireRun(db: D1Database, trigger: RunTrigger, now: numbe
 }
 
 export async function checkpointRun(db: D1Database, lease: RunLease, stage: RunStage, now: number): Promise<void> {
-  const result = await db.prepare(`UPDATE runs SET stage = ?, stats = ?
-    WHERE id = ? AND status = 'running' AND lease_until = ? AND lease_until > ?`)
+  const result = await db.prepare(`UPDATE runs SET stage = ?1,
+    stats = CASE WHEN ?1 = 'summarized' THEN json_remove(?2, '$.summaryProgress') ELSE ?2 END
+    WHERE id = ?3 AND status = 'running' AND lease_until = ?4 AND lease_until > ?5`)
     .bind(stage, JSON.stringify(lease.stats), lease.runId, lease.leaseUntil, now).run();
   if (result.meta.changes !== 1) throw new Error(`run lease lost: ${lease.runId}`);
+  if (stage === 'summarized') delete lease.stats.summaryProgress;
 }
 
 export async function finishRun(db: D1Database, lease: RunLease, now: number): Promise<void> {

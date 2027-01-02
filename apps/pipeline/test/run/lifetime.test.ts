@@ -4,6 +4,8 @@ import settings from '../../seed/settings.json';
 import { runPipeline } from '../../src/run/runPipeline.js';
 import { matchStage } from '../../src/run/stages/match.js';
 import { maintainStage } from '../../src/run/stages/maintain.js';
+import { periodFor } from '../../src/domain/budget.js';
+import { GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL } from '../../src/ports/summarizer.js';
 import { context, day, embedder, item, now, reset, story, offlineSummarizers } from '../fixtures/vectors/setup.js';
 
 beforeEach(reset);
@@ -45,11 +47,13 @@ async function pipelineFixture(): Promise<void> {
   await env.DB.batch(Object.entries(settings).map(([key, value]) => env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
     .bind(key, JSON.stringify(key === 'publish.live' ? 1 : value), now)));
 }
-async function state(): Promise<unknown[]> {
-  const tables = ['items', 'item_embeddings', 'stories', 'story_keys', 'bumps', 'baselines', 'spend'];
+async function state() {
+  const tables = ['items', 'item_embeddings', 'stories', 'story_keys', 'bumps', 'baselines'];
   const rows = await Promise.all(tables.map(async table => (await env.DB.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()).results));
   // summarized_at is the wall-clock time of the summary attempt; a resumed summarize really runs later.
-  return rows.map(table => table.map(({ summarized_at: _attemptedAt, ...row }) => row));
+  const spend = await env.DB.prepare('SELECT * FROM spend ORDER BY period, service')
+    .all<{ period: string; service: string; spent: number }>();
+  return { rows: rows.map(table => table.map(({ summarized_at: _attemptedAt, ...row }) => row)), spend: spend.results };
 }
 it('resumes a throwing stage after matched with exactly the uninterrupted grouping, Bumps, scores and publication', async () => {
   const options = { clock: () => now, embedder, summarizers: offlineSummarizers,
@@ -61,7 +65,13 @@ it('resumes a throwing stage after matched with exactly the uninterrupted groupi
   await expect(runPipeline({ scheduledTime: now }, env, { ...options, stages: { ...options.stages, scored: async () => { throw new Error('crash after matched'); } } }))
     .rejects.toThrow('crash after matched');
   await runPipeline({ scheduledTime: now }, env, { ...options, clock: () => now + day });
-  expect(await state()).toEqual(uninterrupted);
+  const resumed = await state();
+  const workersAi = uninterrupted.spend.find(row => row.service === 'workers_ai' && row.period === periodFor('workers_ai', now))!;
+  const estimate = GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL;
+  expect(resumed).toEqual({ ...uninterrupted, spend: [
+    ...uninterrupted.spend.map(row => row === workersAi ? { ...row, spent: row.spent - estimate } : row),
+    { ...workersAi, period: periodFor('workers_ai', now + day), spent: estimate },
+  ] });
   expect((await env.DB.prepare('SELECT story_id, reason FROM bumps').all()).results).toEqual([{ story_id: 'existing', reason: 'new_item' }]);
   const stats = await env.DB.prepare("SELECT stats FROM runs WHERE id != 'run'").first<{ stats: string }>();
   expect(JSON.parse(stats!.stats)).toMatchObject({ storiesBumped: 1, storiesPublished: 1, summaryNeeds: [{ storyId: 'existing', need: 'first' }] });

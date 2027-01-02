@@ -8,7 +8,8 @@ import { runPipeline } from '../../src/run/runPipeline.js';
 import { Http } from '../../src/sources/http.js';
 import tweets from '../fixtures/x/tweets.json';
 import user from '../fixtures/x/user.json';
-import { HaikuSummarizer, ModelError } from '../../src/ports/summarizer.js';
+import { GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, HaikuSummarizer, ModelError } from '../../src/ports/summarizer.js';
+import { SUMMARY_REQUEST_VERSION } from '../../src/domain/summaryPrompt.js';
 import { context, now, reset, story, item, embedder } from '../fixtures/vectors/setup.js';
 import settings from '../../seed/settings.json';
 
@@ -153,7 +154,8 @@ it('refuses X partway through a run, records actual cost, preserves the streak a
 it('uses links-only when fallback validation fails and still tries fallback for the next Story', async () => {
   await story('a'); await story('b');
   await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
-  await env.DB.prepare("UPDATE stories SET summary_failures = 2 WHERE id = 'a'").run();
+  await env.DB.prepare(`UPDATE stories SET summary_failures = 2, summary_failure_version = ?,
+    summary_failure_sources = '["Lab"]' WHERE id = 'a'`).bind(SUMMARY_REQUEST_VERSION).run();
   await env.DB.prepare("INSERT INTO spend (period, service, spent, cap) VALUES ('2026-10', 'haiku', 3, 3)").run();
   const ctx = context(); ctx.stats.summaryNeeds = ['a', 'b'].map(storyId => ({ storyId, need: 'first' }));
   let attempts = 0;
@@ -186,7 +188,7 @@ it.each(['error', 'daily cap'] as const)('drops to links-only when fallback is u
     return { raw, costUsd: 0, neurons: 100 };
   } } });
   expect(await env.DB.prepare('SELECT summary, summary_mode FROM stories').first()).toEqual({ summary: null, summary_mode: 'links_only' });
-  expect(ctx.stats.spend).toMatchObject({ workers_ai: reason === 'daily cap' ? 8000 : 0 });
+  expect(ctx.stats.spend).toMatchObject({ workers_ai: reason === 'daily cap' ? 8000 : GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL });
 });
 
 it('reserves fallback Neurons below 80 percent and defers embeddings at 95 percent until the next UTC day', async () => {

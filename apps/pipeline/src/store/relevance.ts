@@ -26,10 +26,10 @@ interface CandidateRow extends CandidateScore {
 export type RelevanceCandidate = CandidateRow & { verdict: StoredVerdict; repoKeys: string[] };
 export type CheckItem = RelevanceItem & { storyId: string; sourceKind: SourceKind; hfModel: string | null };
 
-const liveSetting = `COALESCE((SELECT CASE WHEN json_valid(value)
+export const liveSetting = `COALESCE((SELECT CASE WHEN json_valid(value)
   THEN json_type(value) IN ('integer', 'real') AND json_extract(value, '$') = 1 ELSE 0 END
   FROM settings WHERE key = 'publish.live'), 0)`;
-const eligibleWhenLive = (live: string) => `s.state = 'active' AND s.hidden = 0 AND s.merged_into IS NULL AND s.published_at IS NULL
+export const eligibleWhenLive = (live: string) => `s.state = 'active' AND s.hidden = 0 AND s.merged_into IS NULL AND s.published_at IS NULL
   AND (s.selected_at IS NULL OR (s.pinned = 1 AND ${live} AND (${liveSetting})))`;
 
 export async function loadScoreCheckpoint(db: D1Database, runId: string, live: boolean) {
@@ -162,6 +162,10 @@ export async function loadHeadlineItems(db: D1Database, ids: readonly string[]):
 
 type SelectionRow = StorySelection & { headline?: string; heldForHeadline?: boolean };
 
+export const safeToPublish = (failSigns: string) => `s.verdict_unsafe = 0 AND (
+  s.safety_at IS NOT NULL AND s.safety_signs < ${failSigns} OR NOT EXISTS (
+    SELECT 1 FROM items repo_item WHERE repo_item.story_id = s.id AND repo_item.removed_at IS NULL AND repo_item.repo IS NOT NULL))`;
+
 const selections = (failSigns: string) => `WITH eligible AS (
   SELECT s.id, s.summary_mode, p.key AS priority, i.source_id AS sourceId, json_extract(p.value, '$.reason') AS reason,
     CASE WHEN trim(s.headline) <> '' THEN s.headline ELSE NULLIF(trim(json_extract(p.value, '$.headline')), '') END AS headline,
@@ -169,8 +173,7 @@ const selections = (failSigns: string) => `WITH eligible AS (
   FROM json_each(?2) p JOIN stories s ON s.id = json_extract(p.value, '$.storyId')
   JOIN items i ON i.id = s.anchor_item_id
   WHERE ${eligibleWhenLive('?3')} AND s.pinned = (json_extract(p.value, '$.reason') = 'pin')
-    AND s.verdict_unsafe = 0 AND (s.safety_at IS NOT NULL AND s.safety_signs < ${failSigns}
-      OR NOT EXISTS (SELECT 1 FROM items repo_item WHERE repo_item.story_id = s.id AND repo_item.removed_at IS NULL AND repo_item.repo IS NOT NULL))
+    AND ${safeToPublish(failSigns)}
 ), selected AS (SELECT * FROM eligible WHERE NOT COALESCE(held, 0) AND (NOT live OR headline IS NOT NULL) ORDER BY priority)`;
 
 export async function finishRelevance(
@@ -202,6 +205,8 @@ export async function finishRelevance(
           SELECT value FROM json_each(?5)
           UNION ALL
           SELECT json_object('storyId', id, 'need', 'first') FROM selected WHERE live AND summary_mode IN ('none', 'links_only')
+          UNION ALL
+          SELECT json_object('storyId', id, 'need', 'held', 'reason', reason) FROM eligible WHERE live AND held AND headline IS NULL
         )))
       WHERE id = ?1 RETURNING stats`)
       .bind(runId, rows, Number(live), JSON.stringify(finalStats), JSON.stringify(stats.summaryNeeds ?? []),

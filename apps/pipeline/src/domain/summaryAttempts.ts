@@ -27,9 +27,11 @@ function currentState(state: SummaryAttemptState, { sources, version }: SummaryA
   return newSources.size >= 2 ? empty : state;
 }
 
-export function chooseSummaryAttempt(state: SummaryAttemptState, context: SummaryAttemptContext): SummaryAttempt {
+export function chooseSummaryAttempt(
+  state: SummaryAttemptState, context: SummaryAttemptContext, haiku: 'available' | 'unavailable' = 'available',
+): SummaryAttempt {
   const { haikuFailures, fallbackFailures } = currentState(state, context);
-  if (haikuFailures < failureLimit) return 'haiku';
+  if (haiku === 'available' && haikuFailures < failureLimit) return 'haiku';
   return context.need === 'summary' && fallbackFailures < failureLimit ? 'fallback' : 'stop';
 }
 

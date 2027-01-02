@@ -493,3 +493,57 @@ it('ignores a repo key left by a removed Item', async () => {
   await run();
   expect(await status('removed-repo')).toMatchObject({ selected_at: now, published_at: now });
 });
+it.each(['open', 'live off', 'unsafe', 'refilled'] as const)('saves a held Find and checks Publishing at save time (%s)', async scenario => {
+  await story('held');
+  await env.DB.prepare("UPDATE items SET source_id = 'x' WHERE id = 'held'").run();
+  if (scenario === 'refilled') await story('replacement');
+  await setting('publish.finds_per_day', 1);
+  await run(async ({ user }) => ({ reply: { ...pass, score: user.includes('"sourceName":"x"') ? 100 : 80 }, costUsd }), 0, {
+    summarizers: { ...offlineSummarizers, haiku: { mode: 'haiku', async summarize(_input, kind) {
+      if (kind !== 'find') throw new Error('Expected the Find request');
+      if (scenario === 'live off') await setting('publish.live', 0);
+      if (scenario === 'unsafe') await env.DB.prepare("UPDATE stories SET verdict_unsafe = 1 WHERE id = 'held'").run();
+      return { raw: { headline: 'A local tool for development', summary: 'Developers can try the tool on their own machines. It supports offline work.', topic: 'Tools', key_names: [] }, costUsd };
+    } } },
+  });
+  const published = scenario === 'open';
+  expect(await status('held')).toMatchObject({
+    published_at: published ? now : null, published_by: published ? 'haiku' : null,
+    selected_at: published ? now : null, summary_mode: 'haiku', headline: 'A local tool for development',
+  });
+  expect(await stats()).toMatchObject({ storiesPublished: Number(published || scenario === 'refilled'),
+    selected: { find: Number(published || scenario === 'refilled') } });
+});
+it('leaves the second held Find unpublished when both summaries compete for one remaining slot', async () => {
+  for (const id of ['held-a', 'held-b', 'refill']) await story(id);
+  await env.DB.prepare("UPDATE items SET source_id = 'x' WHERE id LIKE 'held-%'").run();
+  await setting('publish.finds_per_day', 2);
+  await run(async ({ user }) => ({ reply: { ...pass, score: user.includes('"sourceName":"x"') ? 100 : 80 }, costUsd }), 3 * slot, {
+    summarizers: { ...offlineSummarizers, haiku: { mode: 'haiku', async summarize() {
+      return { raw: { headline: 'A local tool for development', summary: 'Developers can try the tool on their own machines. It supports offline work.', topic: 'Tools', key_names: [] }, costUsd };
+    } } },
+  });
+  const { results } = await env.DB.prepare("SELECT published_at, selected_as, summary_mode FROM stories WHERE id LIKE 'held-%' ORDER BY id").all();
+  expect(results).toEqual([
+    { published_at: now + 3 * slot, selected_as: 'find', summary_mode: 'haiku' },
+    { published_at: null, selected_as: null, summary_mode: 'haiku' },
+  ]);
+  expect(await stats(3 * slot)).toMatchObject({ storiesPublished: 2, selected: { find: 2, bySource: { x: 1, hn: 1 } } });
+});
+it('resumes a failed summary checkpoint without asking about a held Story again', async () => {
+  await story('held');
+  await env.DB.prepare("UPDATE items SET source_id = 'x' WHERE id = 'held'").run();
+  await env.DB.prepare(`CREATE TRIGGER fail_summary_checkpoint BEFORE UPDATE OF stage ON runs
+    WHEN NEW.stage = 'summarized' BEGIN SELECT RAISE(ABORT, 'summary checkpoint interrupted'); END`).run();
+  const summarize = vi.fn(async () => { throw new ModelError('offline', { costUsd: 0 }); });
+  const options = { summarizers: { ...offlineSummarizers, haiku: { mode: 'haiku' as const, summarize } } };
+  const judge = makeJudge();
+  await expect(run(judge, 0, options)).rejects.toThrow('summary checkpoint interrupted');
+  expect(summarize).toHaveBeenCalledTimes(1);
+  await env.DB.prepare('DROP TRIGGER fail_summary_checkpoint').run();
+  await run(judge, 0, { ...options, clock: () => now + 1000 });
+  expect(summarize).toHaveBeenCalledTimes(1);
+  const completed = await stats();
+  expect(completed.summaries).toMatchObject({ deferred: { haiku: 1, fallback: 1 } });
+  expect(completed).not.toHaveProperty('summaryProgress');
+});
