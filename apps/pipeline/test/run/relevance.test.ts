@@ -158,6 +158,22 @@ it('holds new selections when concurrent reservations reach the Haiku cap', asyn
   expect((await stats()).relevance).toEqual({ asked: 2, answered: 2, find: 2, news: 0, neither: 0, held: 4, unsafe: 0 });
 });
 
+it('selects only Pinned Stories at the Haiku cap, even when every other Story already has a verdict', async () => {
+  await story('checked');
+  await story('pin', { pinned: true });
+  await env.DB.prepare(`UPDATE stories SET verdict_kind = 'find', verdict_score = 90, verdict_version = ?1, verdict_score_version = ?1,
+    verdict_at = ?2 WHERE id = 'checked'`).bind(RELEVANCE_PROMPT_VERSION, now - slot).run();
+  await env.DB.prepare("INSERT INTO spend (period, service, spent, cap) VALUES ('2026-10', 'haiku', 3, 3)").run();
+  const judge = makeJudge();
+  await run(judge);
+  expect(judge).not.toHaveBeenCalled();
+  expect(await status('checked')).toMatchObject({ selected_at: null, published_at: null });
+  expect(await status('pin')).toMatchObject({ published_at: now });
+  await env.DB.prepare("UPDATE spend SET spent = 0 WHERE service = 'haiku'").run();
+  await run(judge, slot);
+  expect(await status('checked')).toMatchObject({ published_at: now + slot });
+});
+
 it('applies a cap refusal beyond the check limit and preserves that decision on resume', async () => {
   for (const id of ['a', 'b', 'c', 'd', 'e', 'rejected']) await story(id);
   await story('pin', { pinned: true });

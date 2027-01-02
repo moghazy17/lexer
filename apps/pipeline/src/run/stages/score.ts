@@ -1,4 +1,4 @@
-import { periodFor } from '../../domain/budget.js';
+import { decide, periodFor } from '../../domain/budget.js';
 import { buildRelevancePrompt, RELEVANCE_PROMPT_VERSION } from '../../domain/relevancePrompt.js';
 import { decideFromReply, decideFromStored, type Reply } from '../../domain/relevanceVerdict.js';
 import { unpublishedSafetyDue, passesSafety } from '../../domain/safety.js';
@@ -13,6 +13,7 @@ import {
   type CheckItem, type RelevanceCandidate, type RelevanceProgress, type SafetySave, type VerdictSave,
 } from '../../store/relevance.js';
 import { RUN_STAGES } from '../../store/runs.js';
+import { readLedger } from '../../store/spend.js';
 import { queueHaikuCapAlert } from '../budgetAlerts.js';
 import { withHaikuBudget } from '../haikuBudget.js';
 import { productionHaikuOptions } from '../productionHaiku.js';
@@ -207,9 +208,16 @@ async function relevanceChecks(ctx: RunContext, candidates: readonly RelevanceCa
   return answered;
 }
 
+// A run that had nothing to ask never sees a refusal, so the ledger decides as well.
+async function haikuCapReached(ctx: RunContext, run: CheckRun): Promise<boolean> {
+  if (run.progress.capPeriod === run.period) return true;
+  const estimate = estimateRelevanceCost({ system: '', user: '' });
+  return !decide(await readLedger(ctx.db, run.period), { service: 'haiku', estimate }, ctx.cfg, ctx.now).allow;
+}
+
 async function selectAndFinish(ctx: RunContext, candidates: readonly RelevanceCandidate[], run: CheckRun, safety: SafetyResults, answered: number) {
   const { startedAt, progress } = run;
-  const capped = progress.capPeriod === run.period;
+  const capped = await haikuCapReached(ctx, run);
   const counts = { asked: answered + progress.noAnswerStoryIds.length, answered, find: 0, news: 0, neither: 0, held: 0, unsafe: 0 };
   const ready = candidates.flatMap(candidate => {
     const decision = decideFromStored(candidate.verdict, RELEVANCE_PROMPT_VERSION);

@@ -133,3 +133,15 @@ it('counts daily selections by the recorded reason after the Admin changes a Pin
   const { selectedToday } = await loadSelectionSources(env.DB, [], now);
   expect(selectedToday.map(({ storyId, kind }) => [storyId, kind]).sort()).toEqual([['find', 'find'], ['pin', 'pin']]);
 });
+
+it('dates a join by its Bump when the Item waited for an embedding first', async () => {
+  const joinedAt = now - 67 * 3_600_000;
+  await story('waited', { at: now - 73 * 3_600_000 });
+  await env.DB.batch([
+    env.DB.prepare("UPDATE stories SET last_activity_at = ? WHERE id = 'waited'").bind(joinedAt),
+    env.DB.prepare("INSERT INTO bumps (story_id, run_id, at, reason, sources) VALUES ('waited', ?, ?, 'new_item', '[]')").bind(context().runId, joinedAt),
+  ]);
+  const ctx = context();
+  await matchStage(ctx);
+  expect((ctx.stats.candidates as { storyId: string }[]).map(({ storyId }) => storyId)).toEqual(['waited']);
+});

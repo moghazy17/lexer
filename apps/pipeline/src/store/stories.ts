@@ -4,6 +4,7 @@ import { identityKeys, type IdentityKey } from '../domain/matching.js';
 import { velocityEvidence } from '../domain/hotScore.js';
 import { normKeyFor } from '../domain/normKey.js';
 import { checkRelevance } from '../domain/relevance.js';
+import { SELECTION_WINDOW_MS } from '../domain/selection.js';
 import type { Arrival, EngineInput, EngineItem, EngineResult, EngineStory } from '../domain/storyEngine.js';
 import type { Config, ItemFacts, NormKey, SourceKind, VelocitySample } from '../domain/types.js';
 import type { RunStats } from './runs.js';
@@ -23,7 +24,7 @@ interface ItemRow {
 type RawItemRow = Omit<ItemRow, 'vector'> & { vector: VectorBlob | null };
 interface StoryRow {
   id: string; state: 'active' | 'closed'; anchor_item_id: string; previous_story_id: string | null;
-  created_at: number; selected_at: number | null; safety_signs: number | null;
+  created_at: number; selected_at: number | null; last_item_joined_at: number | null; safety_signs: number | null;
   last_activity_at: number; closed_at: number | null; hot_score: number; relevant: number;
   relevance_score: number; published_at: number | null; pinned: number; hidden: number;
   merged_into: string | null; summary_mode: EngineStory['summaryMode']; summary_sources: string;
@@ -51,7 +52,7 @@ interface StoryFacts { observations: Map<string, Observation[]>; keys: IdentityK
 function engineStory(row: StoryRow, items: ItemRow[], facts: StoryFacts): EngineStory {
   const anchor = items.find(item => item.id === row.anchor_item_id);
   return { id: row.id, state: row.state, anchorItemId: row.anchor_item_id, previousStoryId: row.previous_story_id ?? undefined,
-    createdAt: row.created_at, safetySigns: row.safety_signs ?? undefined, selectedAt: row.selected_at ?? undefined, lastItemJoinedAt: items.reduce((latest, item) => Math.max(latest, item.first_seen_at), 0),
+    createdAt: row.created_at, safetySigns: row.safety_signs ?? undefined, selectedAt: row.selected_at ?? undefined, lastItemJoinedAt: items.reduce((latest, item) => Math.max(latest, item.first_seen_at), row.last_item_joined_at ?? 0),
     lastActivityAt: row.last_activity_at, closedAt: row.closed_at ?? undefined, hotScore: row.hot_score,
     relevant: row.relevant === 1, relevanceScore: row.relevance_score, published: row.published_at !== null,
     publishedAt: row.published_at ?? undefined, pinned: row.pinned === 1, hidden: row.hidden === 1,
@@ -111,7 +112,10 @@ async function loadRows(db: D1Database, options: LoadOptions) {
   const { now, itemPageSize = ITEM_PAGE_SIZE } = options;
   const cutoff = now - CLOSED_RETENTION_MS;
   return Promise.all([
-    db.prepare(`SELECT * FROM stories WHERE id IN (${eligibleStories}) OR id IN (${matchingArrivalKeys}) ORDER BY id`).bind(cutoff).all<StoryRow>(),
+    // A join counts as activity, so Bumps are read only for Stories active within the selection window.
+    db.prepare(`SELECT s.*, CASE WHEN s.published_at IS NULL AND s.last_activity_at >= ? THEN (
+        SELECT MAX(b.at) FROM bumps b WHERE b.story_id = s.id AND b.reason = 'new_item') END AS last_item_joined_at
+      FROM stories s WHERE id IN (${eligibleStories}) OR id IN (${matchingArrivalKeys}) ORDER BY id`).bind(now - SELECTION_WINDOW_MS, cutoff).all<StoryRow>(),
     loadItemRows(db, now, itemPageSize),
     db.prepare(`SELECT k.* FROM story_keys k WHERE story_id IN (${eligibleStories}) OR story_id IN (${matchingArrivalKeys}) ORDER BY kind, key`).bind(cutoff)
       .all<IdentityKey & { story_id: string }>(),
