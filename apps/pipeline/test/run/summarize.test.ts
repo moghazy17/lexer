@@ -28,7 +28,6 @@ it('excludes tracking-only GitHub Items from the Sources recorded at summary tim
 
 it('classifies model and transport failures without hiding programming errors', async () => {
   expect(isSummarizerUnavailable(Object.assign(new Error('model unavailable'), { name: 'AiError' }))).toBe(true);
-  expect(isSummarizerUnavailable(new Error('Summary deadline exceeded'))).toBe(true);
   expect(isSummarizerUnavailable(new TypeError('bug'))).toBe(false);
   expect(isSummarizerUnavailable(new RangeError('bug'))).toBe(false);
   await story('a'); await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();

@@ -50,7 +50,7 @@ const consecutiveNoAnswerLimit = 3;
 
 export function isSummarizerUnavailable(error: unknown): boolean {
   return error instanceof ModelError || isOptionalInputFailure(error) || (error instanceof Error
-    && (error.name === 'AiError' || error.name.startsWith('AiError_') || error.message === 'Summary deadline exceeded'));
+    && (error.name === 'AiError' || error.name.startsWith('AiError_')));
 }
 
 function estimateHaikuCost(request: SummaryRequest): number {

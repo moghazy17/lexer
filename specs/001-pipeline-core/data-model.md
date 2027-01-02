@@ -137,7 +137,7 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
 | hidden | INTEGER | **Admin** |
 | merged_into | TEXT NULL FK | **Admin** (Merge); a merged Story is treated as closed for matching and its Items' later matches go to the survivor |
 | headline | TEXT NULL | never null on a Story Published since migration 0009 [FR-022a]; an unpublished Story has one only from a Private summary |
-| summary | TEXT NULL | 2 sentences |
+| summary | TEXT NULL | 2 sentences; 2 or 3 for a Find [FR-022e] |
 | topic | TEXT NULL | `Models` \| `Tools` \| `Repos` \| `Security` \| `Industry` |
 | key_names | TEXT NULL | JSON array of strings |
 | summary_mode | TEXT | `none` \| `haiku` \| `fallback` \| `links_only` |

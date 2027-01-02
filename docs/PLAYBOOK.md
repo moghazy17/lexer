@@ -220,8 +220,9 @@ settings only affect new Items: existing Stories stay as they are and stay unpub
 **When:** after A9 · **Where:** Track 1, `specs/001-pipeline-core/tasks.md` T101–T131 · **Who:** delegates build, Claude reviews, you say yes to each production step
 
 1. **PR 1:** Haiku sorts Stories into Finds, Big news and neither. A Safety check stops fake GitHub repos.
-   Lexer selects up to 20 Finds and 3 Big news a day. `publish.live` is 0, so nothing is Published.
-2. **PR 2:** summaries that say what a Find is, what you can do with it and how to start, with capped retries.
+   Lexer selects up to 20 Finds and 3 Big news a day. `publish.live` is 0, so nothing is Published. **Done:** PR #18,
+   live in private since 2027-01-02.
+2. **PR 2 (next):** summaries that say what a Find is, what you can do with it and how to start, with capped retries.
 3. **A private week:** Lexer selects and writes as if live. Claude and a model from another company review
    every selected Story (SC-007b, SC-008a), and the Safety check is tested on 100 new repos (SC-007c).
 4. **You look at one day's list** and say yes or no. Then `publish.live` becomes 1.
