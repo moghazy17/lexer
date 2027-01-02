@@ -24,6 +24,24 @@ export interface SummarizeResult {
 
 export type SummaryCorrection = NonNullable<HaikuRequest['correction']>;
 
+interface SummaryRequest {
+  input: SummaryInput;
+  kind: SummaryKind;
+  correction?: SummaryCorrection;
+}
+
+export function estimateSummaryPromptTokens({ input, kind, correction }: SummaryRequest): number {
+  const prompt = buildPrompt(input, kind);
+  const turns = correction ? correction.previousText + correction.instruction : '';
+  // UTF-8 bytes bound input tokens, with room for message framing.
+  return new TextEncoder().encode(prompt.system + prompt.user + turns).length + (correction ? 512 : 256);
+}
+
+export function estimateFallbackNeurons(request: SummaryRequest): number {
+  return Math.max(GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, Math.ceil((estimateSummaryPromptTokens(request) * GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_INPUT_TOKENS
+    + SUMMARY_MAX_TOKENS * GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS) / 1_000_000));
+}
+
 export interface Summarizer {
   readonly mode: 'haiku' | 'fallback';
   summarize(input: SummaryInput, kind: SummaryKind, correction?: SummaryCorrection): Promise<SummarizeResult>;

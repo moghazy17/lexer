@@ -2,7 +2,8 @@
 
 `tools/calibrate` replays recorded pipeline runs through the pure `storyEngine` and scores candidate
 settings against a hand-labelled set. Use it before launch, and again whenever matching, the Relevance
-check or Publishing looks off. Nothing here touches D1, and only `judge` (section 5) calls the network.
+check or Publishing looks off. The calibration commands leave D1 untouched. The `judge` command
+(section 5) and `summary-trial` command (section 6) call the network.
 
 ## 1. Export the recorded data
 
@@ -129,3 +130,32 @@ tokens and dollars. Unusable answers stay out of the shares.
 
 The wrong-answer report treats Find and Big news as on-topic and neither as off-topic. It lists
 Items from the tune half and prints counts for the check half.
+
+## 6. Compare Story summaries
+
+The trial puts each stored Haiku summary beside the fallback answer and the links-only Headline.
+It reads the Items from a local export, uses the pipeline's summary input builder and validates the
+fallback answer with the same rules as the pipeline. The input builder can fetch README heads,
+model-card heads and top Hacker News comments. Workers AI requests run one at a time with a
+75-second timeout and no retry. Set `CLOUDFLARE_API_TOKEN` in the environment. The Workers AI
+account comes from `account_id` in `apps/pipeline/wrangler.jsonc`.
+
+From the repo root, with the Admin's approval for the calls:
+
+```sh
+npm run summary-trial -- --latest 10 --max-neurons 1500
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--stories` | | Comma-separated Story ids, in comparison order. Unknown ids and Stories without Haiku summaries are skipped and reported |
+| `--latest` | | Number of newest Stories with Haiku summaries, ordered by Story creation time. Private summaries are included. Give exactly one of `--stories` and `--latest` |
+| `--max-neurons` | required | Positive integer. A call starts only if the Neurons used plus its estimate fit within this limit. Unknown usage counts at the pre-call estimate |
+| `--dump` | `tools/calibrate/data/dump.sql` | Path to the D1 export |
+| `--db` | | SQLite file already loaded from the export, opened read-only. Use this in place of `--dump` |
+| `--out` | `tools/calibrate/data/summary-trial-<date-time>.json` | New local JSON file for the full comparison. Keep it on the Admin's machine |
+
+Set the trial limit within the Neurons still available for fallback summaries that UTC day.
+The terminal shows the Headlines, fallback status, counts and Neurons used. Review the JSON for the
+full text. When the trial uses Neurons, it prints the SQL for the Admin to add that usage to
+`spend` for each UTC day. The trial leaves the production ledger and Stories untouched.

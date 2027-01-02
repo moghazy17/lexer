@@ -5,5 +5,5 @@
     "rootDir": "../..",
     "outDir": "../../node_modules/.tsbuild/calibrate"
   },
-  "include": ["src", "test", "../../apps/pipeline/src/domain", "../../apps/pipeline/src/ports/haiku.ts", "../../apps/pipeline/src/ports/relevanceJudge.ts", "../../apps/pipeline/src/sources/http.ts", "../../apps/pipeline/seed/settings.json"]
+  "include": ["src", "test", "../../apps/pipeline/src/domain", "../../apps/pipeline/src/ports/haiku.ts", "../../apps/pipeline/src/ports/relevanceJudge.ts", "../../apps/pipeline/src/ports/summarizer.ts", "../../apps/pipeline/src/ports/embedder.ts", "../../apps/pipeline/src/run/summaryInput.ts", "../../apps/pipeline/src/run/errors.ts", "../../apps/pipeline/src/sources/http.ts", "../../apps/pipeline/seed/settings.json", "../../specs/001-pipeline-core/contracts/summary.schema.json"]
 }

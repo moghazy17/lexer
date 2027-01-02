@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { ModelError, requestHaiku, type HaikuOptions } from '../../../apps/pipeline/src/ports/haiku.js';
 import { parseLabels } from './calibrate.js';
 import { openDump } from './dump.js';
+import { readWranglerConfig } from './wranglerConfig.js';
 import { HALVES, MAX_RETRIES, judgeReport, judgeRows, scoreAnswer, toJudgeRow, usageTokens, wrongAnswers, type JudgeAnswer, type JudgeCall, type JudgeExperiment, type JudgeItemRow, type JudgeMetrics, type JudgeReport } from './judgeMetrics.js';
 
 const CONCURRENCY = 8;
@@ -12,7 +13,6 @@ const TIMEOUT_MS = 20_000;
 const RETRY_PAUSE_MS = 1_000;
 const DEFAULT_DUMP = 'tools/calibrate/data/dump.sql';
 const RESULT_DIR = 'tools/calibrate/data';
-const WRANGLER_CONFIG = new URL('../../../apps/pipeline/wrangler.jsonc', import.meta.url);
 
 const KNOWN_FLAGS = ['db', 'dump', 'labels', 'max-usd', 'thinking', 'max-tokens', 'out'] as const;
 type Flags = Partial<Record<typeof KNOWN_FLAGS[number], string>>;
@@ -46,9 +46,7 @@ export function readItem(db: DatabaseSync, itemId: string): JudgeItemRow | undef
 
 /** The gateway route comes from the Worker's own config, so the two cannot drift apart. */
 async function gatewayRoute(): Promise<{ readonly account: string; readonly gatewayId: string }> {
-  // Only whole-line comments are dropped: a value can hold a URL, which has slashes too.
-  const text = (await readFile(WRANGLER_CONFIG, 'utf8')).replace(/^\s*\/\/.*$/gm, '');
-  const vars = (JSON.parse(text) as { vars?: Record<string, unknown> }).vars;
+  const { vars } = await readWranglerConfig();
   if (typeof vars?.AI_GATEWAY_ACCOUNT !== 'string' || typeof vars.AI_GATEWAY_ID !== 'string') {
     throw new Error('apps/pipeline/wrangler.jsonc must set AI_GATEWAY_ACCOUNT and AI_GATEWAY_ID in vars');
   }

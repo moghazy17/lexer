@@ -1,10 +1,10 @@
 import { budgetCap, decide, periodFor, type Ledger, type BudgetService } from '../../domain/budget.js';
 import { linksOnly, validateSummary, type SummaryInput, type Summary } from '../../domain/summary.js';
 import { chooseSummaryAttempt, nextSummaryAttemptState, type SummaryAttemptContext } from '../../domain/summaryAttempts.js';
-import { buildPrompt, buildSummaryCorrection, SUMMARY_REQUEST_VERSION } from '../../domain/summaryPrompt.js';
+import { buildSummaryCorrection, SUMMARY_REQUEST_VERSION } from '../../domain/summaryPrompt.js';
 import { haikuCacheWriteMultiplier, haikuInputUsdPerToken, haikuOutputUsdPerToken, ModelError, noAnswerReason } from '../../ports/haiku.js';
-import { GemmaSummarizer, HaikuSummarizer, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_INPUT_TOKENS,
-  GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS, SUMMARY_MAX_TOKENS, type Summarizer, type SummarizeResult,
+import { GemmaSummarizer, HaikuSummarizer, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, estimateFallbackNeurons,
+  estimateSummaryPromptTokens, SUMMARY_MAX_TOKENS, type Summarizer, type SummarizeResult,
   type SummaryCorrection } from '../../ports/summarizer.js';
 import { loadHeadlineItems } from '../../store/relevance.js';
 import { listSummaryItems, listSummaryNeeds, saveSummaryResult,
@@ -53,26 +53,14 @@ export function isSummarizerUnavailable(error: unknown): boolean {
     && (error.name === 'AiError' || error.name.startsWith('AiError_') || error.message === 'Summary deadline exceeded'));
 }
 
-function promptTokens({ input, kind, correction }: SummaryRequest): number {
-  const prompt = buildPrompt(input, kind);
-  const turns = correction ? correction.previousText + correction.instruction : '';
-  // UTF-8 bytes bound input tokens, with room for message framing.
-  return new TextEncoder().encode(prompt.system + prompt.user + turns).length + (correction ? 512 : 256);
-}
-
 function estimateHaikuCost(request: SummaryRequest): number {
-  return promptTokens(request) * haikuInputUsdPerToken * haikuCacheWriteMultiplier + SUMMARY_MAX_TOKENS * haikuOutputUsdPerToken;
+  return estimateSummaryPromptTokens(request) * haikuInputUsdPerToken * haikuCacheWriteMultiplier + SUMMARY_MAX_TOKENS * haikuOutputUsdPerToken;
 }
 
 const minimumHaikuCosts = {
   find: estimateHaikuCost({ input: { items: [] }, kind: 'find' }),
   other: estimateHaikuCost({ input: { items: [] }, kind: 'other' }),
 };
-
-function estimateFallbackNeurons(request: SummaryRequest): number {
-  return Math.max(GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, Math.ceil((promptTokens(request) * GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_INPUT_TOKENS
-    + SUMMARY_MAX_TOKENS * GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_MILLION_OUTPUT_TOKENS) / 1_000_000));
-}
 
 function emptyCounts(): SummaryCounts {
   const modes = () => ({ haiku: 0, fallback: 0, links_only: 0 });
