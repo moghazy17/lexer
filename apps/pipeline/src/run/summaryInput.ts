@@ -66,7 +66,7 @@ async function optional<T>(part: SummaryInputFailure, request: () => Promise<T>,
   }
 }
 
-async function readmeHead(repo: string, http: Http, token?: string): Promise<string | undefined> {
+export async function readmeHead(repo: string, http: Http, token?: string): Promise<string | undefined> {
   try {
     const response = await http.fetch(`${githubApi}/repos/${repo}/readme`, { headers: {
       Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2026-03-10', ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -78,7 +78,7 @@ async function readmeHead(repo: string, http: Http, token?: string): Promise<str
   }
 }
 
-async function modelCardHead(model: string, http: Http, token?: string): Promise<string | undefined> {
+export async function modelCardHead(model: string, http: Http, token?: string): Promise<string | undefined> {
   try {
     const response = await http.fetch(`https://huggingface.co/${model}/resolve/main/README.md`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     return truncate(stripFrontMatter(await response.text()), 1_500);

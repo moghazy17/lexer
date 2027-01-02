@@ -33,6 +33,38 @@ Replaces the free Relevance check chosen on 2026-10-25. On 316 labelled Items it
 - Q: What happens when the $3 cap is reached? → A: The free check decides for the rest of the month, so Lexer keeps Publishing.
 - Q: Is the SC-007a target kept? → A: Lowered to 85% rejected and 10% lost, measured on fresh labels.
 
+### Session 2026-12-29 (private summaries, playbook step A10)
+
+Approved by the Admin on 2027-01-01. No summary has ever been written in production, a Story can be Published before it has a Headline, and failed summaries are retried without a limit.
+
+- Q: How are real summaries tested while nothing is Published? → A: Runs write Private summaries for unpublished Stories that passed Haiku's check, highest Hot score first, until a total the Admin sets (30 for this test) is reached. The normal total is 0, which turns them off.
+- Q: How are the fallback model and links-only mode tested on real Stories? → A: In a separate trial on 10 of the same Stories. Its results are shown beside the Haiku versions and never stored with the Story.
+- Q: What if a Story crosses the bar and no summary can be written in that run? → A: It is Published with a links-only Headline, which costs nothing. If it has no usable Item title (for example, only X posts), it is held until a Headline is written.
+- Q: How often is a summary retried? → A: Two unusable answers from Haiku, then two from the fallback, then no more until 2 or more new Sources join. Outages and caps don't count, but a run stops asking a model after 3 calls in a row without an answer.
+- Q: What must the test show before the bar comes down? → A: SC-008a, judged by the Admin.
+
+### Session 2027-01-01 (Finds first)
+
+Approved by the Admin on 2027-01-01. The Admin's goal for Lexer: a developer scrolls, finds a new tool, skill or workflow, saves it and uses it. The Relevance check only asks whether a Story is about tech. On 120 Stories the Admin labelled by interest, it rejected 36% of the unwanted ones. Evidence: research R16.
+
+- Q: What is Lexer mainly for? → A: Finds. Big news stays, but only the biggest, below the Finds. Everything else is not Published.
+- Q: Does a Find have to be trending? → A: No. All 7 Stories the Admin would save were below the bar of 1. Finds get their own rule (FR-018m).
+- Q: What about fake repos? → A: A Safety check comes first (FR-018n). Of 120 GitHub repos scored, 42 were flagged by Haiku, and it missed at least 8 more.
+- Q: What does a summary of a Find say? → A: What it is, what a developer can do with it, and how to start.
+- Q: What happens to the scope rules of 2026-12-25 and SC-007a? → A: Replaced. Funding, policy and lawsuits are Published only as Big news that affects developers' work. SC-007b replaces SC-007a.
+- Q: What happens to Private summaries (Session 2026-12-29)? → A: Kept. They are written for Stories that pass the new checks, so they come after them.
+
+Where the two sessions of 2027-01-01 and their requirements (FR-018k to FR-018r, FR-022a to FR-022e, FR-025a to FR-025c, SC-007b, SC-007c, SC-008a) disagree with older text, they win. In particular, the free check no longer decides (FR-018g, FR-018h), the check bar is gone (FR-018c, FR-019), Pin doesn't override the Safety check (FR-018b), and SC-001 counts from the run that selects a Story.
+
+### Session 2027-01-01, second part (decided for the Admin)
+
+The Admin asked to stop labelling and to have Claude decide, with advice from Codex, GLM, Gemini and Claude Sonnet (research R17). These answers replace the earlier ones of this date.
+
+- Q: How are the best Finds chosen? → A: By Haiku's score once it has read the README or model card, with a minimum of 55 and a limit per Source. No bonus for stars: fake repos buy them.
+- Q: How is quality proven without the Admin's labels? → A: Lexer first runs in private for a week: it selects and summarizes as if live and Publishes nothing. Two models from different companies review every selected Story, and the Admin looks at one day's list and says yes or no (SC-007b). This shows that Finds are usable, not that they match the Admin's taste.
+- Q: How does Lexer learn the Admin's taste later? → A: From what the Admin hides or keeps on the admin page. That is a later step on Track 2.
+- Q: What about research papers? → A: At most 2 a day. The Admin marked 12 of 17 as off-topic.
+
 Vocabulary follows `GLOSSARY.md`. Binding decisions: ADR-0001 (Cloudflare), ADR-0002 (Haiku summaries), ADR-0011 (Haiku Relevance check), ADR-0003 (official X API, $5/month), ADR-0005 (permitted Sources only), ADR-0006 (GitHub Search API + Star snapshots).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -120,6 +152,12 @@ When a Story is first Published, Lexer writes its Headline, a 2-sentence summary
 4. **Given** a Story gains new Items from Sources it already had, **When** the run finishes, **Then** no new summary is written.
 5. **Given** the summarizer is asked to write about a Story, **When** its input is assembled, **Then** the input contains only titles, excerpts, README or model-card heads and top comments, never full copied article text.
 6. **Given** the summarizer returns output that is malformed or uses a Topic outside the fixed set, **When** the result is checked, **Then** it is rejected and the Story is retried on the next run (falling back per User Story 5 if still failing).
+7. **Given** Lexer is not live, **When** a run selects a Story, **Then** the Story has a Private summary and is not Published.
+8. **Given** Lexer is not live and the day's limits are reached, **When** later runs pass that day, **Then** no more Private summaries are written.
+9. **Given** a Story with a Private summary crosses the bar, **When** it is Published, **Then** it keeps that summary, and it is rewritten only if 2 or more new Sources have joined since.
+10. **Given** more Stories cross the bar than a run may summarize, **When** the run finishes, **Then** every Published Story has a Headline, and the rest of each summary follows in a later run.
+11. **Given** a Story whose only Items are X posts crosses the bar and no model can write, **When** the run finishes, **Then** it is not Published, and it is Published in the first run that writes its Headline while it is still eligible.
+12. **Given** Haiku and then the fallback model each gave 2 unusable answers for a Story, **When** later runs pass, **Then** no model is asked again until 2 or more new Sources join it.
 
 ---
 
@@ -180,6 +218,27 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 
 ---
 
+### User Story 8 - Finds first (Priority: P1)
+
+A developer opens Lexer and mostly sees things they can use or learn from: tools, agent skills, workflows, models they can run, hands-on articles. The few biggest news Stories follow. They never see opinion pieces, gossip or fake repos.
+
+**Why this priority**: it is what Lexer is for. Without it, the feed is another list of trending links.
+
+**Independent Test**: run the checks on recorded real Stories, labelled by the Admin as Save, Big news or No, plus recorded real and fake repos. Compare what would be Published with the labels.
+
+**Acceptance Scenarios**:
+
+1. **Given** a free agent skill from a trusted repo with a Hot score of 0.05, **When** a run finishes, **Then** it is checked and can be Published, although it isn't trending.
+2. **Given** an opinion piece about AI with a Hot score of 2, **When** a run finishes, **Then** it is not Published.
+3. **Given** a serious security hole in widely used software, **When** it crosses the minimum bar, **Then** it is Published as Big news.
+4. **Given** 3 Big news Stories were selected today, **When** a fourth crosses the bar, **Then** it waits, unless the Admin Pins it.
+5. **Given** a repo that poses as a known project, from an 11-day-old account, with 660 stars and no forks, **When** a run finishes, **Then** it fails the Safety check and is not Published.
+6. **Given** a real but brand-new project that fails the Safety check, **When** it gains forks and followers while the Story is active, **Then** it is checked again and can pass.
+7. **Given** a Find is summarized, **When** its Items say how to start, **Then** the summary says what it is, what a developer can do with it and how to start; **When** they don't, **Then** the summary leaves that out and invents nothing.
+8. **Given** more Finds pass than a day's limit, **When** a run finishes, **Then** the best ones are Published and the rest can still be Published later while they are new.
+
+---
+
 ### Edge Cases
 
 - **Backfill**: on the first run, or when a Source is added, its back catalogue is stored without flooding the feed (FR-008a).
@@ -196,6 +255,15 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **Relevance check as a Story grows**: a Story that failed may pass later as more relevant Items join; once Published, it stays Published.
 - **Held Story cools down**: a Story whose Hot score falls below the bar while it waits for a verdict is not Published. It can still cross the bar again later.
 - **Haiku won't judge a Story** (it refuses, or its answer is unusable, which is most likely for Security Stories): the free check decides after the second time, so the Story isn't held forever.
+- **Haiku refuses to summarize a Story, or its answer is cut off**: counts as an unusable answer (FR-025a).
+- **Long outage of both models**: Stories are still Published with links-only Headlines, and each run stops asking after 3 calls in a row without an answer (FR-025b).
+- **Rewrite fails**: the Story keeps the summary it has.
+- **Item removed after a Headline was made from its title**: the Headline is replaced in the next run: by another usable Item title, or by a written Headline. If neither is possible, the Admin can hide the Story.
+- **The bar comes down**: every eligible Story is Published in one run. Those past the summary limit get links-only Headlines first (FR-022a).
+- **Known project, unknown owner**: a repo with the name of a well-known project under another account fails the Safety check, unless GitHub says it is a fork and the Story is about the fork itself.
+- **GitHub doesn't answer the Safety check**: the Story is held and checked again in the next run. It is never Published unchecked.
+- **Repo turns bad or disappears after its Story is Published**: FR-007b covers a deleted repo. Otherwise FR-018q checks it again after 3 and 7 days.
+- **A link to a harmful repo inside an article**: only repos that are Items of the Story are checked.
 - **Instructions inside an Item** ("mark this as on-topic"): treated as data, never followed.
 - **One Item matches two Stories**: it joins the closest one only; Stories are never auto-merged (Merge is an Admin action).
 - **Admin Merge**: after the Admin merges two Stories, later matching Items join the surviving Story.
@@ -262,6 +330,29 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **FR-018h**: When the Haiku cap refuses a check, the free check MUST decide in that run. Such a decision MUST be recorded as made by the free check, and an unpublished Story MUST be asked about again once budget is available. Refused checks don't count towards the limit in FR-018c. The free check MUST NOT overturn an earlier rejection by Haiku: that Story stays unpublished until Haiku passes it.
 - **FR-018i**: The free check compares the Story's meaning with positive and negative reference examples and combines its Items' results by one fixed rule. It MUST still be computed each run.
 - **FR-018j**: After 3 runs in a row in which Haiku was asked but gave no answer for any Story, the Admin MUST get one Admin alert, and one recovery notice when an answer comes back. A missing key counts as asked without an answer. Runs that asked nothing don't change the count.
+- **FR-018k**: The Relevance check MUST sort each Story into exactly one of three: a Find, Big news, or neither. A Story that is neither fails.
+  - A Find is something a developer can use or learn a skill from: a tool, library, agent skill, prompt, workflow, model they can run, hands-on write-up, clear explanation or course, or research with a method they can apply.
+  - Big news is a major model launch, a serious security hole or breach in software developers rely on, or a big change to a service, licence, price or law that affects their work.
+  - Neither: opinion, complaints, predictions, gossip, drama, company money stories, general news and discussion threads.
+- **FR-018l**: Every new Story MUST be checked once within a day of its creation, whatever its Hot score, within the limits in FR-018c. This replaces the check bar. Stories that fail the Safety check are not sent to Haiku. For a Story about a repo or a model, the check MUST also receive the head of its README or model card, at most 1,500 characters.
+- **FR-018m**: A Find MUST be selected without having to reach the minimum bar. Among the Finds that pass all checks and score at least 55, the highest score goes first; the newest wins a tie.
+  - At most 20 Finds are selected per UTC day, spread over the day's runs, so one run can't use them all. Fewer is fine: the limit is never filled with lower scores.
+  - At most 12 a day come from one Source, and at most 2 from Hugging Face daily papers.
+  - A Story about which Haiku can't say what a developer could do with it, from the text it has, is not a Find.
+  - A Find not selected within 72 hours of its creation is no longer considered, unless a new Item joins it.
+  - Every number here MUST be configurable without a code change.
+- **FR-018n**: Each Story with a GitHub repo MUST pass the Safety check before it is selected, Pinned or not. It fails when Haiku flags it as unsafe, when its README gives a password for a download or asks the reader to turn off security software, or when at least 2 of these signs are true:
+  - the owner's account is less than 90 days old;
+  - the repo has 100 stars or more but at most 2 forks;
+  - the owner has at most 3 followers;
+  - its README, read in full up to 50,000 characters, sends the reader to an installer or archive that is not on the repo's own GitHub releases or a known package registry.
+  - The limits MUST be configurable without a code change. Every repo of the Story's remaining Items is checked, and the worst result counts. If one can't be read, the Story is held.
+  - A Story that failed on signs MUST be checked again once a day while it is active and less than 7 days old. In the run in which it passes, it is considered even if it is older than 72 hours. Haiku's unsafe flag stands until an Item joins or the check's wording changes.
+  - Only the signs and the result are stored, never the owner's profile. Lexer never tells readers that a repo is safe.
+- **FR-018o**: Big news MUST reach the minimum bar and a minimum importance score from Haiku. At most 3 are selected per UTC day (configurable), the most important first. Age doesn't matter: a Story can become Big news when it crosses the bar later. Daily limits count a Story by why it was selected, whatever the Admin does to it afterwards.
+- **FR-018p**: The result (Find, Big news or neither) MUST be stored with the Story, so that the feed can show Finds above Big news. The order itself belongs to Feature 2, which needs its own amendment.
+- **FR-018q**: The signs of a Published repo MUST be checked again 3 and 7 days after Publishing. If it fails, the Story MUST be hidden and the Admin MUST get one Admin alert naming it. The Admin can unhide it, and it is then not checked again.
+- **FR-018r**: One setting MUST decide whether Lexer is live. While it is not, selection works as in FR-018m to FR-018o, but nothing is Published, not even Pinned Stories. Going live Publishes only Stories selected from then on; a Story that is Pinned at that time is selected again. The default is not live.
 - **FR-019**: The minimum bar, the check bar, the pass mark for Haiku's score, the check limit per run, the free check's threshold, the reference examples and the RSS contribution MUST be configurable without a code change.
 - **FR-020**: Items in Stories below the bar MUST be kept but never shown.
 - **FR-021**: Hot score, Story matching, Bump/lifetime rules, the Publish threshold and the budget-cap fallback MUST be testable on their own, without storage, network or an LLM (Constitution II).
@@ -269,12 +360,26 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 **Summaries**
 
 - **FR-022**: When a Story is first Published, it MUST get a Headline (neutral, not clickbait, separate from Item titles), a 2-sentence summary, exactly one Topic from {Models, Tools, Repos, Security, Industry} and a list of key names, written by Claude Haiku (ADR-0002). Key names MUST be limited to models, companies, repos and public figures that are named in the Story's Items.
+- **FR-022a**: A Story MUST have a Headline at the moment it becomes Published, whatever the reason, including Pin. If no summary was written in that run (limit, time, cap, outage or unusable answers), it MUST get a links-only Headline.
+- **FR-022b**: A links-only Headline MUST come from the title of an Item that still has its text and is not an X post. A placeholder such as "Story links" MUST NOT be used. If no title qualifies, the Story MUST be held and a summary requested in each run, within FR-025a and FR-025b. It is Published in the run that writes its Headline, if it is still eligible.
+- **FR-022c**: While Lexer is not live (FR-018r), every selected Story MUST get a Private summary.
+  - It is written by Haiku only, never by the fallback model or in links-only mode, with the same input, checks and limits as any other summary.
+  - A Private summary MUST NOT Publish a Story or change its Hot score, its verdict or its Bumps.
+  - If the Story is Published later, its Private summary becomes its summary, and FR-023 counts new Sources from the time it was written.
+- **FR-022d**: The Admin MUST be able to run a trial that writes the fallback and links-only versions of chosen real Stories next to their Haiku version. The trial MUST NOT change any Story. Its use of the fallback model counts toward FR-031a, and its results stay on the Admin's machine.
+- **FR-022e**: The summary of a Find MUST say what it is and what a developer can do with it, and how to start when its Items say so. It has 2 or 3 sentences. Every other summary keeps exactly 2.
 - **FR-023**: A Story's summary MUST be rewritten only when 2 or more Sources that were not part of the Story at its last summary have joined it.
 - **FR-024**: The summarizer MUST receive only Item titles, excerpts, README or model-card heads and top comments, and the output MUST NOT copy article text.
   - Size limits: excerpts at most 1,000 characters; README and model-card heads at most 1,500 characters; at most 3 top comments of at most 300 characters each.
   - Commenter usernames MUST be removed.
   - README heads come from the GitHub REST API, model-card heads from the Hugging Face API, and top comments from the Hacker News API. Pages are never scraped.
-- **FR-025**: Summarizer output MUST be validated (all fields present, Topic in the fixed set, summary of 2 sentences); invalid output MUST be rejected and retried in a later run.
+- **FR-025**: Summarizer output MUST be validated (all fields present, Topic in the fixed set, summary of 2 sentences); invalid output MUST be rejected and retried in a later run, within FR-025a.
+- **FR-025a**: Retries MUST be capped per Story. Output that fails validation, is refused by the model or is cut off is an unusable answer.
+  - After 2 unusable answers from Haiku, the fallback model is asked. After 2 from the fallback model, no model is asked again. A Private summary stops after Haiku's 2.
+  - The counts reset only when 2 or more new Sources join the Story, or the wording of the summary request changes.
+  - A fallback summary written because Haiku's answers were unusable is not upgraded under FR-030. One written because of a cap or an outage is.
+- **FR-025c**: The check for copied text MUST ignore product and repo names, version numbers and commands. When an answer fails validation, Haiku MUST be asked once more in the same run and told what was wrong. Both calls together count as one unusable answer if the second fails too. This is the one exception to "once per model per run" in FR-025b.
+- **FR-025b**: An error or a timeout is not an unusable answer and doesn't use up the cap in FR-025a. After 3 calls in a row to one model without an answer, the run MUST stop asking that model. A Story is asked about at most once per model per run.
 - **FR-026**: Summaries MUST be in English.
 
 **Bump and lifetime**
@@ -284,9 +389,9 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 
 **Budget caps**
 
-- **FR-029**: Haiku spend, for the Relevance check and summaries together, MUST be capped at $3 per calendar month (UTC). A call MUST be refused when its estimated cost would take the month's spend above the cap. Refused summary calls fall back to the free fallback model; refused checks follow FR-018h. If the fallback model is unavailable, the Story MUST be Published with a Headline and Item links only and marked as awaiting a summary. "Unavailable" means the call errors or times out, its output fails validation once in this run, or the Workers AI daily allowance is used up (FR-031a).
-- **FR-029a**: A run MUST request at most 40 summaries (configurable). Stories past the limit wait for the next run, highest Hot score first.
-- **FR-030**: Stories summarized in fallback or links-only mode MUST be re-summarized by Haiku once budget is available again, if they are still active, highest Hot score first and within the FR-029a limit. A Story that closes while waiting keeps its fallback or links-only summary.
+- **FR-029**: Haiku spend, for the Relevance check and summaries together, MUST be capped at $3 per calendar month (UTC). A call MUST be refused when its estimated cost would take the month's spend above the cap. Refused summary calls fall back to the free fallback model; refused checks follow FR-018h. If the fallback model is unavailable, the Story MUST be Published with a links-only Headline and Item links and marked as awaiting a summary, or held under FR-022b. "Unavailable" means the call errors or times out, its output fails validation once in this run, or the Workers AI daily allowance is used up (FR-031a).
+- **FR-029a**: A run MUST request at most 40 summaries (configurable). Stories past the limit wait for the next run, highest Hot score first; those Published meanwhile have a links-only Headline (FR-022a).
+- **FR-030**: Stories summarized in fallback or links-only mode MUST be re-summarized by Haiku once budget is available again, if they are still active, highest Hot score first and within the limits in FR-029a and FR-025a. A Story that closes while waiting keeps its fallback or links-only summary.
 - **FR-031**: X spend MUST be capped at $5 per calendar month (UTC), including one-time account lookups. An account read MUST be refused when its estimated cost would take the month's spend above the cap. From then on, X is skipped until the next month. Accounts not read in the run where the cap is hit are simply skipped.
 - **FR-031a**: Workers AI use (embeddings and fallback summaries) MUST stay within its free daily allowance, counted per UTC day. Fallback summaries MUST stop when 80% of the daily allowance is used. Embeddings MUST stop when 95% is used; the affected Items are handled by FR-011a. Lexer never pays Workers AI overage.
 - **FR-032**: Reaching a cap MUST NOT fail the run.
@@ -318,7 +423,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **FR-037**: Runs MUST be safe to repeat: re-running MUST NOT duplicate Items, Stories, Bumps, summaries or alerts. A run that stops partway MUST leave every stage either fully applied or not applied. The next run for that slot, or the next scheduled run, MUST complete the remaining work, and Items fetched but not yet stored are fetched again.
   - Summarizing has a six-minute wall-clock budget to keep the run within its 15-minute limit; deferred Stories are summarized in the next run (SC-005).
 - **FR-038**: Two runs MUST NOT process at the same time.
-- **FR-039**: Each run MUST record what it did per Source (Items fetched, new Items, errors) and how many Stories were created, Bumped, checked (asked, answered; and for every Story at or above the check bar in that run, including reused verdicts: passed, failed, held, or decided by the free check), Published and summarized. Run records, stored errors and alerts MUST NOT contain secrets.
+- **FR-039**: Each run MUST record what it did per Source (Items fetched, new Items, errors) and how many Stories were created, Bumped, checked (asked, answered; and for every Story at or above the check bar in that run, including reused verdicts: passed, failed, held, or decided by the free check), Published, held for a Headline and summarized. Summaries MUST be counted by mode, with Private summaries apart, and rejected ones by reason. Run records, stored errors and alerts MUST NOT contain secrets.
 - **FR-040**: This feature MUST NOT collect, store or process any reader data. It reads only public Source content. Constitution VII's reader-data rules therefore don't apply here; they apply from Feature 3 onward.
 - **FR-041**: After a run is successfully marked completed, the pipeline MUST send one GET to the optional `HEARTBEAT_URL` secret with a short timeout. It MUST NOT ping on a failed run or when the lease was not acquired. A missing secret MUST be skipped quietly. A monitor failure MUST be logged with the URL redacted and MUST NOT fail the run.
 
@@ -327,7 +432,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **Source**: a place Lexer pulls from (HN, HF trending models, HF daily papers, each lab RSS feed, X Watchlist, GitHub Search). Has a normal level, a consecutive-failure count, an enabled flag and (for RSS) its publisher.
 - **Item**: one raw link or message fetched from a Source. Has a link, Source, Source identity, title, excerpt, first-seen time, an activity history, and the Story it belongs to.
 - **Star snapshot**: a GitHub repo's star count at one run; consecutive snapshots give the repo's velocity.
-- **Story**: a group of Items about one real-world thing. Has Hot score, Published state, Pinned and hidden state, last-activity time, closed state, optional link to the earlier Story it replaces, Headline, summary, Topic, key names, relevance verdict (score, time, version, and whether Haiku or the free check decided), summary mode (Haiku, fallback, links-only) and the Sources present at its last summary.
+- **Story**: a group of Items about one real-world thing. Has Hot score, Published state, Pinned and hidden state, last-activity time, closed state, optional link to the earlier Story it replaces, Headline, summary, Topic, key names, relevance verdict (score, time, version, and whether Haiku or the free check decided), summary mode (Haiku, fallback, links-only), unusable answers per model and the Sources present at its last summary.
 - **Bump timeline**: the dated list of every Bump a Story has had, shown later on its Story page.
 - **Watchlist**: the curated X accounts Lexer reads.
 - **Budget cap**: monthly limit and spend so far for each paid dependency (Haiku, X).
@@ -337,7 +442,7 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 
 ### Measurable Outcomes
 
-- **SC-001**: A Story becomes Published within 3 hours (one run) of its Hot score crossing the bar, unless it fails the Relevance check or is held because Haiku gave no answer.
+- **SC-001**: A Story becomes Published within 3 hours (one run) of its Hot score crossing the bar, unless it fails the Relevance check or is held because Haiku gave no answer or no Headline could be made (FR-022b).
 - **SC-002**: At least 95% of scheduled runs complete each week, even when one or more Sources fail and including periods when a cap is reached.
 - **SC-003**: On a hand-labelled set of at least 100 real Items, at least 90% are placed in the right Story, and fewer than 5% of Published Stories are duplicates of another active Story.
 - **SC-004**: Monthly spend never exceeds $3 for Haiku (Relevance check and summaries) or $5 for X, as recorded in Lexer's spend ledger. Provider invoices agree with the ledger within 10% each month. Workers AI overage is $0; on the day a cap is hit, Stories are still Published.
@@ -345,7 +450,13 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - **SC-006**: The Admin hears about a broken Source within 3 completed runs of it starting to fail (9 hours when no run is missed; missed runs are covered by the watchdog), with no repeated alerts for the same streak; a failed run is reported when it is marked failed; a paid Source that spent money and stored 0 new Items is reported for that run; a stopped pipeline is reported within 9 hours of the last completed run and again every 9 hours until a run completes.
 - **SC-007**: No Published Story has the same link, repo or model as another active Story.
 - **SC-007a**: On at least 100 freshly labelled Stories at or above the check bar, at least 30 of them off-topic and none used to tune the check, it rejects at least 85% of off-topic Stories and wrongly rejects no more than 10% of on-topic ones. The minimum bar stays at 99 until this passes. (Was 90% and 5% until 2026-12-27.) During the first launch month, fewer than 1 in 20 spot-checked Published Stories are off-topic.
+- **SC-007b** (replaces SC-007a): Before Lexer goes live, it runs in private for at least 7 days.
+  - Claude and a model from another company each review every selected Story, without seeing Haiku's score or each other's answer. Both call at least 80% of the Finds something a developer could use or learn from, and at least 80% of the Big news important to developers. The two are measured apart, and "unsure" counts as no.
+  - The Admin is shown one real day's list as readers would see it, and says yes. No labelling is asked.
+  - Nothing is Published until this, SC-007c and SC-008a pass.
+- **SC-007c**: On at least 50 real and 50 fake or harmful GitHub repos, none of them used to choose the limits, the Safety check stops at least 95% of the fake ones and at most 15% of the real ones. Claude sorts them by looking at each repo on GitHub, without downloading or running anything, before seeing the result. During the first launch month, no fake or harmful repo is Published.
 - **SC-008**: Lexer's Published Stories contain no copied article text (spot check of 20 Stories per release).
+- **SC-008a**: Claude reads every Private summary of the private week next to its Items; the other company's model reads the summary alone and judges whether it is clear and neutral. None contains copied article text or a serious factual error (wrong product, company or claim), and at least 90% are correct, neutral and in the right Topic. They also read 10 fallback summaries, with the same rule, and 10 links-only Headlines, none of them misleading, empty or from an X post. At least 90% of summary requests end in a valid summary.
 - **SC-009**: Over any 7-day window, an average of 10–25 Stories are Published per day, excluding Pinned Stories.
 
 ## Assumptions
@@ -355,6 +466,15 @@ When a Source fails 3 runs in a row, the Admin gets an Admin alert on the privat
 - "Activity" means each Source's engagement measure: HN points and comments, HF likes (and paper upvotes), X likes and reposts, GitHub stars.
 - A Source's normal level is taken from roughly its last 14 days of history; a per-Source default is used until that history exists.
 - The fallback summarizer is the free fallback model named in the constitution. In links-only mode the Headline is the clearest Item title, cleaned of clickbait markers, until a summary replaces it (see the Headline definition in `GLOSSARY.md`).
+- 30 Private summaries should cost about $0.02 from the $3 Haiku cap, and less than $0.20 if every Story needs two calls at the highest estimated price. The fallback trial fits in the free daily allowance.
+- At about 3 new passing verdicts a run, plus those already stored, 30 Private summaries are written within a day or two.
+- Checking every new Story costs about $0.90 a month at 250 Stories a day and about $0.0001 each, and summaries about $0.50. Both fit in the $3 cap. When the cap is reached, the free check can't tell Finds from the rest, so no new Story is Published until the next month, except Pinned ones.
+- The first test was small (40 Stories, 16 of them Unsure), so its numbers set a direction, not a target. The minimum score of 55 and the limits per Source are judgement. They are settings, and the private week may change them.
+- For SC-007b, another company's model receives only what readers would see: Lexer's Headline, its summary and the public link.
+- The Safety check lowers the risk of harmful links; it is not a malware scan. Hugging Face models are judged by Haiku's flag only.
+- New Sources for Finds, learning from what the Admin saves, and following single readers are out of scope. Reader tracking stays forbidden (Constitution VII).
+- Private summaries are never shown to readers. The Admin reads them in a list prepared for the review; a page for them is out of scope.
+- Going live comes after SC-007b, SC-007c and SC-008a pass. Each production change needs the Admin's yes.
 - The watchdog (FR-035a) runs in the same Worker as the pipeline. It catches crashed, stuck or skipped runs. A broken deploy or a removed Worker is covered when the optional `HEARTBEAT_URL` monitor is configured (FR-041); without that secret the gap remains (research R11).
 - X developer terms require honouring deletions of posts Lexer stores. FR-007b's clearing rule, plus deleting within 24 hours of a request from X or the post's author, is the v1 answer. It was checked against the current terms on 2026-10-27, and the remaining gap is an accepted risk (research R13).
 - Pinned Stories still follow the 7-day lifetime rule for Bumps; Pin only affects ordering and Published state.

@@ -1,6 +1,5 @@
 import { BASELINE_WINDOW_END_MS, BASELINE_WINDOW_START_MS, fitBaselines, hotScore, velocityEvidence } from '../../../apps/pipeline/src/domain/hotScore.js';
 import { identityKeys, MATCH_WINDOW_MS } from '../../../apps/pipeline/src/domain/matching.js';
-import { decidePublication } from '../../../apps/pipeline/src/domain/publication.js';
 import { checkRelevance } from '../../../apps/pipeline/src/domain/relevance.js';
 import { advance, type EngineResult, type EngineStory } from '../../../apps/pipeline/src/domain/storyEngine.js';
 import type { Baseline, Config, Ms, NormKey, VelocitySample } from '../../../apps/pipeline/src/domain/types.js';
@@ -32,7 +31,7 @@ interface ReplayStory { id: string; anchorItemId: string; lastActivityAt: Ms; it
 
 function configFor(base: Config, point: GridPoint): Config {
   return { ...base, match: { tMatch: point.tMatch, tAnchor: point.tAnchor }, relevance: { ...base.relevance, threshold: point.relevanceThreshold },
-    hot: { ...base.hot, mapKnots: point.mapKnots, rssContribution: point.rssContribution }, publish: { bar: point.publishBar } };
+    hot: { ...base.hot, mapKnots: point.mapKnots, rssContribution: point.rssContribution }, publish: { ...base.publish, bar: point.publishBar } };
 }
 
 function removedBy(item: DumpItem, now: Ms): boolean { return item.removedAt !== undefined && item.removedAt <= now; }
@@ -85,7 +84,7 @@ function toEngineStory(dump: Dump, story: ReplayStory, now: Ms): EngineStory {
   const items = story.itemIds.map(id => factsAt(dump, id, now));
   const admin = dump.stories.get(story.id);
   const anchor = dump.items.get(story.anchorItemId)?.vector;
-  return { id: story.id, state: 'active', anchorItemId: story.anchorItemId, lastActivityAt: story.lastActivityAt, hotScore: 0, relevant: false, relevanceScore: 0,
+  return { id: story.id, state: 'active', anchorItemId: story.anchorItemId, createdAt: admin?.createdAt ?? dump.items.get(story.anchorItemId)?.firstSeenAt ?? now, lastActivityAt: story.lastActivityAt, hotScore: 0, relevant: false, relevanceScore: 0,
     published: false, pinned: admin?.pinned ?? false, hidden: admin?.hidden ?? false, summaryMode: 'none', summarySources: [],
     keys: items.flatMap(identityKeys), anchor: anchor ? { vector: anchor, vectorVersion: VECTOR_VERSION } : undefined,
     items: items.flatMap(item => item.vector && item.firstSeenAt >= now - MATCH_WINDOW_MS
@@ -127,7 +126,8 @@ function hotGroups(points: readonly ScoredPoint[]): HotGroup[] {
 
 function publishStory(story: EngineStory, score: { readonly hot: number; readonly relevant: boolean }, points: readonly ScoredPoint[], now: Ms): void {
   for (const { cfg, publishedIds, published } of points) {
-    if (publishedIds.has(story.id) || !decidePublication({ ...story, ...score, active: true, sourcesAtSummary: [], sourcesNow: [] }, cfg).publishNow) continue;
+    // Calibration replays the free check against labelled Items without using stored Haiku verdicts.
+    if (publishedIds.has(story.id) || story.hidden || (!story.pinned && !(score.relevant && score.hot >= cfg.publish.bar))) continue;
     publishedIds.add(story.id);
     if (!story.pinned) published.push({ storyId: story.id, at: now });
   }

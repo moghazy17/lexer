@@ -38,3 +38,7 @@
   glossary's Story page definition. "Star snapshot" and "Relevance check" were added to
   `GLOSSARY.md` on 2026-10-25 (Constitution I).
 - Both open questions (off-topic Items, Hot score for RSS Items) were resolved on 2026-10-25 via an options challenge; see the Clarifications section of the spec.
+- 2026-12-29: rechecked for the Private summaries amendment (User Story 4, FR-022a to FR-022d, FR-025a,
+  FR-025b, SC-008a). All items still pass. "Private summary" was added to `GLOSSARY.md`.
+- 2027-01-01: rechecked for "Finds first" (User Story 8, FR-018k to FR-018p, FR-022e, SC-007b, SC-007c). Open on
+  purpose: the rule that ranks Finds (FR-018m) is chosen in the plan, from a test.

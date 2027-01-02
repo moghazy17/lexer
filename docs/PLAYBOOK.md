@@ -19,7 +19,7 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | Production runs | Completing since 2026-12-12; 3 died with an expired lease; at least 2 because D1 was overloaded, fixed in step A7 |
 | X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
 | Calibration | Tool repaired: its replay matches production (step A6). Labelled on 2026-12-25; no setting meets every target (step A9) |
-| Summaries | Never run in production (step A10) |
+| Summaries | Never run in production; first live test 2027-01-01 (step A10) |
 | Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
 | CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
 | Features 2–5 | Feature 2 is live at `lexer.news` behind a sign-in since 2027-01-01 (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
@@ -196,15 +196,9 @@ pipeline had already joined, so read that as an upper bound. The Relevance check
 
 The new examples are no better than the old ones. Testing Gemini Decision 2 was skipped (2026-12-25).
 
-**Haiku Relevance check (2026-12-27).** Built on branch `feat/haiku-relevance` (ADR-0011), waiting for
-merge and deploy. Haiku scores each Story near the bar before it can be Published, and the free check
-only decides when the $3 cap is reached or Haiku refuses twice. SC-007a is now 85% rejected and at most
-10% lost. After tuning, the same 316 labels give 91.4% and 6.8% (research R14), but those labels were used
-for tuning. After the deploy, with the bar still at 99:
-
-1. Let runs collect verdicts until 100 Stories have one.
-2. Label them without seeing Haiku's score, at least 30 off-topic. That result decides SC-007a.
-3. If it fails, change the wording, and label a new set.
+**Haiku Relevance check (live since 2026-12-28, ADR-0011).** It asks whether a Story is about tech. On
+2027-01-01 the Admin labelled 120 Stories and said the real question is another one: would a developer save
+and use this? ADR-0013 and step A10 replace the check's question and its target. The Admin labels no more.
 
 Scope rules for labels: AI company funding, policy and lawsuits are on-topic, gossip isn't; opinion posts
 about AI aren't; maths, retro computing and hardware hobby posts aren't, unless they are about software or
@@ -213,17 +207,16 @@ AI; privacy and internet law are.
 New match
 settings only affect new Items: existing Stories stay as they are and stay unpublished.
 
-### A10. Test real summaries in private
+### A10. Finds first, in private
 
-**When:** after A9 · **Where:** Claude Code · **Who:** Claude runs, you read the results
+**When:** after A9 · **Where:** Track 1, `specs/001-pipeline-core/tasks.md` T101–T131 · **Who:** delegates build, Claude reviews, you say yes to each production step
 
-1. Make one live summary call first. AI Gateway accepted `thinking: disabled` with a low effort setting
-   for the Relevance check on 2026-12-27, but the summary prompt and schema are still untested.
-2. Write 20–30 real Haiku summaries without Publishing the Stories. Test the Gemma fallback and
-   links-only mode too.
-3. Read each one: correct, neutral, and no copied article text (SC-008).
-4. Make sure a Story always has a Headline before it is Published, and cap summary retries.
-5. Then set `publish.bar`, and check that Published Stories per day meet SC-009.
+1. **PR 1:** Haiku sorts Stories into Finds, Big news and neither. A Safety check stops fake GitHub repos.
+   Lexer selects up to 20 Finds and 3 Big news a day. `publish.live` is 0, so nothing is Published.
+2. **PR 2:** summaries that say what a Find is, what you can do with it and how to start, with capped retries.
+3. **A private week:** Lexer selects and writes as if live. Claude and a model from another company review
+   every selected Story (SC-007b, SC-008a), and the Safety check is tested on 100 new repos (SC-007c).
+4. **You look at one day's list** and say yes or no. Then `publish.live` becomes 1.
 
 ---
 

@@ -24,13 +24,25 @@ _Avoid_: Rank, popularity, trend score
 A GitHub repo's star count saved at one ingest run. The change between a repo's snapshots is its velocity, which feeds its Hot score.
 _Avoid_: Star history, star count (when meaning the saved reading)
 
+**Find**:
+A Story about something a developer can use or learn a skill from, such as a tool, an agent skill, a workflow, a model they can run or a hands-on article. Finds are what Lexer is mainly for.
+_Avoid_: Resource, tip, recommendation
+
+**Big news**:
+A Story about an event a developer can't use but needs to know, such as a major model launch or a serious security hole. Only the biggest are Published, below the Finds.
+_Avoid_: Breaking news, Industry (that is a Topic)
+
 **Relevance check**:
-The test a Story must pass before it can be Published: is it about AI, dev tools, open source or security? A Story that fails is kept and keeps absorbing Items, but is not Published unless it is Pinned.
+The test a Story must pass before it can be Published: is it a Find or Big news for developers? Opinion, gossip, drama and everything else fail. A Story that fails is kept and keeps absorbing Items, but is not Published unless it is Pinned.
 _Avoid_: Filter, moderation, spam check
 
 **Verdict**:
-The stored result of a Story's Relevance check: Haiku's score, and whether it passes. It is reused until something new joins a rejected Story.
+The stored result of a Story's Relevance check: whether Haiku calls it a Find, Big news or neither, its score, and whether it passes. It is reused until something new joins a rejected Story.
 _Avoid_: Judgement, rating
+
+**Safety check**:
+The test that keeps fake or harmful repos off Lexer, such as copies of paid software, game cheats and repos that pose as a known project. A Story that fails it is never Published, not even when it is Pinned. If its repo fails later, Lexer hides the Story and tells the Admin.
+_Avoid_: Spam check, malware scan
 
 **Check bar**:
 The Hot score from which a Story gets a Relevance check. It is never above the minimum bar for being Published.
@@ -53,12 +65,16 @@ The home page list of Published Stories that are trending now: Pinned ones first
 _Avoid_: Front page, timeline
 
 **Published**:
-Describes a Story whose Hot score has crossed the minimum bar, so it is summarized and shown. Items below the bar are kept but never shown.
+Describes a Story that is summarized and shown to readers. A Find is Published when it passes its checks and is among the best of the day; Big news must also cross the minimum bar. While Lexer is not live, such Stories are selected but not Published.
 _Avoid_: Live, visible, approved
 
 **Headline**:
-The neutral, non-clickbait title Lexer writes for a Story, separate from the titles of its Items. When no summarizer is available (links-only mode), the Headline is the clearest Item title, cleaned of clickbait markers, until a written Headline replaces it.
+The neutral, non-clickbait title Lexer writes for a Story, separate from the titles of its Items. When no summarizer is available (links-only mode), the Headline is the clearest Item title, cleaned of clickbait markers, until a written Headline replaces it. The text of an X post is never used as a Headline.
 _Avoid_: Title (when meaning the Story's own)
+
+**Private summary**:
+A Headline and summary written for a Story that is not Published, so the Admin can judge the writing before readers see any. It does not Publish the Story.
+_Avoid_: Draft, preview, test summary
 
 **Bump**:
 A Story getting new Items or new activity, which refreshes its Hot score. A Story can be Bumped until it has had 7 days with no activity. After that, the same thing trending again starts a new Story that links back to the old one.

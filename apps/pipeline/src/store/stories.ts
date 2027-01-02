@@ -23,6 +23,7 @@ interface ItemRow {
 type RawItemRow = Omit<ItemRow, 'vector'> & { vector: VectorBlob | null };
 interface StoryRow {
   id: string; state: 'active' | 'closed'; anchor_item_id: string; previous_story_id: string | null;
+  created_at: number; selected_at: number | null; safety_signs: number | null;
   last_activity_at: number; closed_at: number | null; hot_score: number; relevant: number;
   relevance_score: number; published_at: number | null; pinned: number; hidden: number;
   merged_into: string | null; summary_mode: EngineStory['summaryMode']; summary_sources: string;
@@ -50,6 +51,7 @@ interface StoryFacts { observations: Map<string, Observation[]>; keys: IdentityK
 function engineStory(row: StoryRow, items: ItemRow[], facts: StoryFacts): EngineStory {
   const anchor = items.find(item => item.id === row.anchor_item_id);
   return { id: row.id, state: row.state, anchorItemId: row.anchor_item_id, previousStoryId: row.previous_story_id ?? undefined,
+    createdAt: row.created_at, safetySigns: row.safety_signs ?? undefined, selectedAt: row.selected_at ?? undefined, lastItemJoinedAt: items.reduce((latest, item) => Math.max(latest, item.first_seen_at), 0),
     lastActivityAt: row.last_activity_at, closedAt: row.closed_at ?? undefined, hotScore: row.hot_score,
     relevant: row.relevant === 1, relevanceScore: row.relevance_score, published: row.published_at !== null,
     publishedAt: row.published_at ?? undefined, pinned: row.pinned === 1, hidden: row.hidden === 1,
@@ -173,8 +175,6 @@ function scoreStatements(db: D1Database, result: EngineResult, options: PersistO
   return [db.prepare(`UPDATE stories SET hot_score = json_extract(j.value, '$.hot'), hot_breakdown = json_extract(j.value, '$.breakdown'),
     relevant = json_extract(j.value, '$.relevant'), relevance_score = json_extract(j.value, '$.relevanceScore')
     FROM json_each(?) j WHERE stories.id = json_extract(j.value, '$.storyId')`).bind(JSON.stringify(scores)),
-  db.prepare(`UPDATE stories SET published_at = ?, published_by = 'pin' WHERE published_at IS NULL AND id IN (SELECT value FROM json_each(?))`)
-    .bind(options.now, JSON.stringify(result.publish)),
   insertJson(db, { table: 'baselines', columns: ['norm_key', 'run_id', 'median', 'mad', 'n', 'fitted_at'],
     rows: result.baselines.map(baseline => [baseline.normKey, options.runId, baseline.median, baseline.mad, baseline.n, baseline.fittedAt]),
     conflict: '(norm_key, run_id) DO NOTHING' })];
@@ -202,16 +202,34 @@ function lifetimeStatements(db: D1Database, result: EngineResult, options: Persi
     .bind(options.now, JSON.stringify(result.closures))];
 }
 
+function storiesWithNewRepos(result: EngineResult, input: EngineInput): string[] {
+  const reposByStory = new Map(input.stories.filter(story => !story.published).map(story => [
+    story.id, new Set(story.itemFacts.filter(item => !item.removed && item.repo).map(item => item.repo!.toLowerCase())),
+  ]));
+  const arrivals = new Map(input.arrivals.map(item => [item.id, item]));
+  const changed = new Set<string>();
+  for (const { storyId, itemId } of result.assignments) {
+    const repo = arrivals.get(itemId)?.repo?.toLowerCase();
+    const knownRepos = reposByStory.get(storyId);
+    if (repo && knownRepos && !knownRepos.has(repo)) changed.add(storyId);
+  }
+  return [...changed];
+}
+
 export async function persistGrouping(db: D1Database, result: EngineResult, options: PersistOptions): Promise<void> {
   const newStories = new Set(result.newStories.map(story => story.id));
   const joined = [...new Set(result.assignments.map(assignment => assignment.storyId))].filter(id => !newStories.has(id));
   Object.assign(options.stats, { storiesCreated: result.newStories.length, storiesBumped: result.bumps.length,
-    storiesClosed: result.closures.length, storiesPublished: result.publish.length,
+    storiesClosed: result.closures.length, storiesPublished: 0,
     itemsWaiting: options.stats.itemsWaiting ?? options.input.arrivals.filter(item => !item.vector).length,
     candidates: [...result.candidates], summaryNeeds: [...result.summaryNeeds], engineNow: options.now });
+  const newRepos = storiesWithNewRepos(result, options.input);
   await db.batch([...groupingStatements(db, result, options),
     ...(joined.length ? [db.prepare('UPDATE stories SET verdict_stale = 1 WHERE published_at IS NULL AND id IN (SELECT value FROM json_each(?))')
       .bind(JSON.stringify(joined))] : []),
+    // A stored Safety check covers the repos present when it ran.
+    ...(newRepos.length ? [db.prepare('UPDATE stories SET safety_signs = NULL, safety_at = NULL WHERE published_at IS NULL AND id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(newRepos))] : []),
     ...scoreStatements(db, result, options), ...lifetimeStatements(db, result, options),
     db.prepare("UPDATE runs SET stage = 'matched', stats = ? WHERE id = ?")
       .bind(JSON.stringify(options.stats), options.runId)]);

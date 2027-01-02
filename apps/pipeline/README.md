@@ -33,9 +33,9 @@ these stages in order. Each stage records `runs.stage` when it finishes, so a re
 |---|---|---|
 | `fetched` | `src/run/stages/fetch.ts` | Fetches every enabled Source concurrently (3-minute deadline each), stores Items, activity observations and Star snapshots, and records one `run_sources` row per Source. A failing Source never stops the others. |
 | `embedded` | `src/run/stages/embed.ts` | Embeds new Items with Workers AI bge-m3 and caches each Item's similarity to the Relevance check references. Stops at 95% of the daily free Neuron allowance; the rest wait. |
-| `matched` | `src/run/stages/match.ts` | Runs `storyEngine.advance` once: matches Items to Stories, applies Bumps and the 7-day lifetime, computes Hot scores and the free check, Publishes Pinned Stories and lists the Stories that need a Relevance check. The whole result is committed in one batch. |
-| `scored` | `src/run/stages/score.ts` | Asks Haiku for a Relevance check score for Stories near the bar that have no verdict yet, stores each verdict, then Publishes the Stories that pass and reach `publish.bar`. At most 40 checks and 2 minutes per run; the rest wait. |
-| `maintained` | `src/run/stages/maintain.ts` | Clears the text of X Items 30 days after their Story closed and deletes embeddings of Stories closed more than 30 days ago. |
+| `matched` | `src/run/stages/match.ts` | Runs `storyEngine.advance` once: matches Items to Stories, applies Bumps and the 7-day lifetime, computes Hot scores and the free check, and lists candidates for scoring. The whole result is committed in one batch. |
+| `scored` | `src/run/stages/score.ts` | Checks all distinct repos from remaining Items, asks Haiku for Find, Big news, or neither, and selects eligible Stories. The Relevance check asks about at most 40 Stories by default. Both checks share a two-minute limit. The 72-hour window applies only to Finds. Big news must reach the Hot score bar. Publishing requires live mode and a Headline. Eligible Stories without a Headline leave room for the next Story. |
+| `maintained` | `src/run/stages/maintain.ts` | Rechecks all remaining repos for Published Stories after 3 and 7 days, with retries until day 14. At most 20 per run, four at once, within 60 seconds. A failed check hides the Story and queues an Admin alert. Also clears expired X text and embeddings for closed Stories. |
 | `summarized` | `src/run/stages/summarize.ts` | Writes Headlines and summaries for up to `summary.max_per_run` Stories, choosing Haiku, the Workers AI fallback or links-only from the budget. |
 | `alerted` | `src/run/stages/alert.ts` | Updates Source failure streaks and sends every pending Admin alert as one Discord message. |
 
@@ -109,7 +109,7 @@ Tokens come from `.dev.vars`. With the file elsewhere, pass its path: never copy
 npx tsx --env-file=<path to .dev.vars> scripts/record.ts <source ids>
 ```
 
-The Relevance check fixture `test/fixtures/haiku/relevance-response.json` was recorded through AI Gateway on 2026-12-27, with
+The Relevance check fixture `test/fixtures/haiku/relevance-response.json` was recorded through AI Gateway on 2027-01-01, with
 the message ID sanitized. `npm run record` does not cover it.
 
 ## Change settings
@@ -122,7 +122,12 @@ npx wrangler d1 execute lexer --remote --command "update settings set value='0.8
 
 | Key | Starting value | Meaning |
 |---|---|---|
-| `publish.bar` | `1` | Minimum Hot score to become Published |
+| `publish.live` | `0` | Set to `1` to Publish Stories that selection chooses. |
+| `publish.bar` | `1` | Minimum Hot score for Big news. |
+| `publish.find_mark` | `55` | Minimum Relevance check score for a Find. |
+| `publish.finds_per_day`, `publish.finds_per_source`, `publish.papers_per_day` | `20`, `12`, `2` | Find limits per UTC day, per Source, and for Hugging Face papers. |
+| `publish.news_per_day`, `relevance.news_mark` | `3`, `60` | Daily Big news limit and minimum Relevance check score. |
+| `safety.min_account_days`, `safety.min_stars`, `safety.max_forks`, `safety.max_followers` | `90`, `100`, `2`, `3` | Account age, stars, forks and followers used by the Safety check. |
 | `hot.tau_hours` | `24` | Hot score decay time constant |
 | `hot.rss_contribution` | `0.9` | What one fresh RSS Item adds, once per publisher |
 | `hot.cap` | `1.5` | Highest contribution of one Source |
@@ -130,10 +135,9 @@ npx wrangler d1 execute lexer --remote --command "update settings set value='0.8
 | `hot.defaults` | per Source, see `seed/settings.json` | Cold-start median and MAD per normalization key until history exists |
 | `match.t_match` | `0.8` | Similarity needed to join a Story |
 | `match.t_anchor` | `0.7` | Similarity to the Story's anchor Item also needed |
-| `relevance.check_bar` | `1` | Hot score from which Haiku checks a Story. Never takes effect above `publish.bar` |
-| `relevance.pass_mark` | `50` | Haiku score (0–100) needed to pass. Changing it re-judges stored scores without new calls |
-| `relevance.max_checks_per_run` | `40` | Haiku checks per run. `0` turns them off: Stories without a verdict are held |
-| `relevance.threshold` | `0` | Pass mark of the free check, which decides when the Haiku cap is reached |
+| `relevance.pass_mark` | `1` | Used by the web Admin page. |
+| `relevance.max_checks_per_run` | `40` | Limit per run for Relevance checks and for each group of new and repeat Safety checks before selection. `0` turns these checks off. |
+| `relevance.threshold` | `0` | Pass mark of the free check used by calibration |
 | `relevance.version` | `"1"` | Bump after changing the references to recompute cached values |
 | `hn.min_points` | `20` | Hacker News points needed to store an Item |
 | `summary.max_per_run` | `40` | Summaries requested per run |

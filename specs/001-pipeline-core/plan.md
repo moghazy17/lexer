@@ -253,3 +253,123 @@ Each step needs the Admin's yes: merge, migration 0008, deploy, settings changes
 - **Parallel work**: the branch `fix/pipeline-leftovers` may touch the same alert code. Merge `main` before the PR.
 - **Stage order**: moving Publishing touches the most sensitive code. Existing engine and publish tests must be changed only where they assert Publishing by the free check.
 - **Security Stories**: Haiku may refuse some. Tuning reports refusals separately.
+
+---
+
+# Amendment 2027-01-01: Finds first and Private summaries
+
+Covers FR-018k to FR-018r, FR-022a to FR-022e, FR-025a to FR-025c, FR-039, SC-007b, SC-007c and SC-008a. Decision record: [ADR-0013](../../docs/adr/0013-finds-first.md). Research: R15 to R17. Where this section disagrees with the text above, this section wins.
+
+## Step 0: done (2027-01-01)
+
+The ranking test and the first live summaries ran. The result and the decision are in research R17. The Admin does no labelling; a private week replaces it (SC-007b).
+
+## Design
+
+Stages keep their order. `scored` does the checks and is the only place that Publishes; `summarized` writes.
+
+**1. Candidates** (`matched`). `advance` returns active, unpublished, visible Stories that are less than 72 hours old or at the minimum bar, and the Pinned ones to Publish. It no longer Publishes Pinned Stories itself.
+
+**2. Checks** (`scored`). One light query reads the stored results of all candidates. Items are loaded only for Stories that need a check, 40 at most, so the query doesn't grow with the candidate list.
+
+   1. **Safety check**, for Stories with a GitHub repo and no result yet, or a failed one older than a day: two GitHub API calls give stars, forks, the account's age and followers, and the README gives the download signs. A pure function counts them. No answer: held.
+   2. **Relevance check**, for those that pass and have no current result: README or model card, then Haiku. The README is read once: the Safety check uses up to 50,000 characters, Haiku the first 1,500. It returns the kind, a score and the unsafe flag.
+
+| Haiku's reply | Result |
+|---|---|
+| Find, Big news or neither | stored with score, flag, version, time |
+| Refused or unusable, twice | treated as neither, until an Item joins |
+| Error, timeout, missing key, cap reached | held, asked again next run |
+
+**3. Selection**, in the final transaction of `scored`. A pure function gets all candidates with their results, what was selected today per kind and Source, and the time. It returns the selected Stories:
+
+- Pinned Stories that pass the Safety check.
+- Finds scoring at least 55, best first, within 20 a day, 12 per Source and 2 papers. Each run may select its share of what is left of the day: the rest of the limit divided by the runs left, rounded up.
+- Big news at the minimum bar and the importance mark, up to the rest of the day's 3.
+
+The transaction stores `selected_at`. **If Lexer is live**, it also Publishes them, each with a Headline: its own from a Private summary, or a links-only one. A Story without a usable title is held until its summary is written, and Published in the statement that saves it. **If not**, each selected Story gets a `private` need and nothing is Published.
+
+**4. Summaries** (`summarized`). Order: Published, held, then Private, within the 40-Story and 6-minute limits. The request names the kind; for a Find it asks for what it is, what a developer can do with it, and how to start if the Items say so. Validation allows 2 or 3 sentences for a Find and exactly 2 otherwise. The copied-text check skips names, versions and commands. After a failed validation, one correction call says what was wrong.
+
+**5. Later checks** (`maintained`). Published repos have their signs checked again after 3 and 7 days, at most 20 a run. A failure hides the Story and raises one Admin alert.
+
+**Retry cap**: a pure function takes the stored counts, the Sources now and the version of the request, and returns `haiku`, `fallback` or `stop`.
+
+| What happened | Counts | Next |
+|---|---|---|
+| Haiku: fails validation, refused, cut off | Haiku + 1 | once more in a later run, then the fallback; a Private summary stops |
+| Fallback: fails validation | fallback + 1 | once more in a later run, then stop |
+| Error, timeout, cap, allowance used up | no change | the next mode in this run; asked again in the next run |
+| Written by Haiku | both to 0 | |
+| Written by the fallback | Haiku's count is kept | upgraded only if that count is below 2 |
+| 2 or more new Sources since the first counted failure, or a new version | both to 0 | starts again |
+
+Stories at `stop` cost no request and don't use up the limit of 40. After 3 calls in a row without an answer, the run stops asking that model.
+
+**Removed**: the free check as a stand-in (ADR-0013) and the check bar setting. The free check is still computed, because `calibrate --check` compares it.
+
+## Settings
+
+| Key | Seed | Meaning |
+|---|---|---|
+| `publish.live` | **0** | 1 Publishes selected Stories. This is the launch switch; `publish.bar` no longer is |
+| `publish.finds_per_day`, `publish.finds_per_source`, `publish.papers_per_day` | 20, 12, 2 | |
+| `publish.find_mark` | 55 | least score of a Find |
+| `publish.news_per_day`, `relevance.news_mark` | 3, 60 | |
+| `relevance.pass_mark` | changes from 50 to 1, after the deploy | kept so the web admin page shows pass or fail correctly: neither is stored as 0. Changed before the deploy, the old version would pass everything |
+| `safety.min_account_days`, `safety.min_stars`, `safety.max_forks`, `safety.max_followers` | 90, 100, 2, 3 | the signs in FR-018n |
+
+For the private week `publish.bar` goes from 99 to 1, only after a run has shown that `publish.live` 0 holds everything back.
+
+## Migration 0009
+
+Columns on `stories`, all with defaults, no rebuild: `verdict_kind`, `verdict_unsafe`, `safety_signs`, `safety_at`, `selected_at`, `selected_as`, `summary_fallback_failures`, `summary_failure_version`, `summary_failure_sources`. `alerts` is rebuilt for the new kind `repo_unsafe`, as in 0008. It doesn't depend on 0010.
+
+## Files
+
+| File in `apps/pipeline` | Change |
+|---|---|
+| `src/domain/safety.ts` (new) | pure: counts the signs, decides when to check again |
+| `src/domain/selection.ts` (new) | pure: ranks Finds, applies the daily limits, returns who is Published |
+| `src/domain/summaryAttempts.ts` (new) | pure: retry cap |
+| `src/domain/relevancePrompt.ts`, `src/domain/relevanceVerdict.ts` | three kinds; no free check |
+| `src/domain/publication.ts`, `src/domain/storyEngine.ts` | candidates; `private` need; no Publishing in `matched` |
+| `src/domain/summary.ts`, `src/domain/summaryPrompt.ts` | Find style; links-only titles without X posts |
+| `src/ports/haiku.ts`, `relevanceJudge.ts`, `summarizer.ts` | shared stop-reason check |
+| `src/ports/repoFacts.ts` (new) | the two GitHub calls |
+| `src/store/relevance.ts`, `stories.ts`, `summary.ts` | results, one Publish transaction |
+| `src/run/stages/score.ts`, `summarize.ts` | the steps above |
+| `tools/calibrate` | trial of the fallback and links-only mode (FR-022d); the review for SC-007b and SC-008a |
+
+`apps/web` keeps working unchanged. Showing Finds above Big news needs Track 2's own amendment; the stored kind is ready for it.
+
+## Delivery
+
+Two PRs, each proven in production before the next. Nothing is Published in either.
+
+1. **Checks**: migration 0009 (all columns), Safety check, three kinds, selection with `publish.live` at 0, Headline with Publishing, later checks.
+2. **Summaries**: Find style, correction call, retry cap, Private summaries, the trial.
+
+Then the private week, the reviews for SC-007b, SC-007c and SC-008a, and the Admin's yes on one day's list. Each live call, merge, migration, deploy and setting needs the Admin's yes.
+
+## Constitution Check
+
+| # | Status | Evidence |
+|---|---|---|
+| I | ✅ | New terms are in `GLOSSARY.md`. ADR-0013 is accepted. |
+| II | ✅ | Safety, selection, retry cap and verdict are pure modules, built test-first. |
+| III | ✅ N/A | No reader flow changes. |
+| IV | ✅ | Real fixtures from step 0. Each PR is proven in production. |
+| V | ✅ | Same cap. At the cap nothing new is Published (ADR-0013, constitution 2.2.0). |
+| VI | ✅ | Official GitHub API. README heads are already allowed. |
+| VII | ✅ N/A | No reader data. From a repo owner only the count of signs is stored. |
+| VIII | ✅ | No new deployable, stage or dependency. |
+
+## Risks
+
+- **A fake repo gets through.** SC-007c tests this on new repos before launch. The Admin can hide a Story; the daily limit keeps the number small enough to look over, and Published repos are checked again.
+- **Taste is not measured.** The gate shows that Finds are usable, not that the Admin likes them. The day's list is the only check before launch, and hiding Stories is the way to correct it after.
+- **Fakers adapt** by buying forks and followers. The limits are settings, and Haiku's flag is a second line.
+- **Load**: up to 250 checks a day instead of about 20. At 4 in parallel, 40 checks should take under 30 seconds of the 2 minutes. The first runs start with a backlog and catch up within a day.
+- **D1 queries per run**: the tests allow 200. Results of one wave are saved together. Rerun `test/run/grouping.test.ts`.
+- **Publishing code** moves again. Existing publish tests change only where a rule changed.

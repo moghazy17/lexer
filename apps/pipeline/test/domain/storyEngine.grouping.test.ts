@@ -9,7 +9,7 @@ function arrival(id: string, overrides: Partial<Arrival> = {}): Arrival {
   return { ...item(id), embedAttempts: 0, relPos: 0.8, relNeg: 0.1, ...overrides };
 }
 function story(id: string, overrides: Partial<EngineStory> = {}): EngineStory {
-  return { id, state: 'active', anchorItemId: `${id}_anchor`, lastActivityAt: now,
+  return { id, state: 'active', anchorItemId: `${id}_anchor`, createdAt: now, lastActivityAt: now,
     hotScore: 0, relevant: false, relevanceScore: 0, pinned: false, hidden: false,
     summaryMode: 'none', summarySources: [], keys: [], itemFacts: [], published: false,
     anchor: { vector: vector(), vectorVersion: version }, items: [], ...overrides };
@@ -61,7 +61,6 @@ it('preserves the closed predecessor without scoring or publishing it', () => {
   const result = advance(input([arrival('new', { repo: 'o/r' })], [story('old', { state: 'closed', keys: [{ kind: 'repo', key: 'o/r' }] })]), cfg, now);
   expect(result.newStories).toEqual([{ id: 's_new', anchorItemId: 'new', previousStoryId: 'old' }]);
   expect(result.scores.map(score => score.storyId)).toEqual(['s_new']);
-  expect(result.publish).not.toContain('old');
 });
 
 it.each(['arrival-dimension', 'arrival-version', 'anchor-dimension', 'anchor-version', 'item-dimension', 'item-version'])('rejects invalid %s even on identity matches', invalid => {

@@ -18,7 +18,7 @@ import type { RunContext } from '../runPipeline.js';
 
 export interface SummarizeOptions { haiku?: Summarizer; fallback?: Summarizer; clock?: () => number }
 type Mode = 'haiku' | 'fallback' | 'links_only';
-interface PreparedStory extends StoryNeed { input: SummaryInput; sources: string[] }
+interface PreparedStory extends StoryNeed { input: SummaryInput; headlineItems: Parameters<typeof linksOnly>[1]; sources: string[] }
 type Counts = Record<'written' | 'rejected' | 'deferred', Record<Mode, number>>;
 export const SUMMARY_TIMEOUT_MS = 20_000;
 export const SUMMARY_FAILURES_BEFORE_FALLBACK = 2;
@@ -77,7 +77,7 @@ async function writeSummary(ctx: RunContext, story: PreparedStory, mode: Mode, s
 async function prepareStory(ctx: RunContext, story: StoryNeed): Promise<PreparedStory> {
   const items = await listSummaryItems(ctx.db, story.storyId);
   const { input } = await buildSummaryInput({ items: items.results }, ctx.http, { githubToken: ctx.env.GITHUB_TOKEN, hfToken: ctx.env.HF_TOKEN });
-  return { ...story, input, sources: [...new Set(items.results.flatMap(item => item.sourceIdentity ? [item.sourceIdentity] : []))].sort() };
+  return { ...story, input, headlineItems: items.results, sources: [...new Set(items.results.flatMap(item => item.sourceIdentity ? [item.sourceIdentity] : []))].sort() };
 }
 
 interface SummaryRun { options: SummarizeOptions; counts: Counts; ledger: Ledger; clock: () => number; deadline: number }
@@ -133,12 +133,19 @@ async function attemptSummary(ctx: RunContext, story: PreparedStory, mode: 'haik
   await writeSummary(ctx, story, mode, validated.summary); run.counts.written[mode]++; return 'written';
 }
 
+async function writeLinksOnly(ctx: RunContext, story: PreparedStory, run: SummaryRun): Promise<void> {
+  const summary = linksOnly(story.input, story.headlineItems);
+  if (!summary) { run.counts.deferred.links_only++; return; }
+  await writeSummary(ctx, story, 'links_only', summary);
+  run.counts.written.links_only++;
+}
+
 // An upgrade without a Haiku attempt leaves room in the run for the next Story.
 async function summarizeStory(ctx: RunContext, story: PreparedStory, run: SummaryRun): Promise<boolean> {
   if (run.options.haiku && story.summaryFailures < SUMMARY_FAILURES_BEFORE_FALLBACK) {
     const outcome = await attemptSummary(ctx, story, 'haiku', run);
     if (outcome === 'rejected') {
-      if (!story.headline) { await writeSummary(ctx, story, 'links_only', linksOnly(story.input)); run.counts.written.links_only++; }
+      if (!story.headline) await writeLinksOnly(ctx, story, run);
       return true;
     }
     if (outcome === 'written' || (outcome === 'unavailable' && story.need === 'upgrade')) return true;
@@ -150,7 +157,7 @@ async function summarizeStory(ctx: RunContext, story: PreparedStory, run: Summar
   const mode = chooseSummarizer(run.ledger, Infinity, fallbackAllowed, ctx.cfg, ctx.now);
   if (mode === 'fallback' && await attemptSummary(ctx, story, mode, run) === 'written') return true;
   if (story.summary === null) {
-    await writeSummary(ctx, story, 'links_only', linksOnly(story.input)); run.counts.written.links_only++;
+    await writeLinksOnly(ctx, story, run);
   }
   return true;
 }

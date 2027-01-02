@@ -31,12 +31,12 @@ it.each([
   expect(result.bumps).toEqual(bump ? [{ storyId: 's', reason: 'activity' }] : []);
 });
 
-it.each([WEEK - 1, WEEK, WEEK + 1])('closes only after seven full days (%i ms) and excludes closures from scoring and publication', idle => {
+it.each([WEEK - 1, WEEK, WEEK + 1])('closes only after seven full days (%i ms) and excludes closures from scoring and selection', idle => {
   const result = advance(input({ stories: [story('s', { lastActivityAt: now - idle, pinned: true })] }), cfg, now);
   expect(result.closures).toEqual(idle >= WEEK ? ['s'] : []);
   expect(result.scores.map(score => score.storyId)).toEqual(idle >= WEEK ? [] : ['s']);
-  expect(result.publish).toEqual(idle >= WEEK ? [] : ['s']);
-  expect(result.summaryNeeds).toEqual(idle >= WEEK ? [] : [{ storyId: 's', need: 'first' }]);
+  expect(result.candidates.map(candidate => candidate.storyId)).toEqual(idle >= WEEK ? [] : ['s']);
+  expect(result.summaryNeeds).toEqual([]);
 });
 
 it('new activity prevents closure at the boundary', () => {
@@ -68,7 +68,6 @@ it('never Bumps or republishes closed Stories and links their recurrence to a ne
   expect(result.bumps).toEqual([]);
   expect(result.closures).toEqual([]);
   expect(result.scores.map(score => score.storyId)).toEqual(['s_new']);
-  expect(result.publish).toEqual([]);
   expect(result.candidates.map(candidate => candidate.storyId)).toEqual(['s_new']);
 });
 

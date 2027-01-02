@@ -1,6 +1,6 @@
 # Claude Haiku decides the Relevance check
 
-Status: accepted (2026-12-27)
+Status: accepted (2026-12-27); the free check as a stand-in is replaced by ADR-0013
 
 The free Relevance check compares embeddings with reference examples. On 316 labelled Items it rejected 41% of off-topic ones, against a target of 90%. Claude Haiku 5.5 rejected about 74% and lost 2% of on-topic ones. Haiku therefore judges each Story that comes near the minimum bar, before it can be Published. It shares the $3 monthly cap with summaries (ADR-0002).
 

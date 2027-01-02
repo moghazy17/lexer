@@ -174,6 +174,24 @@ it('preserves an existing summary when a rewrite has no usable model', async () 
   expect(await env.DB.prepare('SELECT headline, summary, summary_mode FROM stories').first()).toEqual({ headline: 'Previous', summary: 'Previous text.', summary_mode: 'haiku' });
 });
 
+it('defers the links-only Headline for an X-only Story when no model is available', async () => {
+  await story('a');
+  await env.DB.prepare("UPDATE items SET source_id = 'x'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  await summarizeStage(ctx, { fallback: { mode: 'fallback', async summarize() { throw new ModelError('offline in tests'); } } });
+  expect(await env.DB.prepare('SELECT headline, summary_mode, summarized_at FROM stories').first())
+    .toEqual({ headline: null, summary_mode: 'none', summarized_at: null });
+  expect(ctx.stats.summaries).toMatchObject({ written: { links_only: 0 }, deferred: { links_only: 1 } });
+});
+
+it('counts a rejected answer for an X-only Story, so its retries end', async () => {
+  await story('a');
+  await env.DB.prepare("UPDATE items SET source_id = 'x'").run();
+  const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  await summarizeStage(ctx, { haiku: { mode: 'haiku', async summarize() { return { raw: {}, costUsd: 0 }; } } });
+  expect(await env.DB.prepare('SELECT headline, summary_failures FROM stories').first()).toEqual({ headline: null, summary_failures: 1 });
+});
+
 it('writes a links-only Headline after a rejected first attempt and falls back after two failures', async () => {
   await story('a'); await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
   const ctx = context(); ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];

@@ -113,6 +113,8 @@ function mergeStories(db: D1Database, { id, storyId, survivorId }: MergeAction, 
       last_activity_at = MAX(survivor.last_activity_at, closing.last_activity_at),
       pinned = MAX(survivor.pinned, closing.pinned),
       verdict_stale = CASE WHEN survivor.published_at IS NULL THEN 1 ELSE survivor.verdict_stale END,
+      safety_signs = CASE WHEN survivor.published_at IS NULL THEN NULL ELSE survivor.safety_signs END,
+      safety_at = CASE WHEN survivor.published_at IS NULL THEN NULL ELSE survivor.safety_at END,
       previous_story_id = CASE WHEN EXISTS (SELECT 1 FROM previous WHERE id IN (?1, ?2)) THEN NULL
         ELSE COALESCE(survivor.previous_story_id, closing.previous_story_id) END
     FROM stories closing WHERE closing.id = ?1 AND survivor.id = ?2 AND EXISTS (${pending})`).bind(storyId, survivorId, id),

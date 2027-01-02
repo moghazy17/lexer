@@ -51,7 +51,7 @@ function statements(data: SampleData, now: number): string[] {
     // The same circle on the way out: Items stop pointing at Stories before either is deleted.
     'DELETE FROM admin_actions;', 'DELETE FROM bumps;', 'DELETE FROM story_keys;', 'UPDATE items SET story_id = NULL;',
     'DELETE FROM stories;', 'DELETE FROM items;', 'DELETE FROM runs;', 'DELETE FROM sources;',
-    `INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('relevance.pass_mark', '50', ${now});`,
+    `INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('relevance.pass_mark', '1', ${now});`,
     ...insert('sources', data.sources),
     ...insert('runs', data.runs),
     ...insert('items', data.items.map(({ story_id: _storyId, ...item }) => item)),

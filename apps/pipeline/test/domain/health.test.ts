@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { nextSourceHealth, paidSourceEmptyAlert, pipelineStallCheck as watchdog, relevanceCheckAlert, runFailedAlert, type SourceHealth } from '../../src/domain/health.js';
 import type { Config } from '../../src/domain/types.js';
+import { seededConfig } from './helpers/config.js';
 
 const cfg: Config = {
-  version: 'test', publish: { bar: 1 },
+  version: 'test', publish: seededConfig.publish,
   hot: { defaults: {}, tauHours: 24, rssContribution: 0.9, cap: 1.5, mapKnots: [] },
-  match: { tMatch: 0.8, tAnchor: 0.7 }, relevance: { threshold: 0, version: 'test', checkBar: 1, passMark: 40, maxChecksPerRun: 40 },
+  match: { tMatch: 0.8, tAnchor: 0.7 }, relevance: { ...seededConfig.relevance, version: 'test' },
+  safety: seededConfig.safety,
   hn: { minPoints: 20 }, summary: { maxPerRun: 40 },
   budget: { haikuUsd: 3, xUsd: 5, workersAiNeuronsDay: 10_000 },
 };

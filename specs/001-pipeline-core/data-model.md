@@ -9,7 +9,7 @@ Tunables that change without a code change [FR-004, FR-005, FR-019, FR-002a].
 
 | Column | Type | Notes |
 |---|---|---|
-| key | TEXT PK | e.g. `publish.bar`, `hot.tau_hours`, `hot.rss_contribution`, `hot.cap`, `hot.map_knots`, `match.t_match`, `match.t_anchor`, `relevance.threshold`, `relevance.check_bar` (1), `relevance.pass_mark` (50), `relevance.max_checks_per_run` (40), `hn.min_points`, `budget.haiku_usd`, `budget.x_usd` |
+| key | TEXT PK | e.g. `publish.bar`, `hot.tau_hours`, `hot.rss_contribution`, `hot.cap`, `hot.map_knots`, `match.t_match`, `match.t_anchor`, `relevance.threshold`, `relevance.pass_mark` (1 since 0009), `relevance.news_mark` (60), `publish.live` (0), `publish.finds_per_day` (20), `publish.finds_per_source` (12), `publish.papers_per_day` (2), `publish.find_mark` (55), `publish.news_per_day` (3), `safety.*`, `relevance.max_checks_per_run` (40), `summary.private_total` (0), `hn.min_points`, `budget.haiku_usd`, `budget.x_usd` |
 | value | TEXT | JSON |
 | updated_at | INTEGER | |
 
@@ -119,7 +119,13 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
 | hot_breakdown | TEXT | JSON per-Source contributions (explainability) |
 | relevant | INTEGER | latest free check result |
 | relevance_score | REAL | free check score; with `relevant`, always the free check's result [FR-018i] |
-| verdict_score | INTEGER NULL | Haiku's score, 0–100 [FR-018e] |
+| verdict_kind | TEXT NULL | `find` \| `news` \| `neither` [FR-018k] (0009) |
+| verdict_unsafe | INTEGER | 1 when Haiku flags the Story as unsafe [FR-018n] (0009) |
+| safety_signs | INTEGER NULL | how many signs a GitHub repo shows; 2 or more fails. A download password or advice to turn off security software is stored as 9 (0009) |
+| safety_at | INTEGER NULL | time of the last Safety check (0009) |
+| selected_at | INTEGER NULL | time the Story was selected; Published too if Lexer is live [FR-018r] (0009) |
+| selected_as | TEXT NULL | `find` \| `news` \| `pin`: why it was selected; the daily limits count by it (0009) |
+| verdict_score | INTEGER NULL | Haiku's score, 0–100; 0 for `neither` [FR-018e] |
 | verdict_version | TEXT NULL | hash of the check's prompt, model and options that gave the last answer |
 | verdict_score_version | TEXT NULL | version that gave `verdict_score`; differs from `verdict_version` after an unusable answer to new wording |
 | verdict_at | INTEGER NULL | time of the last answer, usable or not |
@@ -130,14 +136,17 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
 | pinned | INTEGER | **Admin** |
 | hidden | INTEGER | **Admin** |
 | merged_into | TEXT NULL FK | **Admin** (Merge); a merged Story is treated as closed for matching and its Items' later matches go to the survivor |
-| headline | TEXT NULL | |
+| headline | TEXT NULL | never null on a Story Published since migration 0009 [FR-022a]; an unpublished Story has one only from a Private summary |
 | summary | TEXT NULL | 2 sentences |
 | topic | TEXT NULL | `Models` \| `Tools` \| `Repos` \| `Security` \| `Industry` |
 | key_names | TEXT NULL | JSON array of strings |
 | summary_mode | TEXT | `none` \| `haiku` \| `fallback` \| `links_only` |
 | summary_sources | TEXT | JSON array of Source ids (publisher-deduped) present at last summary [FR-023] |
 | summarized_at | INTEGER NULL | time of the last summary attempt (written, links-only or rejected); a resumed run skips Stories attempted since its start [FR-037] |
-| summary_failures | INTEGER | consecutive invalid outputs [FR-025] |
+| summary_failures | INTEGER | unusable answers from Haiku since the last reset [FR-025a] |
+| summary_fallback_failures | INTEGER | the same for the fallback model; default 0 (migration 0009) |
+| summary_failure_version | TEXT NULL | version of the summary request the counts belong to (0009) |
+| summary_failure_sources | TEXT | JSON array of Sources present at the first counted failure; 2 or more new ones reset the counts; default `[]` (0009) |
 
 **State transitions**
 
@@ -149,9 +158,10 @@ Only vectors with matching `model_version`/`recipe_version` are ever compared.
                               ▼                              ▼
                          merged (closed)            new Story (previous_story_id → old)
 
- Published flag (orthogonal):  unpublished ──[score ≥ bar ∧ passes the Relevance check ∧ ¬hidden] or [pinned ∧ ¬hidden]──▶ published (sticky)
+ Published flag (orthogonal):  unpublished ──[live ∧ safe ∧ ¬hidden ∧ (pinned ∨ Find within the day's limit ∨ Big news ≥ bar within the day's limit)]──▶ published (sticky)
 
- summary_mode:  none ─publish─▶ haiku | fallback | links_only
+ summary_mode:  none ─Private summary─▶ haiku (still unpublished) [FR-022c]
+                none ─publish─▶ haiku | fallback | links_only
                 fallback/links_only ─budget back ∧ active─▶ haiku
                 haiku ─≥2 new Sources since summary_sources─▶ haiku (rewritten)
 ```
