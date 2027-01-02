@@ -30,7 +30,7 @@ Check, in this order:
 - [x] The Admin can open `/admin`, and Pin and unpin a Story.
 - [x] The signed-in Admin's responses for `/`, `/feed.xml`, `/archive`, a missing Story and `/admin` show the headers from `contracts/routes.md`. (A plain `curl -I` only gets the sign-in redirect before launch.)
 - [ ] Mail to and from `lexer.news` still works.
-- [ ] The next pipeline run completes.
+- [x] The next pipeline run completes.
 
 To go back: remove the custom domain. The migration only adds things and can stay.
 
