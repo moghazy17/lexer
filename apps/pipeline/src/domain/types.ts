@@ -8,7 +8,15 @@ export type Topic = 'Models' | 'Tools' | 'Repos' | 'Security' | 'Industry';
 
 export interface Config {
   readonly version: string;
-  readonly publish: { readonly bar: number };
+  readonly publish: {
+    readonly bar: number;
+    readonly live: boolean;
+    readonly findsPerDay: number;
+    readonly findsPerSource: number;
+    readonly papersPerDay: number;
+    readonly findMark: number;
+    readonly newsPerDay: number;
+  };
   readonly hot: {
     readonly tauHours: number;
     readonly rssContribution: number;
@@ -20,9 +28,14 @@ export interface Config {
   readonly relevance: {
     readonly threshold: number;
     readonly version: string;
-    readonly checkBar: number;
-    readonly passMark: number;
+    readonly newsMark: number;
     readonly maxChecksPerRun: number;
+  };
+  readonly safety: {
+    readonly minAccountDays: number;
+    readonly minStars: number;
+    readonly maxForks: number;
+    readonly maxFollowers: number;
   };
   readonly hn: { readonly minPoints: number };
   readonly summary: { readonly maxPerRun: number };
@@ -91,7 +104,7 @@ export interface ReferenceSet {
 }
 
 export interface Alert {
-  readonly kind: 'source_failing' | 'source_recovered' | 'pipeline_stalled' | 'pipeline_recovered' | 'cap_reached' | 'run_failed' | 'paid_source_empty' | 'relevance_unavailable' | 'relevance_recovered';
+  readonly kind: 'source_failing' | 'source_recovered' | 'pipeline_stalled' | 'pipeline_recovered' | 'cap_reached' | 'run_failed' | 'paid_source_empty' | 'relevance_unavailable' | 'relevance_recovered' | 'repo_unsafe';
   readonly subject: string;
   readonly openedAt: Ms;
 }

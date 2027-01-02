@@ -15,7 +15,7 @@ pipeline Worker (scheduled)
         ├─ relevance      (Relevance check)
         ├─ hotScore       (baselines + Hot score)
         ├─ lifetime       (Bump + 7-day closure)
-        └─ publication    (Published + what summary is needed)
+        └─ publication    (summary needs for Published Stories)
    budget.decide(...)                pure: which summarizer, whether X may run
    health.next(...)                  pure: Source failure streaks + stalled-pipeline watchdog
 ```
@@ -64,8 +64,7 @@ interface EngineResult {
   closures: readonly string[];
   baselines: readonly Baseline[];
   scores: readonly { storyId: string; hot: number; breakdown: Record<SourceId, number>; relevant: boolean }[];
-  publish: readonly string[];              // Pinned Stories newly Published
-  candidates: readonly { storyId: string; hot: number; relevant: boolean }[];  // need a Relevance check decision, hottest first
+  candidates: readonly { storyId: string; hot: number }[];  // hottest first
   summaryNeeds: readonly { storyId: string; need: 'first' | 'rewrite' | 'upgrade' }[];
 }
 ```
@@ -73,8 +72,8 @@ interface EngineResult {
 **Invariants**
 - Deterministic: same input, `cfg` and `now` give the same result. Arrivals are processed in a stable order (`firstSeenAt`, then `id`). New Story ids come from the anchor Item id, so a repeated run produces the same ids.
 - Arrivals assigned earlier in the call are candidates for later arrivals in the same call (same-run matching).
-- Never merges Stories, never un-publishes, never publishes a hidden Story.
-- Precedence: Hide > Pin > Relevance check > bar [FR-018b].
+- Matching records active, visible, unpublished candidates. A Story qualifies if it was created or gained an Item in the last 72 hours, meets the Big news bar, is Pinned, or still needs a repeat Safety check.
+- Previously selected Stories return only if Pinned and Lexer is live.
 
 **Errors**: throws only on invalid input (vector of wrong dimension or model version, observations out of order). It never throws for a domain outcome.
 
@@ -109,27 +108,27 @@ function referenceSimilarity(vector: Vector, refs: ReferenceSet): { relPos: numb
 
 `score = mean over the Story's Items of (relPos − relNeg)`; the Story is relevant when `score ≥ relevance.threshold`. Mean, not max, so one tangential Item can't make a Story relevant. Per-Item values are cached in `item_embeddings` keyed by `relevance.version`. This is the free check [FR-018i].
 
-## relevanceVerdict
+## Relevance check
 
 ```ts
-interface StoredVerdict { score?: number; scoreVersion?: string; version?: string; stale: boolean; failures: number }
-type Reply = { kind: 'score'; score: number } | { kind: 'unusable' } | { kind: 'no_answer' } | { kind: 'cap' };
-type RelevanceDecision = { kind: 'ask' } | { kind: 'hold' } | { kind: 'decided'; pass: boolean; by: 'haiku' | 'free' };
-function decideFromStored(v: StoredVerdict, currentVersion: string, freeRelevant: boolean, cfg: Config): RelevanceDecision;
-function decideFromReply(reply: Reply, v: StoredVerdict, currentVersion: string, freeRelevant: boolean, cfg: Config): { decision: RelevanceDecision; next: StoredVerdict };
+type RelevanceAnswer = { kind: 'find' | 'news' | 'neither'; score: number; unsafe: boolean };
+function buildRelevancePrompt(items: readonly RelevanceItem[], document?: string): { system: string; user: string } | undefined;
+function parseRelevanceAnswer(raw: unknown): RelevanceAnswer | undefined;
+function decideFromStored(verdict: StoredVerdict, currentVersion: string): RelevanceDecision;
+function decideFromReply(reply: Reply, verdict: StoredVerdict, currentVersion: string): StoredVerdict;
 ```
 
-- A stored score for the current version decides, unless it fails and the verdict is stale. Then: ask.
-- 2 unusable answers for the current version: the free check decides, until an Item joins or the version changes.
-- The free check never overturns a stored score below the pass mark, whatever its version: the Story is held [FR-018h].
-- A new version asks again and resets the failure count. The old score is kept until Haiku gives a new one.
-- `cap` and `no_answer` leave the stored verdict as it was.
+The prompt uses the founding Item and up to four newer Items with text. The README or model card head is limited to 1,500 characters. Two unusable answers for the same version count as neither, with score 0. A newer Item prompts a fresh check for neither or an unsafe answer. Timeouts, missing keys, and the cap hold the Story for another run. Calibration still computes the free check.
 
-```ts
-function buildRelevancePrompt(items: readonly RelevanceItem[]): { system: string; user: string } | undefined;  // founding Item + 4 newest; undefined when no Item has text left
-function parseRelevanceAnswer(raw: unknown): number | undefined;                                    // integer 0–100
-const RELEVANCE_PROMPT_VERSION: string;
-```
+## Safety check and selection
+
+Scoring checks every distinct repo from the Story's remaining Items. One unavailable repo holds the Story. A failed signs check is retried daily while the active Story is less than seven days old. The Story can be selected in the run it passes, even outside the Find window. Haiku's unsafe flag alone does not trigger another repo check.
+
+`selectStories` applies the 72-hour window to Finds. Big news must meet the Hot score bar and importance mark. Daily limits use the reason recorded when the Story was selected. A Pin skips the Relevance check and still needs to pass safety.
+
+Scoring writes `selected_at` and `selected_as`. A previously selected Pin gets a fresh time when selected at launch. When Lexer is live, a Story without a usable Headline leaves its place to the next eligible Story. The transaction rechecks Hide, the live switch and the Headline.
+
+Maintenance checks all repos from the remaining Items of Published, visible Stories after 3 and 7 days. It stops retrying at 14 days. A failed check saves the signs, hides the Story and queues a `repo_unsafe` alert in one transaction. An Admin restoration stops later checks. A missing repo or an unavailable answer leaves the Story unchanged for another run.
 
 ## hotScore
 
@@ -161,9 +160,9 @@ At most one Bump per Story per run. A Story closes when `now − lastActivityAt 
 ## publication
 
 ```ts
-function decidePublication(s: PublicationInput, cfg: Config): { publishNow: boolean; summaryNeed?: 'first' | 'rewrite' | 'upgrade' };
+function publishedSummaryNeed(story: PublicationInput): 'first' | 'rewrite' | 'upgrade' | undefined;
 interface PublicationInput {
-  published: boolean; pinned: boolean; hidden: boolean; relevant: boolean; hot: number; active: boolean;
+  published: boolean; hidden: boolean; active: boolean;
   summaryMode: 'none' | 'haiku' | 'fallback' | 'links_only';
   sourcesAtSummary: readonly string[]; sourcesNow: readonly string[];  // publisher-deduped
 }
@@ -250,12 +249,12 @@ interface RelevanceJudge { judge(prompt: { system: string; user: string }): Prom
 Adapter: Haiku via AI Gateway, sharing its request and cost code with the summarizer. One HTTP attempt per reservation.
 
 ```ts
-interface Alerter { send(alert: Alert): Promise<void> }
+interface Alerter { send(alerts: readonly AlertMessage[]): Promise<void> }
 ```
 Adapters: Discord webhook (`#lexer-alerts`) and an in-memory capture for tests. The orchestrator sends all unsent alerts of a run in one `send` call [FR-035b]. Message formats are in `alerts.md`.
 
 ## Deletion test
 
-- **storyEngine:** delete it and the order of matching, then relevance, lifetime, scoring, publication and summary needs, plus the same-run overlay, would reappear inside the orchestrator, where it can't be tested without D1. It earns its keep.
+- **storyEngine:** delete it and the order of matching, then lifetime, Hot scoring and candidate listing, plus the same-run overlay, would reappear inside the orchestrator, where it can't be tested without D1. It earns its keep.
 - **budget and health:** each is small, but deleting either would scatter cap and streak rules across the orchestrator and the adapters. Keep both.
 - **Sources:** there is no generic "SourceRegistry" module. A plain array of adapters is enough.

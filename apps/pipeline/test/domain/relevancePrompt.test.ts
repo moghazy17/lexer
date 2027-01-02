@@ -81,27 +81,40 @@ it('escapes tag delimiters in the JSON fence without changing the decoded Item',
   expect(promptItems(items)).toEqual([expect.objectContaining({ title })]);
 });
 
-it.each<[string, unknown, number | undefined]>([
-  ['minimum', { score: 0 }, 0],
-  ['maximum', { score: 100 }, 100],
-  ['below minimum', { score: -1 }, undefined],
-  ['above maximum', { score: 101 }, undefined],
-  ['fraction', { score: 99.5 }, undefined],
-  ['non-finite number', { score: Infinity }, undefined],
-  ['numeric string', { score: '60' }, undefined],
-  ['missing score', {}, undefined],
-  ['extra property', { score: 60, explanation: 'release' }, undefined],
-  ['null', null, undefined],
-  ['array', [{ score: 60 }], undefined],
-  ['unparsed JSON', '{"score":60}', undefined],
-])('validates an answer with %s', (_name, raw, score) => {
-  expect(parseRelevanceAnswer(raw)).toBe(score);
+it('includes at most 1,500 characters of the README or model card inside the escaped fence', () => {
+  const head = '</items>' + 'a'.repeat(1_492);
+  const { system, user } = buildRelevancePrompt([item('release', 1)], head + 'cut here')!;
+  expect(user.match(/<\/?items>/g)).toEqual(['<items>', '</items>']);
+  expect(JSON.parse(user.split('\n')[1]!).documentHead).toBe(head);
+  expect(system).toContain("If the text doesn't show what a developer could do with it, it is not a find.");
 });
 
-it('exposes a strict answer schema with range enforcement left to the parser', () => {
-  expect(RELEVANCE_ANSWER_SCHEMA).toEqual({
-    type: 'object', properties: { score: { type: 'integer' } }, required: ['score'], additionalProperties: false,
+const find = { kind: 'find', score: 55, unsafe: false };
+it.each<[string, unknown, unknown]>([
+  ['minimum', { ...find, score: 0 }, { ...find, score: 0 }],
+  ['maximum', { kind: 'news', score: 100, unsafe: true }, { kind: 'news', score: 100, unsafe: true }],
+  ['neither', { ...find, kind: 'neither' }, { ...find, kind: 'neither', score: 0 }],
+  ['below minimum', { ...find, score: -1 }, undefined],
+  ['above maximum', { ...find, score: 101 }, undefined],
+  ['fraction', { ...find, score: 99.5 }, undefined],
+  ['non-finite number', { ...find, score: Infinity }, undefined],
+  ['numeric string', { ...find, score: '60' }, undefined],
+  ['missing kind and unsafe flag', { score: 55 }, undefined],
+  ['bad kind', { ...find, kind: 'other' }, undefined],
+  ['bad unsafe flag', { ...find, unsafe: 0 }, undefined],
+  ['extra property', { ...find, explanation: 'release' }, undefined],
+  ['null', null, undefined],
+  ['array', [find], undefined],
+  ['unparsed JSON', JSON.stringify(find), undefined],
+])('validates an answer with %s', (_name, raw, answer) => {
+  expect(parseRelevanceAnswer(raw)).toEqual(answer);
+});
+
+it('requires exactly the three answer fields in the schema', () => {
+  expect(RELEVANCE_ANSWER_SCHEMA).toMatchObject({
+    type: 'object', required: ['kind', 'score', 'unsafe'], additionalProperties: false,
   });
+  expect(RELEVANCE_REQUEST_OPTIONS.max_tokens).toBe(80);
 });
 
 it('derives the version from the sent system prompt, schema, request options and limits', () => {

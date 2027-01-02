@@ -160,6 +160,48 @@ All adapters share one `Http` that sets `User-Agent: LexerBot/1.0 (+https://lexe
 - **Limits**: the tests judged single Items. Production judges Stories, which can have more text.
 - **Alternatives**: a yes/no answer (no pass mark to tune); several Stories in one call (cheaper, but one bad answer loses them all, and the cost is already tiny).
 
+## R15. Private summaries (2027-01-01)
+
+- **Decision**: write Private summaries in the production pipeline, after the Relevance check, up to a total. Publish with a links-only Headline in the same transaction, then let the summary replace it.
+- **Rationale**: it proves the real path (gateway, ledger, limits, storage) on real Stories, as Constitution IV asks, and the summaries are ready when the bar comes down. Publishing first keeps SC-001 when more than 40 Stories cross the bar at once.
+- **Alternatives**: a local tool only (doesn't prove the deployed path); Publishing after the summary is written (a model outage would stop Publishing); a separate table for test summaries (a second storage path to keep in step).
+- **Fallback trial outside the run**: a switch that forces the fallback in production would store worse summaries and risk staying on. The trial calls the same adapter with the same input.
+- **Cost**: a one-Item request is bounded by about 8,300 input tokens (counted in bytes) and 1,024 output tokens, so about $0.0016 at the prices in R14. The real cost should be near a third of that.
+- **Measured in production on 2027-01-01**: 7 active Stories at the check bar have a passing verdict; 1 active Story there has only X Items; Workers AI uses 250 to 450 of its 10,000 daily Neurons.
+
+## R16. Finds and fake repos (2027-01-01)
+
+- **Interest test**: the Admin labelled 120 Stories with a verdict, fast and by "would I read this?". The Relevance check rejected 28 of 78 unwanted Stories and lost 6 of 28 wanted ones. The labels don't follow the written scope rules, so they don't measure SC-007a.
+- **Find test**: Haiku sorted 299 Stories of the last 7 days into Find, Big news or other, with a score and an unsafe flag ($0.028). The Admin then labelled 40 without seeing the results:
+
+  | Haiku | Save | Big news | No | Unsure |
+  |---|---|---|---|---|
+  | Find, top 18 by score | 2 | 1 | 5 | 10 |
+  | Find, 8 random others | 5 | 0 | 2 | 1 |
+  | Big news, top 6 | 0 | 5 | 1 | 0 |
+  | Other, 8 random | 0 | 1 | 2 | 5 |
+
+  The sorting looks usable; the score for Finds doesn't. All 7 saved Stories had a Hot score below 1, 6 of them below 0.5.
+- **Fake repos**: of 119 GitHub repos still online, 41 were flagged by Haiku. Share of repos with each sign:
+
+  | Sign | Flagged | Not flagged |
+  |---|---|---|
+  | Owner's account under 90 days old | 23 of 41 | 14 of 78 |
+  | 100+ stars, at most 2 forks | 31 of 41 | 12 of 78 |
+  | Owner has at most 3 followers | 30 of 41 | 12 of 78 |
+  | At least 2 of the 3 | 31 of 41 | 10 of 78 |
+
+  Of the 10 that Haiku missed, at least 8 look fake by name and description, one of them saved by the Admin. At least one looks real. Nobody confirmed any repo as malware.
+- **Decision**: fail on Haiku's flag or on 2 of the 3 signs. The same repos were used to choose the limits, so SC-007c needs new ones.
+
+## R17. Ranking Finds (2027-01-01)
+
+- **Decision**: rank by Haiku's score with the README or model card as input; minimum 55; at most 12 Finds a day from one Source and 2 papers. No stars.
+- **Live test**: 200 Stories ($0.044 with the first call). 44 were stopped by 2 or more signs. Haiku called 109 Finds and wrote 108 summaries; 61 passed validation and 31 failed for copied text. In the random part of the sample, Finds scoring 55 or more came to about 19 a day from GitHub, 12 from papers and 2 from Hacker News, so about 16 remain after the limits. These rates rest on 102 Stories.
+- **Ranking rules**: Claude labelled 40 Finds as a stand-in for the Admin. AUC on the 34 sure ones: Haiku's score 0.83, stars per day 0.88, both together 0.89, Hot score 0.53. Within GitHub: 0.86, 0.65 and 0.87. These labels are not the Admin's and come from the same model family as Haiku, so they can't prove the choice.
+- **Advice**: Codex `gpt-6.2-sol`, GLM 5.4, Gemini Neon, Claude Sonnet 5.6 and 4.6 reviewed the numbers, without Story texts. All said the labels can't justify the combined rule. Codex, GLM and Gemini preferred Haiku's score alone; GLM and Gemini asked for a limit per Source. Sonnet 5.6 asked for a minimum score, a look at download links and a later re-check of Published repos.
+- **Not followed**: dropping Big news (the Admin chose to keep it); showing suspicious repos with a label instead of stopping them (one harmful link costs more than a missed project); labels by the Admin.
+
 ## Open (unconfirmed, low impact)
 
 - bge-m3 max input tokens and batch size: inputs are ≤ ~600 chars and batches of 50 to start; tested.

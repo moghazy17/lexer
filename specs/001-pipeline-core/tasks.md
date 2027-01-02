@@ -468,13 +468,65 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 ### Finish
 
 - [X] T097 [P] [mechanical] Update `apps/pipeline/README.md` (stages, settings), `docs/PLAYBOOK.md` step A9 and `specs/001-pipeline-core/launch.md` for the new check, then run `npm run playbook`. Run `docs-guard`.
-- [ ] T098 Orchestrator: merge `main`, run `test-guard`, `clean-code-guard` and `/code-review` on the diff against `main`, type check, lint and the affected tests, then open the PR.
-- [ ] T099 Orchestrator, each step after the Admin's yes: merge, apply migration 0008, deploy, and check the next run: `stats.relevance`, stored verdicts, Haiku spend, and that nothing was Published.
-- [ ] T100 [US3] Orchestrator prepares, the Admin labels: 100 fresh Stories (at least 30 off-topic) without Haiku's score shown. Add them to `tools/calibrate/labels.jsonl`, compare with the stored verdicts and record SC-007a in `docs/PLAYBOOK.md`.
+- [X] T098 Orchestrator: merge `main`, run `test-guard`, `clean-code-guard` and `/code-review` on the diff against `main`, type check, lint and the affected tests, then open the PR.
+- [X] T099 Orchestrator, each step after the Admin's yes: merge, apply migration 0008, deploy, and check the next run: `stats.relevance`, stored verdicts, Haiku spend, and that nothing was Published.
+- [X] T100 [US3] Closed 2027-01-01 without a result: the Admin labelled 120 Stories by interest, which doesn't measure SC-007a (research R16). Replaced by T127 to T131. Was: Orchestrator prepares, the Admin labels: 100 fresh Stories (at least 30 off-topic) without Haiku's score shown. Add them to `tools/calibrate/labels.jsonl`, compare with the stored verdicts and record SC-007a in `docs/PLAYBOOK.md`.
 
 **Order**: T084 → T085 → T086 first. T087 → T088 and T089 can run beside T086. T090 needs T085. T091 needs T086 and T089. T092 needs T084 and T090. T093 needs T088, T091 and T092. T094 needs T084, and T093 for its stats. T095 needs T089 and T086; T096 needs T095. Delegates share one worktree, so run one at a time unless their files don't overlap.
 
 **Checkpoint**: verdicts are stored in production at a bar of 99, and SC-007a is measured on fresh labels.
+
+---
+
+## Phase 12: Finds first and Private summaries (Amendment 2027-01-01)
+
+**Goal**: Lexer selects the best Finds and the biggest Big news, stops fake repos, and writes their summaries, all in private.
+**Independent test**: with recorded Stories and repos and a fake Haiku, a run with `publish.live` 0 selects within the limits, writes Private summaries and Publishes nothing; the same run with 1 Publishes each selected Story with a Headline.
+**Read first**: spec.md sessions of 2026-12-29 and 2027-01-01, User Story 8, FR-018k to FR-018r, FR-022a to FR-022e, FR-025a to FR-025c; the plan amendment of 2027-01-01; ADR-0013; research R16 and R17.
+
+### PR 1: checks and selection
+
+- [X] T101 [risky] Write `P/migrations/0009_finds_and_summary_attempts.sql`: the `stories` columns in data-model.md and the alert kind `repo_unsafe` (rebuild `alerts` as 0008 does). Test in `P/test/run/db.test.ts` that old rows keep their values and get the defaults.
+- [X] T102 [P] [risky] Add `publish.live` (0), `publish.finds_per_day` (20), `publish.finds_per_source` (12), `publish.papers_per_day` (2), `publish.find_mark` (55), `publish.news_per_day` (3), `relevance.news_mark` (60) and `safety.*` (90, 100, 2, 3) to `P/seed/settings.json`, `P/src/domain/types.ts` and `P/src/domain/config.ts`, test first in `P/test/domain/config.test.ts`. A missing or malformed `publish.live` reads as not live.
+- [X] T103 [P] [US8] [risky] Failing test `P/test/domain/safety.test.ts` for FR-018n: each sign exactly at its limit; 1 sign passes, 2 fail; Haiku's flag, a download password or advice to turn off security software fails alone; links to the repo's own releases and to npm, PyPI, crates.io, Docker Hub and Hugging Face are no sign; when to check again (daily under 7 days; 3 and 7 days after Publishing). Include the facts of the fake `unsloth` copy.
+- [X] T104 [US8] [risky] Implement `P/src/domain/safety.ts` until T103 passes.
+- [X] T105 [P] [US8] [risky] Failing test `P/test/domain/selection.test.ts` for FR-018m, FR-018o and FR-018r: order by score, then newest; score 54 and 55; limits per day, per Source and for papers; the share of each run, including the last run of the day and a missed run; never filled with lower scores; Big news needs bar and mark; Pinned needs only the Safety check; hidden never; not live selects but doesn't Publish; over 72 hours old is out unless an Item joined.
+- [X] T106 [US8] [risky] Implement `P/src/domain/selection.ts` until T105 passes.
+- [X] T107 [P] [US8] [risky] Change `P/test/domain/relevancePrompt.test.ts` and `relevanceVerdict.test.ts` first, then `P/src/domain/relevancePrompt.ts` and `relevanceVerdict.ts`: three kinds, score, unsafe flag; README or model-card head of at most 1,500 characters, treated as data; "no use can be named" is not a Find; the cap holds; two unusable answers mean neither; no free check (ADR-0013). Start from the wording tested in research R17.
+- [X] T108 [P] [US4] [risky] Failing tests, then code, in `P/src/domain/summary.ts`: `linksOnly` uses only titles of Items that are not X posts and still have text, and returns nothing otherwise (FR-022b).
+- [X] T109 [US8] [feature] Write `P/src/ports/repoFacts.ts` and `P/test/run/repoFacts.test.ts`: stars, forks, account age and followers from the two GitHub calls, and the README once for both checks (up to 50,000 characters; Haiku gets the first 1,500). Real recorded responses as fixtures, with owner names replaced. 404, rate limit and timeout give "no answer". Pass the request through a real `Request`.
+- [X] T110 [US8] [risky] Move the stop-reason check from `P/src/ports/relevanceJudge.ts` to `P/src/ports/haiku.ts` and return the three kinds from the judge. Update `P/test/run/relevanceJudge.test.ts` with a real recorded response.
+- [X] T111 [US8] [risky] In `P/src/domain/storyEngine.ts` and `P/src/store/stories.ts`, return new candidates (under 72 hours or at the bar) and record Pinned Stories instead of Publishing them. Tests first in `storyEngine.scoring.test.ts` and `publish.test.ts`.
+- [X] T112 [US8] [risky] In `P/src/store/relevance.ts`: a light query for stored results, Items only for Stories to check, wave saves, and the final transaction with `selected_at`, Publishing and Headline in one statement. Compare the SQLite time of both queries with the old one on the production export and note it in the PR.
+- [X] T113 [US8] [risky] Rewrite the steps of `P/src/run/stages/score.ts`: Safety check, Relevance check, selection. Keep resume, the 2-minute limit and the budget path. Extend `P/test/run/relevance.test.ts`: resume after each step, GitHub down, cap reached, 250 new Stories over several runs, `publish.live` 0 and 1, no Published Story without a Headline.
+- [X] T114 [US8] [risky] Later checks in `P/src/run/stages/maintain.ts`: 3 and 7 days, at most 20 a run, hide and raise `repo_unsafe` in one transaction (`P/src/domain/health.ts`, `P/src/ports/alerter.ts`). An unhidden Story is not checked again. Test in `P/test/run/alerts.test.ts`.
+- [X] T115 [US8] [feature] Count per run in `stats`: stopped by the Safety check, each kind, selected per kind and Source, held for a Headline (FR-039). Keep `tools/calibrate` `--check` working.
+- [X] T116 [mechanical] Update `apps/pipeline/README.md`, `launch.md` and `contracts/modules.md`. Run `docs-guard`.
+- [X] T117 Orchestrator: merge `main`; run `test/run/grouping.test.ts` for the limit of 200 D1 queries; run `test-guard`, `clean-code-guard`, `/code-review` and `/security-review`; open PR 1.
+- [ ] T118 Orchestrator, each step after the Admin's yes: merge, migration 0009, deploy, then `relevance.pass_mark` to 1. Check the next run: kinds, signs, selection, Haiku spend, run time, and that nothing was Published.
+
+### PR 2: summaries
+
+- [ ] T119 [P] [US4] [risky] Failing test `P/test/domain/summaryAttempts.test.ts` for the table in the plan (FR-025a), then `P/src/domain/summaryAttempts.ts`.
+- [ ] T120 [P] [US4] [risky] Tests first, then `P/src/domain/summaryPrompt.ts` and `summary.ts`: Find style, 2 or 3 sentences, request version, and a copied-text check that skips names, versions and commands (FR-022e, FR-025c). A copied plain sentence must still fail. Read the `claude-api` skill before changing the request.
+- [ ] T121 [US4] [risky] `P/src/ports/summarizer.ts`: refused and cut-off answers are unusable; replace `test/fixtures/haiku/summary-response.json` with the real response recorded on 2027-01-01 and add a recorded fallback response.
+- [ ] T122 [US4] [risky] `P/src/store/summary.ts`: needs with Sources and counts in one query; saving a held Story's summary Publishes it only if Lexer is live and the Story is still eligible.
+- [ ] T123 [US4] [risky] `P/src/run/stages/summarize.ts`: order Published, held, Private; one correction call; retry cap; stop a model after 3 calls without an answer; counts per mode, Private and reason. Test caps, outage, resume and the ledger in `P/test/run/summarize.test.ts`.
+- [ ] T124 [US4] Orchestrator, after the Admin's yes to the cost (at most $0.10): tune the wording on recorded Finds until at least 90% end in a valid summary. Write the numbers to research R17.
+- [ ] T125 [P] [US5] [feature] `tools/calibrate/src/summaryTrial.ts` with a test: the fallback and links-only versions of 10 Stories beside the Haiku one (FR-022d).
+- [ ] T126 Orchestrator: guards, `/code-review`, PR 2; after the Admin's yes merge and deploy, and check the next run.
+
+### The private week
+
+- [ ] T127 [US8] Orchestrator, after the Admin's yes: set `publish.bar` to 1 with `publish.live` 0. Check after one run that nothing was Published.
+- [ ] T128 [US8] [feature] `tools/calibrate/src/review.ts` with a test: export selected Stories for review without scores, collect both models' answers, and report SC-007b, SC-008a and where they disagree. Another company's model gets only the Headline, summary and public link.
+- [ ] T129 [US8] Orchestrator: sort 50 real and 50 fake repos, none used before, by looking at GitHub only, then compare with the Safety check (SC-007c).
+- [ ] T130 [US8] Orchestrator, after 7 days and the Admin's yes to the cost: run the reviews and write the results to research R17. If a target fails, fix it and repeat the days it affects.
+- [ ] T131 [US8] Orchestrator: show the Admin one real day's list. After a yes, and once the web feed is ready, set `publish.live` to 1.
+
+**Order**: T101 and T102 first. T103, T105, T107 and T108 are independent. T109 and T110 need T107. T111 and T112 need T101 and T106. T113 needs T104 and T107 to T112. T114 needs T104 and T101. PR 2 starts after T118; T121 to T123 need T119 and T120. T128 can be built at any time.
+
+**Checkpoint**: a week of selected Stories with summaries exists in production, reviewed, and nothing is Published.
 
 ---
 
@@ -491,6 +543,7 @@ Read first: plan.md "Amendment 2026-12-27", ADR-0011, spec FR-018a to FR-018j, `
 - **US7 (Phase 9)**: needs only Foundational and US1's `run_sources`, so it can run in parallel with US2–US6 after US1.
 - **Polish (Phase 10)**: after all stories. T078 can start after US3.
 - **Haiku Relevance check (Phase 11)**: after everything above; its own order is listed in the phase.
+- **Finds first (Phase 12)**: after Phase 11; its own order is listed in the phase.
 
 ```
 Setup → Foundational → US1 ─┬→ US2 → US3 ─┬→ US4 → US5

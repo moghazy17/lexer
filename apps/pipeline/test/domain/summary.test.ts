@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linksOnly, validateSummary, type SummaryInput } from '../../src/domain/summary.js';
+import { linksOnly, linksOnlyHeadline, validateSummary, type SummaryInput } from '../../src/domain/summary.js';
 
 const input: SummaryInput = {
   items: [{ title: 'Acme releases Atlas', excerpt: 'An open model for local inference.' }],
@@ -72,23 +72,39 @@ describe('validateSummary', () => {
 
 describe('linksOnly', () => {
   it('prefers a descriptive title after removing clickbait and normalizing capitals', () => {
-    const fallback = linksOnly({ items: [
-      { title: "YOU WON'T BELIEVE THIS!!!" },
-      { title: 'Show HN: ATLAS brings LOCAL code assistance!' },
-      { title: 'Ask HN: Thoughts?' },
-    ] });
-    expect(fallback.headline).toBe('Atlas brings local code assistance');
-    expect(fallback.summary).toBe('');
-    expect(fallback.key_names).toEqual([]);
+    const items = [
+      { title: "YOU WON'T BELIEVE THIS!!!", sourceKind: 'rss' },
+      { title: 'Show HN: ATLAS brings LOCAL code assistance!', sourceKind: 'hn' },
+      { title: 'Ask HN: Thoughts?', sourceKind: 'hn' },
+    ] as const;
+    expect(linksOnly({ items }, items)).toEqual({ headline: 'Atlas brings local code assistance', summary: '', topic: 'Tools', key_names: [] });
   });
 
   it('keeps acronyms and versioned names while lowering shouted words', () => {
-    expect(linksOnly({ items: [{ title: 'HUGE: OpenAI ships GPT-5 with new AI API for LLM apps' }] }).headline)
+    expect(linksOnlyHeadline([{ title: 'HUGE: OpenAI ships GPT-5 with new AI API for LLM apps', sourceKind: 'rss' }]))
       .toBe('Huge: OpenAI ships GPT-5 with new AI API for LLM apps');
   });
 
-  it('handles empty inputs and caps long fallback headlines', () => {
-    expect(linksOnly({ items: [] }).headline.length).toBeGreaterThanOrEqual(8);
-    expect(linksOnly({ items: [{ title: 'Long descriptive title '.repeat(20) }] }).headline.length).toBeLessThanOrEqual(110);
+  it('returns no Headline for an X-only Story', () => {
+    const items = [{ title: 'Local development tool adds offline support', sourceKind: 'x' }] as const;
+    expect(linksOnlyHeadline(items)).toBeUndefined();
+    expect(linksOnly({ items }, items)).toBeUndefined();
+  });
+
+  it('uses the HN title even when the X title is more descriptive', () => {
+    expect(linksOnlyHeadline([
+      { title: 'New local development tool adds offline support for laptops', sourceKind: 'x' },
+      { title: 'Show HN: LocalDev!', sourceKind: 'hn' },
+    ])).toBe('LocalDev');
+  });
+
+  it('requires words to remain after cleaning', () => {
+    expect(linksOnlyHeadline([{ title: "Show HN: You won't believe!!!", sourceKind: 'hn' }, { title: '…', sourceKind: 'rss' }])).toBeUndefined();
+    expect(linksOnlyHeadline([])).toBeUndefined();
+  });
+
+  it('caps a links-only Headline at 110 characters', () => {
+    const title = 'Long descriptive title '.repeat(20);
+    expect(linksOnlyHeadline([{ title, sourceKind: 'hn' }])).toBe(title.slice(0, 110));
   });
 });

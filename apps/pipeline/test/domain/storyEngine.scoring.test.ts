@@ -17,9 +17,8 @@ it('scores assigned arrivals and queues the Relevance check in the same run', ()
   const before = structuredClone(state);
   const result = advance(state, cfg, now);
   expect(result.scores).toEqual([{ storyId: 's_a', hot: 1.5, breakdown: { hn: 1.5 }, relevant: true }]);
-  expect(result.publish).toEqual([]);
   expect(result.summaryNeeds).toEqual([]);
-  expect(result.candidates).toEqual([{ storyId: 's_a', hot: 1.5, relevant: true }]);
+  expect(result.candidates).toEqual([{ storyId: 's_a', hot: 1.5 }]);
   expect(state).toEqual(before);
   expect(advance(state, cfg, now)).toEqual(result);
 });
@@ -54,34 +53,32 @@ it('adds distinct Sources, keeps the best Item per Source, and decays without ne
 });
 
 it.each([
-  ['AI regulation at the boundary', 0.6, 0.6, false, false, true, false],
-  ['politics mentioning an AI company', 0.5, 0.7, false, false, true, false],
-  ['Pinned off-topic', 0.1, 0.9, true, false, true, true],
-  ['Hidden and Pinned', 0.9, 0.1, true, true, true, false],
-  ['no embedding', 0.9, 0.1, false, false, false, false],
-] as const)('%s obeys publication precedence and relevance', (_name, relPos, relNeg, pinned, hidden, embedded, published) => {
+  ['AI regulation at the boundary', 0.6, 0.6, false, false, true],
+  ['politics mentioning an AI company', 0.5, 0.7, false, false, true],
+  ['Pinned off-topic', 0.1, 0.9, true, false, true],
+  ['Hidden and Pinned', 0.9, 0.1, true, true, true],
+  ['no embedding', 0.9, 0.1, false, false, false],
+] as const)('%s preserves the free check and matches by repo', (_name, relPos, relNeg, pinned, hidden, embedded) => {
   const joined = advance(input({ arrivals: [arrival('a', { repo: 'o/r', relPos, relNeg,
     ...(embedded ? {} : { vector: undefined, embedAttempts: 3 }) })],
   stories: [story('existing', { pinned, hidden, keys: [{ kind: 'repo', key: 'o/r' }] })] }), cfg, now);
   expect(joined.assignments).toEqual([{ itemId: 'a', storyId: 'existing', via: 'identity' }]);
   expect(joined.scores[0]!.relevant).toBe(embedded && relPos >= relNeg);
-  expect(joined.publish).toEqual(published ? ['existing'] : []);
-  if (hidden) expect(joined.summaryNeeds).toEqual([]);
+  expect(joined.summaryNeeds).toEqual([]);
+  expect(joined.candidates.map(candidate => candidate.storyId)).toEqual(hidden ? [] : ['existing']);
 });
 
 it('rechecks a growing off-topic Story when a relevant Item joins', () => {
   const initial = story('growing', { keys: [{ kind: 'repo', key: 'o/r' }],
     itemFacts: [arrival('old', { relPos: 0.1, relNeg: 0.5 })] });
-  expect(advance(input({ stories: [initial] }), cfg, now).publish).toEqual([]);
   const result = advance(input({ stories: [initial], arrivals: [arrival('new', { repo: 'o/r' })] }), cfg, now);
-  expect(result.candidates).toEqual([{ storyId: 'growing', hot: 1.5, relevant: true }]);
+  expect(result.candidates).toEqual([{ storyId: 'growing', hot: 1.5 }]);
 });
 
 it('keeps an existing publication below the bar without republishing or requesting a summary', () => {
   const archived = advance(input({ stories: [story('archive', { published: true, summaryMode: 'haiku',
     itemFacts: [arrival('removed', { removed: true })] })] }), cfg, now);
   expect(archived.scores[0]!.hot).toBe(0);
-  expect(archived.publish).toEqual([]);
   expect(archived.summaryNeeds).toEqual([]);
 });
 
@@ -91,7 +88,6 @@ it('counts RSS once per publisher, decays repeated sightings, and queues a check
     arrival('rss2', { ...rss, id: 'rss2', sourceId: 'rss:lab2' })] });
   const first = advance(input({ stories: [initial] }), cfg, now);
   expect(first.scores[0]!.hot).toBe(0.9);
-  expect(first.publish).toEqual([]);
   const later = advance(input({ stories: [initial] }), cfg, now + 6 * HOUR);
   expect(later.scores[0]!.hot).toBeCloseTo(0.7009207048);
   const joined = advance(input({ stories: [initial], arrivals: [arrival('hn', { repo: 'o/r', firstSeenAt: now + 6 * HOUR,
@@ -104,7 +100,6 @@ it('keeps backfill below the bar and excludes removed Items from scoring and rel
     story('removed', { itemFacts: [arrival('gone', { removed: true })] })] }), cfg, now);
   expect(result.scores.map(score => score.hot)).toEqual([0, 0]);
   expect(result.scores[1]!.relevant).toBe(false);
-  expect(result.publish).toEqual([]);
 });
 
 it('orders summary needs by Hot score then Story id, keeping publisher identities for rewrite decisions', () => {
@@ -118,13 +113,20 @@ it('orders summary needs by Hot score then Story id, keeping publisher identitie
   ] }), { ...cfg, summary: { maxPerRun: 1 } }, now);
   expect(result.summaryNeeds).toEqual([
     { storyId: 'a', need: 'rewrite' }, { storyId: 'b', need: 'first' },
-    { storyId: 'z', need: 'first' },
   ]);
 });
 
-it.each([[1.5, true], [1.500001, false]])('queues a check at an inclusive lower bar of %f', (bar, eligible) => {
-  const result = advance(input({ arrivals: [arrival('a')] }), { ...cfg, publish: { bar }, relevance: { ...cfg.relevance, checkBar: 2 } }, now);
-  expect(result.candidates.map(candidate => candidate.storyId)).toEqual(eligible ? ['s_a'] : []);
+it('queues recent Stories, older Stories at the bar, and Pins', () => {
+  const old = now - 4 * DAY;
+  const stories = [story('old', { createdAt: old, itemFacts: [arrival('old', { firstSeenAt: old })] }),
+    story('pin', { createdAt: old, pinned: true }),
+    story('old-below-bar', { createdAt: old }),
+    story('joined', { createdAt: old, keys: [{ kind: 'repo', key: 'o/r' }] }),
+    story('selected', { selectedAt: now, pinned: true })];
+  const state = input({ stories, arrivals: [arrival('a'), arrival('new', { repo: 'o/r' })] });
+  expect(advance(state, cfg, now).candidates.map(candidate => candidate.storyId).sort()).toEqual(['joined', 'old', 'pin', 's_a']);
+  expect(advance(state, { ...cfg, publish: { ...cfg.publish, live: true } }, now).candidates.map(candidate => candidate.storyId).sort())
+    .toEqual(['joined', 'old', 'pin', 's_a', 'selected']);
 });
 
 it('counts two RSS Sources from one publisher as only one new summary Source', () => {
@@ -149,11 +151,11 @@ it('orders eligible Stories by Hot score then id, including those that fail the 
     story('published', { published: true, itemFacts: [item] }),
     story('closed', { state: 'closed', itemFacts: [item] }),
     story('merged', { mergedInto: 'a', itemFacts: [item] }),
-  ] }), { ...cfg, publish: { bar: 99 }, relevance: { ...cfg.relevance, checkBar: 1 } }, now);
+  ] }), { ...cfg, publish: { ...cfg.publish, bar: 99 } }, now);
   expect(result.candidates).toEqual([
-    { storyId: 'hotter', hot: 3, relevant: false },
-    { storyId: 'a', hot: 1.5, relevant: false },
-    { storyId: 'b', hot: 1.5, relevant: false },
+    { storyId: 'hotter', hot: 3 },
+    { storyId: 'a', hot: 1.5 },
+    { storyId: 'b', hot: 1.5 },
+    { storyId: 'pinned', hot: 1.5 },
   ]);
-  expect(result.publish).toEqual(['pinned']);
 });

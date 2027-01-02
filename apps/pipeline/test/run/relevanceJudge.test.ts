@@ -7,7 +7,7 @@ import { Http, HttpTimeoutError } from '../../src/sources/http.js';
 
 const credentials = { account: 'account', gatewayId: 'gateway', apiKey: 'test-anthropic-key', gatewayToken: 'test-gateway-token' };
 const prompt = { system: 'Score the Story.', user: 'Item about a new code review tool' };
-const recordedCost = 0.0000659;
+const recordedCost = 0.0001668;
 
 function judgeWith(fetch: HaikuOptions['fetch']): HaikuRelevanceJudge {
   return new HaikuRelevanceJudge({ ...credentials, fetch });
@@ -18,7 +18,7 @@ describe('Haiku Relevance check', () => {
   beforeEach(() => { logged.mockClear(); vi.spyOn(console, 'error').mockImplementation(logged); });
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('sends an uncached structured request through Http and prices the recorded score', async () => {
+  it('sends an uncached structured request through Http and reads a recorded answer with its charge', async () => {
     let request: Request | undefined;
     const http = new Http(async (url, init) => {
       request = new Request(url, init);
@@ -26,7 +26,7 @@ describe('Haiku Relevance check', () => {
     });
     const judge = judgeWith((url, init) => http.fetchOnce(String(url), init));
 
-    await expect(judge.judge(prompt)).resolves.toEqual({ reply: { kind: 'score', score: 92 }, costUsd: expect.closeTo(recordedCost, 12) });
+    await expect(judge.judge(prompt)).resolves.toEqual({ reply: { kind: 'find', score: 62, unsafe: false }, costUsd: expect.closeTo(recordedCost, 12) });
     expect(request?.url).toBe('https://gateway.ai.cloudflare.com/v1/account/gateway/anthropic/v1/messages');
     expect(request?.method).toBe('POST');
     expect(request?.redirect).toBe('manual');
@@ -54,8 +54,8 @@ describe('Haiku Relevance check', () => {
   it.each([
     ['missing text', [{ type: 'thinking' }]],
     ['malformed JSON', [{ type: 'text', text: '{' }]],
-    ['a score below 0', [{ type: 'text', text: '{"score":-1}' }]],
-    ['a score above 100', [{ type: 'text', text: '{"score":101}' }]],
+    ['a score below 0', [{ type: 'text', text: '{"kind":"find","score":-1,"unsafe":false}' }]],
+    ['a score above 100', [{ type: 'text', text: '{"kind":"find","score":101,"unsafe":false}' }]],
   ])('counts %s as unusable and retains the charge', async (_scenario, content) => {
     const judge = judgeWith(async () => Response.json({ ...haikuResponse, content }));
     await expect(judge.judge(prompt)).resolves.toEqual({ reply: { kind: 'unusable' }, costUsd: expect.closeTo(recordedCost, 12) });

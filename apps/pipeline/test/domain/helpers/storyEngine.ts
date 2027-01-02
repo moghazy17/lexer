@@ -8,7 +8,7 @@ export function arrival(id: string, overrides: Partial<Arrival> = {}): Arrival {
     observations: [{ at: now, activity: 10000 }], ...overrides };
 }
 export function story(id: string, overrides: Partial<EngineStory> = {}): EngineStory {
-  return { id, state: 'active', anchorItemId: `${id}_anchor`, lastActivityAt: now,
+  return { id, state: 'active', anchorItemId: `${id}_anchor`, createdAt: now, lastActivityAt: now,
     hotScore: 0, relevant: false, relevanceScore: 0, pinned: false, hidden: false, published: false,
     summaryMode: 'none', summarySources: [], keys: [], itemFacts: [],
     anchor: { vector: vector(), vectorVersion: version }, items: [], ...overrides };

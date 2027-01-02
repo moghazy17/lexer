@@ -36,7 +36,7 @@ labelled on 2026-12-25. Add newer Items when the scope or the Sources change.
 |---|---|---|
 | `item_id` | string | `items.id` from the dump |
 | `story_label` | string | Any name you choose for the real-world event. Items about the same event share a label; everything else gets a different one. |
-| `on_topic` | boolean | `true` if the event is about AI, dev tools, open source or security (the Relevance check's question) |
+| `on_topic` | boolean | `true` if the event is about AI, dev tools, open source or security |
 | `boundary_pair` | string, optional | A name shared by two Items that sit on either side of the topic line, such as AI regulation versus unrelated politics that mentions an AI company |
 
 How to label:
@@ -118,7 +118,7 @@ npm run judge -- --labels tools/calibrate/labels.jsonl --max-usd 0.05
 | `--labels` | required | Path to the labelled set |
 | `--max-usd` | required | Spend stop. Before every call, none starts once confirmed spend plus a pessimistic estimate, retries included, for every call in flight would pass it. A call whose billing is unknown counts at its estimate |
 | `--thinking` | production (`disabled`) | Experiment only: `disabled` or `adaptive` |
-| `--max-tokens` | production (`64`) | Experiment only |
+| `--max-tokens` | production (`80`) | Experiment only |
 | `--out` | `tools/calibrate/data/judge-<date-time>.json` | Where the full result goes |
 
 The labelled set is split into two fixed halves, **tune** and **check**, by a hash of `story_label`, so
@@ -127,5 +127,5 @@ report prints the share of off-topic Items rejected and of on-topic Items lost a
 10 to 90, then the counts of refusals, other unusable answers, failed calls, skipped Items (no prompt),
 tokens and dollars. Unusable answers stay out of the shares.
 
-Wrong answers at the current pass mark (`relevance.pass_mark`) are listed for the tune half only; the
-check half prints counts. Tune on `tune`, then confirm once on `check`.
+The wrong-answer report treats Find and Big news as on-topic and neither as off-topic. It lists
+Items from the tune half and prints counts for the check half.
