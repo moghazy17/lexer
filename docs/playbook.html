@@ -87,18 +87,18 @@ td strong { color: var(--accent); }
 </header>
 <div class="layout">
 <nav aria-label="Contents"><ul>
-<li class="nav-h2"><a href="#where-things-stand-2026-12-27">Where things stand (2026-12-27)</a></li>
+<li class="nav-h2"><a href="#where-things-stand-2027-01-02">Where things stand (2027-01-02)</a></li>
 <li class="nav-h3"><a href="#parallel-tracks" data-nav="parallel-tracks">Parallel tracks</a></li>
 <li class="nav-h2"><a href="#phase-a-finish-feature-1">Phase A: Finish Feature 1</a></li>
 <li class="nav-h3 nav-step"><a href="#a1-fix-the-failing-production-pipeline-done-2026-12-11" data-nav="a1-fix-the-failing-production-pipeline-done-2026-12-11">A1. Fix the failing production pipeline (done 2026-12-11)</a></li>
 <li class="nav-h3 nav-step"><a href="#a2-ship-the-retro-fixes-done-2026-12-12" data-nav="a2-ship-the-retro-fixes-done-2026-12-12">A2. Ship the retro fixes (done 2026-12-12)</a></li>
 <li class="nav-h3 nav-step"><a href="#a3-clean-up-runs-that-die-without-an-error-done-2026-12-12" data-nav="a3-clean-up-runs-that-die-without-an-error-done-2026-12-12">A3. Clean up runs that die without an error (done 2026-12-12)</a></li>
-<li class="nav-h3 nav-step"><a href="#a4-prove-the-x-fix" data-nav="a4-prove-the-x-fix">A4. Prove the X fix</a></li>
+<li class="nav-h3 nav-step"><a href="#a4-prove-the-x-fix-works-since-2027-01-01-trial-until-the-end-of-january" data-nav="a4-prove-the-x-fix-works-since-2027-01-01-trial-until-the-end-of-january">A4. Prove the X fix (works since 2027-01-01; trial until the end of January)</a></li>
 <li class="nav-h3 nav-step"><a href="#a5-amazon-ses-approval" data-nav="a5-amazon-ses-approval">A5. Amazon SES approval</a></li>
 <li class="nav-h3 nav-step"><a href="#a6-repair-the-calibration-tool-done-2026-12-25" data-nav="a6-repair-the-calibration-tool-done-2026-12-25">A6. Repair the calibration tool (done 2026-12-25)</a></li>
 <li class="nav-h3 nav-step"><a href="#a7-alerts-outside-monitor-and-pre-push-check-live-2026-12-26" data-nav="a7-alerts-outside-monitor-and-pre-push-check-live-2026-12-26">A7. Alerts, outside monitor and pre-push check (live 2026-12-26)</a></li>
 <li class="nav-h3 nav-step"><a href="#a8-match-the-scope-the-security-topic-and-stable-baselines-live-2026-12-27" data-nav="a8-match-the-scope-the-security-topic-and-stable-baselines-live-2026-12-27">A8. Match the scope: the Security Topic and stable baselines (live 2026-12-27)</a></li>
-<li class="nav-h3 nav-step"><a href="#a9-label-and-calibrate" data-nav="a9-label-and-calibrate">A9. Label and calibrate</a></li>
+<li class="nav-h3 nav-step"><a href="#a9-label-and-calibrate-closed-2027-01-01-replaced-by-a10" data-nav="a9-label-and-calibrate-closed-2027-01-01-replaced-by-a10">A9. Label and calibrate (closed 2027-01-01, replaced by A10)</a></li>
 <li class="nav-h3 nav-step"><a href="#a10-finds-first-in-private" data-nav="a10-finds-first-in-private">A10. Finds first, in private</a></li>
 <li class="nav-h2"><a href="#phase-b-features-2-5">Phase B: Features 2–5</a></li>
 <li class="nav-h3 nav-step"><a href="#feature-2-web-feed" data-nav="feature-2-web-feed">Feature 2: Web feed</a></li>
@@ -135,7 +135,8 @@ in your browser), copy buttons and a progress bar.</p>
 <p>Spec Kit is the backbone. Matt Pocock&#39;s skills, the guard skills, the debate skills, e2e and the
 delegate skills plug into specific steps. Domain vocabulary is in <code>GLOSSARY.md</code>, binding decisions
 are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/constitution.md</code>.</p>
-<h2 id="where-things-stand-2026-12-27">Where things stand (2026-12-27)</h2>
+<h2 id="where-things-stand-2027-01-02">Where things stand (2027-01-02)</h2>
+<p><strong>You are here:</strong> step A10. Part 1 is live in private; next is PR 2, the summaries.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -145,7 +146,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </thead>
 <tbody><tr>
 <td>Feature 1: Pipeline core</td>
-<td>Deployed; not launched. <code>publish.bar</code> = 99, so nothing is Published</td>
+<td>Deployed; not launched. <code>publish.bar</code> = 99 and <code>publish.live</code> = 0, so nothing is Published</td>
 </tr>
 <tr>
 <td>Production runs</td>
@@ -153,15 +154,15 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>X Source</td>
-<td>Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4)</td>
+<td>Works since 2027-01-01. On trial until the end of January (step A4)</td>
 </tr>
 <tr>
-<td>Calibration</td>
-<td>Tool repaired: its replay matches production (step A6). Labelled on 2026-12-25; no setting meets every target (step A9)</td>
+<td>Choosing Stories</td>
+<td>Finds first is live in private since 2027-01-02 (PR #18, ADR-0013, step A10). It replaced the Relevance check settings that A9 tried to calibrate</td>
 </tr>
 <tr>
 <td>Summaries</td>
-<td>Never run in production; first live test 2027-01-01 (step A10)</td>
+<td>Never run in production. In the 2027-01-01 test 47 of 108 failed validation; PR 2 fixes that (step A10)</td>
 </tr>
 <tr>
 <td>Email provider</td>
@@ -191,7 +192,7 @@ other branches merge <code>origin/main</code>. Each track has its own migration 
 </tr>
 </thead>
 <tbody><tr>
-<td>1. Haiku on-topic check, then A10</td>
+<td>1. Finds first (A10): part 1 merged, PR 2 next</td>
 <td><code>lexer-relevance</code></td>
 <td><code>feat/haiku-relevance</code></td>
 <td>0008, 0009</td>
@@ -203,8 +204,8 @@ other branches merge <code>origin/main</code>. Each track has its own migration 
 <td>0010–0019</td>
 </tr>
 <tr>
-<td>3. Discord and Telegram (Feature 3)</td>
-<td>created once Track 2&#39;s plan is approved, because it needs the Story page URLs</td>
+<td>3. Discord and Telegram (Feature 3): not started. Its spec can start now, because the Story page URLs are final</td>
+<td>not created yet</td>
 <td></td>
 <td>from 0020</td>
 </tr>
@@ -226,15 +227,16 @@ Discord call so stall alerts are sent. Runs complete again from 2026-12-12 03:00
 <div class="meta"><span class="chip chip-when"><b>When</b> done</span><span class="chip chip-where"><b>Where</b> PR #4</span><span class="chip chip-who"><b>Who</b> agy, reviewed by Claude</span></div>
 <p>The hourly watchdog marks any <code>running</code> run whose lease has expired as <code>failed</code>, with
 <code>stats.error = &quot;lease expired at &lt;stage&gt;&quot;</code>.</p>
-<h3 id="a4-prove-the-x-fix" class="step"><label><input type="checkbox" data-step="a4-prove-the-x-fix"><span>A4. Prove the X fix</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> 2027-01-01, when the X budget resets</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude checks, you decide</span></div>
+<h3 id="a4-prove-the-x-fix-works-since-2027-01-01-trial-until-the-end-of-january" class="step"><label><input type="checkbox" data-step="a4-prove-the-x-fix-works-since-2027-01-01-trial-until-the-end-of-january"><span>A4. Prove the X fix (works since 2027-01-01; trial until the end of January)</span></label></h3>
+<div class="meta"><span class="chip chip-when"><b>When</b> judge the trial at the end of January</span><span class="chip chip-where"><b>Where</b> Claude Code</span><span class="chip chip-who"><b>Who</b> Claude checks, you decide</span></div>
 <p>The live API returns <code>retweet_count</code>; the adapter expected <code>repost_count</code> and rejected every post.
 Merge PR #5 before anyone deploys from <code>main</code>. After the first January run:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>Check the X Source in production: run_sources status, new Items, since_id moved for each Watchlist account, and this month's X spend.</code></pre></div>
 <p>The first real run on 2027-01-01 at 00:00 UTC stored 51 Items, advanced <code>since_id</code>, and confirmed
 $0.255 in charges. The ledger reconciled the confirmed charges and kept one $0.025 estimate.
 One account&#39;s read returned no posts data in every run. PR #14 names the account and releases
-the estimate when X explicitly rejects the read.</p>
+the estimate when X explicitly rejects the read. That account was <code>xai</code>, which moved to <code>SpaceXSI</code>
+(PR #19); since 2027-01-02 15:00 UTC every account reads without an error.</p>
 <p>Two changes make the trial fair:</p>
 <ul>
 <li>Trim the Watchlist to 14 accounts (done 2026-12-28). OpenAI, GoogleDeepMind, huggingface, GitHub and
@@ -294,7 +296,7 @@ once after 11 seconds, and <code>stats.stageMs</code> records how long every sta
 <li><p>Real, sanitized fixtures for the free Sources, next to the handwritten ones that cover edge cases.</p>
 </li>
 </ol>
-<p>Still open: record X after the budget resets on 2027-01-01, because it costs money.</p>
+<p>Still open: record the X fixture. It costs about $0.025, so it needs your yes.</p>
 <h3 id="a8-match-the-scope-the-security-topic-and-stable-baselines-live-2026-12-27" class="step"><label><input type="checkbox" data-step="a8-match-the-scope-the-security-topic-and-stable-baselines-live-2026-12-27"><span>A8. Match the scope: the Security Topic and stable baselines (live 2026-12-27)</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A6</span><span class="chip chip-where"><b>Where</b> branch <code>feat/a8-scope</code></span><span class="chip chip-who"><b>Who</b> Gemini, reviewed by Claude</span></div>
 <p>Live:</p>
@@ -304,7 +306,7 @@ the old one. The old examples stay until a model check replaces them.</li>
 <li><code>Security</code> is a Topic in the types, summary schema, prompt and D1 (migration 0006).</li>
 <li>Hot score baselines shrink towards <code>hot.defaults</code>, not the previous run&#39;s baseline.</li>
 </ul>
-<h3 id="a9-label-and-calibrate" class="step"><label><input type="checkbox" data-step="a9-label-and-calibrate"><span>A9. Label and calibrate</span></label></h3>
+<h3 id="a9-label-and-calibrate-closed-2027-01-01-replaced-by-a10" class="step"><label><input type="checkbox" data-step="a9-label-and-calibrate-closed-2027-01-01-replaced-by-a10"><span>A9. Label and calibrate (closed 2027-01-01, replaced by A10)</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A6 and A8</span><span class="chip chip-where"><b>Where</b> Claude Code + <code>specs/001-pipeline-core/launch.md</code></span><span class="chip chip-who"><b>Who</b> Claude prepares, you decide labels</span></div>
 <ol>
 <li><p><strong>Export</strong> the data:</p>
@@ -365,9 +367,11 @@ settings only affect new Items: existing Stories stay as they are and stay unpub
 <h3 id="a10-finds-first-in-private" class="step"><label><input type="checkbox" data-step="a10-finds-first-in-private"><span>A10. Finds first, in private</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> after A9</span><span class="chip chip-where"><b>Where</b> Track 1, <code>specs/001-pipeline-core/tasks.md</code> T101–T131</span><span class="chip chip-who"><b>Who</b> delegates build, Claude reviews, you say yes to each production step</span></div>
 <ol>
-<li><strong>PR 1:</strong> Haiku sorts Stories into Finds, Big news and neither. A Safety check stops fake GitHub repos.
-Lexer selects up to 20 Finds and 3 Big news a day. <code>publish.live</code> is 0, so nothing is Published.</li>
-<li><strong>PR 2:</strong> summaries that say what a Find is, what you can do with it and how to start, with capped retries.</li>
+<li><strong>PR 1 (live in private since 2027-01-02, PR #18):</strong> Haiku sorts Stories into Finds, Big news and neither. A Safety check stops fake GitHub repos.
+Lexer selects up to 20 Finds and 3 Big news a day. <code>publish.live</code> is 0, so nothing is Published.
+The first run checked 40 Stories and selected 6 Finds: 2 good, 2 unsure, 1 weak and 1 wrong. That is too
+few to tune on; the private week judges quality. 821 Stories still waited for a check, up to 2.5 days of runs.</li>
+<li><strong>PR 2 (next, T119–T126):</strong> summaries that say what a Find is, what you can do with it and how to start, with capped retries.</li>
 <li><strong>A private week:</strong> Lexer selects and writes as if live. Claude and a model from another company review
 every selected Story (SC-007b, SC-008a), and the Safety check is tested on 100 new repos (SC-007c).</li>
 <li><strong>You look at one day&#39;s list</strong> and say yes or no. Then <code>publish.live</code> becomes 1.</li>
@@ -379,8 +383,8 @@ every selected Story (SC-007b, SC-008a), and the Safety check is tested on 100 n
 Code session for each feature, and run steps 1–7 in one unbroken context.</p>
 <h3 id="feature-2-web-feed" class="step"><label><input type="checkbox" data-step="feature-2-web-feed"><span>Feature 2: Web feed</span></label></h3>
 <p><strong>Merged 2026-12-29</strong> (PR #13); steps 1 to 10 are done, and the private site is live since
-2027-01-01. Next: the open private-site checks in <code>specs/002-web-feed/launch.md</code> (mail, the next
-pipeline run, a tester). Step 11 waits for A10, because nothing is Published yet.</p>
+2027-01-01. Next: the open private-site checks in <code>specs/002-web-feed/launch.md</code> (mail
+and a tester). Step 11 waits for A10, because nothing is Published yet.</p>
 <p>Story pages live at <code>https://lexer.news/stories/&lt;Story id&gt;</code> forever (ADR-0012). Features 3 and 4 build every
 link with <code>storyUrl(id)</code> from <code>packages/shared</code>.</p>
 <div class="meta"><span class="chip chip-when"><b>When</b> after Phase A</span><span class="chip chip-where"><b>Where</b> new Claude Code session in this repo</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
