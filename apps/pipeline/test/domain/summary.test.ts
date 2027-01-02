@@ -64,7 +64,7 @@ describe('validateSummary', () => {
     });
   });
 
-  it.each(['e.g.', 'i.e.', 'vs.', 'Inc.', 'v1.5', '3.14', 'U.S.', 'v2.3.1-rc.4', 'package.json', 'docs.example.test'])('does not split sentences at %s', (abbreviation) => {
+  it.each(['e.g.', 'i.e.', 'vs.', 'Inc.', 'v1.5', '3.14', 'U.S.', 'v2.3.1-rc.4', 'package.json', 'docs.example.test', 'part[01-20].rar', '.env'])('does not split sentences at %s', (abbreviation) => {
     expect(validateSummary({ ...valid, summary: `Acme describes ${abbreviation} support for compact devices. The release includes developer documentation.` }, input, 'other').ok).toBe(true);
   });
 

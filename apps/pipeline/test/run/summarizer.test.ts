@@ -1,4 +1,5 @@
 import haikuResponse from '../fixtures/haiku/summary-response.json';
+import fallbackResponse from '../fixtures/workers-ai/summary-response.json';
 import { describe, expect, it } from 'vitest';
 import {
   GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL,
@@ -72,6 +73,15 @@ describe('summarizers', () => {
 
     expect(summarizer.mode).toBe('fallback');
     expect(summarized).toEqual({ raw: { headline: 'invalid' }, costUsd: 0, neurons: 4, neuronsEstimated: false });
+  });
+
+  it('reads a recorded Gemma chat completion with the Neurons it reports', async () => {
+    const summarizer = new GemmaSummarizer({ async run() { return fallbackResponse; } });
+
+    expect(await summarizer.summarize(input, 'find')).toEqual({
+      raw: JSON.parse(fallbackResponse.choices[0]!.message.content), costUsd: 0,
+      neurons: fallbackResponse.usage.neurons, neuronsEstimated: false,
+    });
   });
 
   it('estimates Gemma Neurons from token usage or the conservative per-call fallback', async () => {

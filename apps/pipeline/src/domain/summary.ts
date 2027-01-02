@@ -145,7 +145,7 @@ function protectPeriods(text: string): string {
   return text
     .replace(/\b(?:e\.g|i\.e|vs|Inc)\./gi, abbreviation => abbreviation.replaceAll('.', '\u0000'))
     .replace(/\b(?:[a-z]\.){2,}/gi, abbreviation => abbreviation.replaceAll('.', '\u0000'))
-    .replace(/(?<=[\p{L}\p{N}])\.(?=[\p{L}\p{N}])/gu, '\u0000');
+    .replace(/\.(?=[\p{L}\p{N}])/gu, '\u0000');
 }
 
 function sentenceCount(text: string): number {
