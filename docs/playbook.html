@@ -165,7 +165,7 @@ are in <code>docs/adr/</code>, and the rules are in <code>.specify/memory/consti
 </tr>
 <tr>
 <td>Email provider</td>
-<td>Amazon SES (ADR-0010). AWS production access not confirmed (step A5)</td>
+<td>Amazon SES (ADR-0010). AWS refused production access on 2026-10-31; ask again before Feature 4 launches (step A5)</td>
 </tr>
 <tr>
 <td>CI</td>
@@ -246,9 +246,17 @@ first link of any kind, which can be the post&#39;s own photo.</li>
 <p>X is on trial for January. At the end of the month, count the good Stories only X found. If there
 are almost none, disable it and save $5 a month.</p>
 <h3 id="a5-amazon-ses-approval" class="step"><label><input type="checkbox" data-step="a5-amazon-ses-approval"><span>A5. Amazon SES approval</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> now, because AWS can take time</span><span class="chip chip-where"><b>Where</b> AWS console</span><span class="chip chip-who"><b>Who</b> you</span></div>
-<p>Check that the account has production access. If the support case has an open question, answer it.
-Nothing else is needed until Feature 4. See ADR-0010.</p>
+<div class="meta"><span class="chip chip-when"><b>When</b> once <code>lexer.news</code> is public and Feature 4 works in the SES sandbox</span><span class="chip chip-where"><b>Where</b> AWS console</span><span class="chip chip-who"><b>Who</b> Claude drafts, you send</span></div>
+<p>AWS refused production access on 2026-10-31 without giving a reason. SES stays the choice because it is the
+cheapest (ADR-0010). Only launching Feature 4 needs it.</p>
+<ol>
+<li>Have ready: the public site, a privacy page, a sign-up form with double opt-in, a sample Digest, one-click
+unsubscribe, bounce and complaint handling, and a small expected volume.</li>
+<li>Read AWS&#39;s current page on moving out of the SES sandbox.</li>
+<li>Reply on the same support case.</li>
+</ol>
+<p>If AWS refuses again, the fallback is Resend. First ask them in writing whether opt-in Digests may use their
+normal email API.</p>
 <h3 id="a6-repair-the-calibration-tool-done-2026-12-25" class="step"><label><input type="checkbox" data-step="a6-repair-the-calibration-tool-done-2026-12-25"><span>A6. Repair the calibration tool (done 2026-12-25)</span></label></h3>
 <div class="meta"><span class="chip chip-when"><b>When</b> done</span><span class="chip chip-where"><b>Where</b> own PR</span><span class="chip chip-who"><b>Who</b> Claude, test-first</span></div>
 <p>The replay lost every publish date, never closed a Story and ignored runs that failed after matching.
@@ -422,7 +430,7 @@ useful, what was missing, and whether they came back.</p>
 <p>Step 1 prompt:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-specify Feature 3 &quot;Discord &amp; Telegram Channels&quot; for Lexer. Use GLOSSARY.md terms exactly and respect docs/adr/*. Lexer posts to its own Channels only. Daily Digest: the top 10 Stories from the last 24h, grouped by Topic, skipping empty Topics, each with Headline, 1-2 line summary and a link to the Story page, posted at 07:00 UTC to Discord #daily-digest and Telegram @lexer_daily. Weekly Digest: the last 7 days, Mondays at 07:00 UTC, to @lexer_weekly. Big Story alert: one Story posted to Discord and Telegram as soon as its Hot score passes a separate, much higher bar; at most 3 a day, never the same Story twice. Fan out through Queues so one failing Channel never blocks another, and never post the same Digest twice after a retry. Build Digest selection as a pure module that email reuses later. Out of scope: reader-pasted webhooks, per-reader Topics or Cadence, Telegram bot chats, email.</code></pre></div>
 <h3 id="feature-4-email-digest" class="step"><label><input type="checkbox" data-step="feature-4-email-digest"><span>Feature 4: Email Digest</span></label></h3>
-<div class="meta"><span class="chip chip-when"><b>When</b> after Feature 3 is live and SES has production access (step A5)</span><span class="chip chip-where"><b>Where</b> new Claude Code session</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
+<div class="meta"><span class="chip chip-when"><b>When</b> after Feature 3 is live; build and test in the SES sandbox, then ask AWS (step A5) before launch</span><span class="chip chip-where"><b>Where</b> new Claude Code session</span><span class="chip chip-who"><b>Who</b> Claude, you answer clarifications</span></div>
 <p>Step 1 prompt:</p>
 <div class="code"><button type="button" class="copy" aria-label="Copy">Copy</button><pre><code>/speckit-specify Feature 4 &quot;Email Digest&quot; for Lexer. Use GLOSSARY.md terms exactly and respect docs/adr/* (Amazon SES per ADR-0010). Readers create a Subscription with no account: email address, chosen Topics, Cadence daily (default) or weekly. The sign-up form is protected by Turnstile and rate limits. Double opt-in: nothing is sent until the confirmation link is clicked. Reuse Feature 3's Digest selection and send times, filtered by the reader's Topics and fanned out through Queues. Emails go through the SES HTTPS API from a Worker, with HTML and plain-text parts. Every email carries RFC 8058 one-click unsubscribe headers (List-Unsubscribe with an HTTPS URL, List-Unsubscribe-Post) plus a visible link; unsubscribing deletes the Subscription immediately. An SES configuration set publishes bounces and complaints to SNS; a Worker verifies the SNS signature and deletes the Subscription on a hard bounce or complaint. Sending pauses if bounce or complaint rates rise. A monthly send counter in D1 stops sending at a configured limit (Constitution V), and a throttled send is retried later, never dropped silently. Store only the email address, Topics and Cadence; no open or click tracking; reader data never goes to an LLM. Out of scope: per-timezone sending, accounts.</code></pre></div>
 <p>Before this feature stores reader data, set up D1 backups and delete old observations, Star

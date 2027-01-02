@@ -20,7 +20,7 @@ are in `docs/adr/`, and the rules are in `.specify/memory/constitution.md`.
 | X Source | Stored 0 Items until the 2026-12-25 fix (PR #5). First real fetch 2027-01-01 (step A4) |
 | Calibration | Tool repaired: its replay matches production (step A6). Labelled on 2026-12-25; no setting meets every target (step A9) |
 | Summaries | Never run in production; first live test 2027-01-01 (step A10) |
-| Email provider | Amazon SES (ADR-0010). AWS production access not confirmed (step A5) |
+| Email provider | Amazon SES (ADR-0010). AWS refused production access on 2026-10-31; ask again before Feature 4 launches (step A5) |
 | CI | Runs on GitHub Actions since the repo went public (2026-12-25) |
 | Features 2–5 | Feature 2 is live at `lexer.news` behind a sign-in since 2027-01-01 (see Parallel tracks). Order: web feed, own Discord and Telegram, email, WebMCP experiment |
 
@@ -100,10 +100,18 @@ are almost none, disable it and save $5 a month.
 
 ### A5. Amazon SES approval
 
-**When:** now, because AWS can take time · **Where:** AWS console · **Who:** you
+**When:** once `lexer.news` is public and Feature 4 works in the SES sandbox · **Where:** AWS console · **Who:** Claude drafts, you send
 
-Check that the account has production access. If the support case has an open question, answer it.
-Nothing else is needed until Feature 4. See ADR-0010.
+AWS refused production access on 2026-10-31 without giving a reason. SES stays the choice because it is the
+cheapest (ADR-0010). Only launching Feature 4 needs it.
+
+1. Have ready: the public site, a privacy page, a sign-up form with double opt-in, a sample Digest, one-click
+   unsubscribe, bounce and complaint handling, and a small expected volume.
+2. Read AWS's current page on moving out of the SES sandbox.
+3. Reply on the same support case.
+
+If AWS refuses again, the fallback is Resend. First ask them in writing whether opt-in Digests may use their
+normal email API.
 
 ### A6. Repair the calibration tool (done 2026-12-25)
 
@@ -306,7 +314,7 @@ per-reader Topics or Cadence, Telegram bot chats, email.
 
 ### Feature 4: Email Digest
 
-**When:** after Feature 3 is live and SES has production access (step A5) · **Where:** new Claude Code session · **Who:** Claude, you answer clarifications
+**When:** after Feature 3 is live; build and test in the SES sandbox, then ask AWS (step A5) before launch · **Where:** new Claude Code session · **Who:** Claude, you answer clarifications
 
 Step 1 prompt:
 
