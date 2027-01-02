@@ -110,7 +110,9 @@ npx tsx --env-file=<path to .dev.vars> scripts/record.ts <source ids>
 ```
 
 The Relevance check fixture `test/fixtures/haiku/relevance-response.json` was recorded through AI Gateway on 2027-01-01, with
-the message ID sanitized. `npm run record` does not cover it.
+the message ID sanitized. `npm run record` does not cover it. The same holds for the summary fixtures:
+`test/fixtures/haiku/summary-response.json` was recorded on 2027-01-01, with its names replaced too, and
+`test/fixtures/workers-ai/summary-response.json` on 2027-01-02 from invented input, with its reasoning text shortened.
 
 ## Change settings
 

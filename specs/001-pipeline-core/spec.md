@@ -373,7 +373,7 @@ A developer opens Lexer and mostly sees things they can use or learn from: tools
   - Size limits: excerpts at most 1,000 characters; README and model-card heads at most 1,500 characters; at most 3 top comments of at most 300 characters each.
   - Commenter usernames MUST be removed.
   - README heads come from the GitHub REST API, model-card heads from the Hugging Face API, and top comments from the Hacker News API. Pages are never scraped.
-- **FR-025**: Summarizer output MUST be validated (all fields present, Topic in the fixed set, summary of 2 sentences); invalid output MUST be rejected and retried in a later run, within FR-025a.
+- **FR-025**: Summarizer output MUST be validated (all fields present, Topic in the fixed set, number of sentences as in FR-022e); invalid output MUST be rejected and retried in a later run, within FR-025a.
 - **FR-025a**: Retries MUST be capped per Story. Output that fails validation, is refused by the model or is cut off is an unusable answer.
   - After 2 unusable answers from Haiku, the fallback model is asked. After 2 from the fallback model, no model is asked again. A Private summary stops after Haiku's 2.
   - The counts reset only when 2 or more new Sources join the Story, or the wording of the summary request changes.

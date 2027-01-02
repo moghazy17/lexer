@@ -24,7 +24,7 @@ export interface SummarizeResult {
 
 export type SummaryCorrection = NonNullable<HaikuRequest['correction']>;
 
-interface SummaryRequest {
+export interface SummaryRequest {
   input: SummaryInput;
   kind: SummaryKind;
   correction?: SummaryCorrection;

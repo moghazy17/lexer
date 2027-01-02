@@ -150,7 +150,7 @@ export async function loadHeadlineItems(db: D1Database, ids: readonly string[]):
   if (!ids.length) return grouped;
   const { results } = await db.prepare(`SELECT i.story_id AS storyId, i.title, src.kind AS sourceKind
     FROM json_each(?) p JOIN stories s ON s.id = p.value JOIN items i ON i.story_id = s.id JOIN sources src ON src.id = i.source_id
-    WHERE ${hasText} AND NULLIF(trim(s.headline), '') IS NULL AND src.kind <> 'x'
+    WHERE ${hasText} AND src.kind <> 'x'
     ORDER BY i.id <> s.anchor_item_id, i.first_seen_at DESC, i.id`).bind(JSON.stringify(ids))
     .all<HeadlineItem>();
   for (const row of results) {

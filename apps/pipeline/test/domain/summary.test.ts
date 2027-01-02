@@ -93,6 +93,8 @@ describe('validateSummary', () => {
     ['key names supplied by the model', 'This tool keeps local task records in plain files', ['This tool keeps local task records in plain files', 'local']],
     ['a title in title case', 'This Tool Keeps Local Task Records In Plain Files', []],
     ['a title in title case with a version', 'Save Task Records v2.3 In Plain Files On Disk', []],
+    ['a title in title case with one lowercase word', 'This Tool Keeps Local Task Records In Files beside Your Plain Notes', []],
+    ['a title in title case with a lowercase preposition', 'Keep Local Task Records without Extra Servers In Plain Files', []],
     ['a title in capitals', 'THIS TOOL KEEPS LOCAL TASK RECORDS IN PLAIN FILES', []],
     ['prose inside backticks', '`this tool keeps local task records in plain files`', []],
     ['prose following a command inside backticks', '`npm install zindle then keep each task in its own file`', []],

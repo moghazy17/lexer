@@ -5,7 +5,7 @@ import { buildSummaryCorrection, SUMMARY_REQUEST_VERSION } from '../../domain/su
 import { haikuCacheWriteMultiplier, haikuInputUsdPerToken, haikuOutputUsdPerToken, ModelError, noAnswerReason } from '../../ports/haiku.js';
 import { GemmaSummarizer, HaikuSummarizer, GEMMA_4_26B_A4B_ESTIMATED_NEURONS_PER_CALL, estimateFallbackNeurons,
   estimateSummaryPromptTokens, SUMMARY_MAX_TOKENS, type Summarizer, type SummarizeResult,
-  type SummaryCorrection } from '../../ports/summarizer.js';
+  type SummaryCorrection, type SummaryRequest } from '../../ports/summarizer.js';
 import { loadHeadlineItems } from '../../store/relevance.js';
 import { listSummaryItems, listSummaryNeeds, saveSummaryResult,
   type StoryNeed, type SummaryCounts, type SummaryProgress } from '../../store/summary.js';
@@ -22,18 +22,13 @@ type Model = 'haiku' | 'fallback';
 type Mode = Model | 'links_only';
 type Write = NonNullable<Parameters<typeof saveSummaryResult>[1]['write']>;
 type SummaryItems = Awaited<ReturnType<typeof listSummaryItems>>['results'];
-interface SummaryRequest {
-  input: SummaryInput;
-  kind: StoryNeed['kind'];
-  correction?: SummaryCorrection;
-}
 interface SummaryRun {
   ctx: RunContext;
   ports: Record<Model, Summarizer | undefined>;
   progress: SummaryProgress;
   ledger: Ledger;
   haikuCapNoted: boolean;
-  missingHeadlines: () => ReturnType<typeof loadHeadlineItems>;
+  linksOnlyItems: () => ReturnType<typeof loadHeadlineItems>;
   clock: () => number;
   deadline: number;
 }
@@ -213,13 +208,14 @@ async function attemptSummary(run: SummaryRun, work: StoryWork, mode: Model): Pr
   return correctHaiku(run, work, { previousText, instruction: buildSummaryCorrection(checked) }, reason);
 }
 
-function mayWriteLinksOnly(story: StoryNeed): boolean {
-  return story.need === 'first' || story.need === 'rewrite' || story.need === 'upgrade';
+function needsLinksOnly(story: StoryNeed): boolean {
+  return story.need !== 'held' && story.need !== 'private' && !story.hasSummary
+    && (story.summaryMode === 'none' || !story.headline?.trim());
 }
 
 function linksOnlyWrite(story: StoryNeed, items: Parameters<typeof linksOnly>[1], counts: SummaryCounts,
   options: { attempt?: StoryNeed['attempt']; input?: SummaryInput } = {}): Write | undefined {
-  if (story.hasSummary || !mayWriteLinksOnly(story)) return undefined;
+  if (!needsLinksOnly(story)) return undefined;
   const summary = linksOnly(options.input ?? { items: [] }, items);
   if (!summary) {
     counts.deferred.links_only++;
@@ -242,7 +238,6 @@ function answered(run: SummaryRun, work: StoryWork, reply: { mode: Model; outcom
   counts.unusable[reason] = (counts.unusable[reason] ?? 0) + 1;
   console.error('Unusable summary', { runId: run.ctx.runId, mode, reason });
   const attempt = nextSummaryAttemptState(story.attempt, policy, `${mode}_unusable`);
-  if (story.headline?.trim()) return { attempt };
   return linksOnlyWrite(story, items, counts, { attempt, input: work.request.input }) ?? { attempt };
 }
 
@@ -255,7 +250,6 @@ async function summarizeStory(run: SummaryRun, work: StoryWork, mode: Model, ite
   }
   const { story, counts } = work;
   count(counts, story, 'deferred', mode);
-  if (story.headline?.trim() && (story.hasSummary || story.summaryMode === 'links_only' || story.need === 'upgrade')) return undefined;
   return linksOnlyWrite(story, items, counts, { input: work.request.input });
 }
 
@@ -273,8 +267,8 @@ async function save(run: SummaryRun, story: StoryNeed, write?: Write): Promise<v
 async function finishWithoutModel(run: SummaryRun, story: StoryNeed, mode: Model | 'stop', counts: SummaryCounts): Promise<Write | undefined> {
   if (mode === 'stop') counts.stopped++;
   else count(counts, story, 'deferred', mode);
-  if (story.headline?.trim() || !mayWriteLinksOnly(story)) return undefined;
-  const items = await run.missingHeadlines();
+  if (!needsLinksOnly(story)) return undefined;
+  const items = await run.linksOnlyItems();
   return linksOnlyWrite(story, items.get(story.storyId) ?? [], counts);
 }
 
@@ -297,16 +291,17 @@ async function processNeed(run: SummaryRun, story: StoryNeed, deferred: SummaryC
   const mode = chooseSummaryAttempt(story.attempt, policy);
   if (mode === 'haiku' && !hasModelBudget(run, mode, story.kind)) await noteHaikuCap(run);
   const counts = emptyCounts();
-  if (mode === 'stop' || !canRequest(run, story, policy, mode)) {
+  const items = mode !== 'stop' && canRequest(run, story, policy, mode)
+    ? (await listSummaryItems(run.ctx.db, story.storyId)).results : [];
+  if (mode === 'stop' || !items.length) {
     const write = await finishWithoutModel(run, story, mode, counts);
     addCounts(write ? run.progress.counts : deferred, counts);
     if (write) await save(run, story, write);
     return;
   }
-  const { results } = await listSummaryItems(run.ctx.db, story.storyId);
-  const request = await prepareRequest(run, story, results);
+  const request = await prepareRequest(run, story, items);
   const work: StoryWork = { story, policy, request, called: false, counts };
-  const write = await summarizeStory(run, work, mode, results);
+  const write = await summarizeStory(run, work, mode, items);
   addCounts(work.called || write ? run.progress.counts : deferred, counts);
   if (work.called || write) await save(run, story, write);
 }
@@ -336,10 +331,10 @@ export async function summarizeStage(ctx: RunContext, options: SummarizeOptions 
   const ports = { haiku: options.haiku ?? (haiku && new HaikuSummarizer(haiku)), fallback: options.fallback ?? new GemmaSummarizer(ctx.env.AI) };
   const ledger = await readLedger(ctx.db, periodFor('haiku', ctx.now), periodFor('workers_ai', ctx.now));
   let headlines: ReturnType<typeof loadHeadlineItems> | undefined;
-  const missingHeadlines = () => headlines ??= loadHeadlineItems(ctx.db,
-    stories.filter(story => !story.headline?.trim() && mayWriteLinksOnly(story)).map(story => story.storyId));
+  const linksOnlyItems = () => headlines ??= loadHeadlineItems(ctx.db,
+    stories.filter(needsLinksOnly).map(story => story.storyId));
   const haikuCapNoted = ledger.some(row => row.service === 'haiku' && row.capAlerted);
-  const run: SummaryRun = { ctx, ports, progress, ledger, clock, deadline, missingHeadlines, haikuCapNoted };
+  const run: SummaryRun = { ctx, ports, progress, ledger, clock, deadline, linksOnlyItems, haikuCapNoted };
   const handled = countExisting(run, stories);
   const deferred = emptyCounts();
   for (const story of stories) {

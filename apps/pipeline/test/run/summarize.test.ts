@@ -339,6 +339,31 @@ it('does not spend the Story limit on a stopped Story and still gives it a links
     .toEqual([{ id: 'stopped', summary_mode: 'links_only' }, { id: 'waiting', summary_mode: 'haiku' }]);
 });
 
+it.each(['stop', 'limit', 'unusable'] as const)('gives a Published Story that already has a Headline links-only mode and a Topic (%s)', async reason => {
+  await story('a');
+  await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();
+  await env.DB.prepare(`UPDATE stories SET headline = 'Headline from Publishing', summary_failures = ?, summary_fallback_failures = ?,
+    summary_failure_sources = '["Lab"]', summary_failure_version = ?`).bind(...(reason === 'stop' ? [2, 2] : [0, 0]), SUMMARY_REQUEST_VERSION).run();
+  const ctx = context();
+  ctx.stats.summaryNeeds = [{ storyId: 'a', need: 'first' }];
+  await summarizeStage({ ...ctx, cfg: { ...ctx.cfg, summary: { maxPerRun: reason === 'limit' ? 0 : 40 } } },
+    { haiku: { mode: 'haiku', async summarize() { return { raw: undefined, unusable: 'refusal', costUsd: 0 }; } } });
+  expect(await env.DB.prepare('SELECT headline, summary_mode, topic FROM stories').first())
+    .toEqual({ headline: 'Headline from Publishing', summary_mode: 'links_only', topic: 'Tools' });
+  expect(ctx.stats.summaries).toMatchObject({ written: { links_only: 1 } });
+});
+
+it('asks no model about a Story whose Items were all removed', async () => {
+  await story('a');
+  await env.DB.prepare("UPDATE items SET source_id = 'rss:lab', removed_at = ?").bind(now).run();
+  await env.DB.prepare("UPDATE stories SET selected_at = ?, selected_as = 'find'").bind(now - 1).run();
+  const summarize = vi.fn(async () => ({ raw, costUsd: 0 }));
+  const ctx = context();
+  await summarizeStage(ctx, { haiku: { mode: 'haiku', summarize }, fallback: { mode: 'fallback', summarize } });
+  expect(summarize).not.toHaveBeenCalled();
+  expect(ctx.stats.summaries).toMatchObject({ private: { deferred: 1 } });
+});
+
 it('charges fallback Neurons for unusable answers and stops retrying after two', async () => {
   await story('a');
   await env.DB.prepare("UPDATE items SET source_id = 'rss:lab'").run();

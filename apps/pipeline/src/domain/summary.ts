@@ -64,7 +64,9 @@ const exemptSpans = [
 ];
 
 // These words commonly stay lowercase in title case.
-const titleConnectives = /^(?:a|an|and|as|at|but|by|for|from|in|nor|of|on|or|per|the|to|up|via|with|yet)$/;
+const titleConnectives = /^(?:a|an|and|are|as|at|but|by|for|from|in|into|is|nor|of|on|or|over|per|than|the|to|under|up|via|vs|with|without|yet)$/;
+// Title case can keep an odd word in lowercase, so one such word must not turn a whole line into sentence case.
+const maxNamesPerLowercaseWord = 4;
 const lineMarkers = /^(?:[ \t"'“‘]*(?:[#>*+-]+|\d+[.)]))+[ \t]*/;
 
 function sentenceNameOffsets(text: string): number[] {
@@ -74,12 +76,11 @@ function sentenceNameOffsets(text: string): number[] {
     const markers = original.match(lineMarkers)?.[0].length ?? 0;
     const prose = original.slice(markers);
     const tokens = copyWords(prose);
-    const sentenceCase = tokens.some(({ word, index }) =>
+    const lowercase = tokens.filter(({ word, index }) =>
       /^\p{Ll}[\p{Ll}\p{M}]*$/u.test(word) && !titleConnectives.test(word) && !/['’]/.test(prose.charAt(index - 1)));
-    if (!sentenceCase) continue;
-    for (const token of tokens.slice(1)) {
-      if (token.word !== 'I' && /^\p{Lu}/u.test(token.word)) offsets.push(index + markers + token.index);
-    }
+    const names = tokens.slice(1).filter(({ word }) => word !== 'I' && /^\p{Lu}/u.test(word));
+    if (names.length > lowercase.length * maxNamesPerLowercaseWord) continue;
+    offsets.push(...names.map(name => index + markers + name.index));
   }
   return offsets;
 }
